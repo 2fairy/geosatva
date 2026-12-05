@@ -17,7 +17,7 @@
 
 @media(max-width:650px){.play-hud{right:12px;left:12px;flex-wrap:wrap}}
 
-#sectionDimensions .row{margin-top:10px}#bayNote{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.dome-length{margin-top:14px}.dome-length output{font-weight:600;font-variant-numeric:tabular-nums}.length-actions{display:flex;gap:6px;margin-top:6px}.length-actions button{flex:1;min-height:32px;border:1px solid var(--line);border-radius:5px;background:#fffef9;color:var(--ink);font:inherit;font-size:13px}.length-actions button:disabled{opacity:.42}.length-actions button:enabled:hover{background:#e5ebe0}#bayNote:not([hidden]){display:block;color:var(--muted);font-size:11px;margin-top:5px}
 
 .play-footer #sheetsPdf{display:block;width:100%;margin:0 0 7px}.play-footer #pdfStatus:not(:empty){display:block;font-size:11px;margin:4px 0}
 

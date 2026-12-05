@@ -5,6 +5,16 @@ export const MAX_BAYS=5;
 const BASE=6, STEP=2.8;
 export const bayStep=node=>node.l*STEP/BASE;
 export const totalLength=node=>node.l+(node.bays?node.bays-1:0)*bayStep(node);
+// One centre bay is already present in the base dome. Only count added inserts in the UI.
+export function lengthControl(node){
+ const size=node.size||1,added=(node.bays||1)-1;
+ return {added,base:node.l*size,step:bayStep(node)*size,length:totalLength(node)*size,canShorten:added>0,canExtend:added<MAX_BAYS-1};
+}
+export function stepLength(node,delta){
+ const bays=(node.bays||1)+delta;if(![-1,1].includes(delta)||bays<1||bays>MAX_BAYS)return false;
+ if(bays===1)delete node.bays;else node.bays=bays;
+ return true
+}
 // Put the midpoint of two adjacent icosahedral vertices at the crown. X and Z
 // are then both reflection axes of the same original, uncut planar mesh.
 const a=Math.atan2(2,Math.sqrt(5)+1),cs=Math.cos(a),sn=Math.sin(a);

@@ -1,5 +1,5 @@
 import {preset,layout,exterior,append,resizeCount} from './composition.js';
-import {MAX_BAYS,bayStep,totalLength} from './section-shell.js';
+import {MAX_BAYS,lengthControl,stepLength,totalLength} from './section-shell.js';
 import {dist} from './geometry.js';
 const $=q=>document.querySelector(q),f=(n,d=2)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d}),stamp=()=>JSON.stringify({c,active}),demo=new URLSearchParams(location.search).get('demo')==='triple',key=demo?'gran-triple-demo-v1':'gran-composition-v1';
 let c=preset('row',1),active=1,m,stage,frame=0,history=[];let filled=false;try{filled=localStorage.getItem('gran-play-faces')==='1'}catch{}
@@ -20,27 +20,27 @@ function slider(k,parent,label,min,max,step,unit){
  input.onchange=()=>{const v=input.valueAsNumber;if(!Number.isFinite(v)||!input.validity.valid){input.reportValidity();sync();return}remember();change(k,v);store()};
  if(parent==='#dimensions'){input.step='any'}
 }
-slider('count','#compositionControls','Количество',1,8,1,'шт.');slider('join','#compositionControls','Глубина стыка',0,3,.05,'м');
-for(const [k,l,max] of [['w','Ширина',12],['l','Длина',16],['h','Высота',9]])slider(k,'#dimensions',l,.1,max,.05,'м');
-slider('bays','#bayControl','Средние секции',1,MAX_BAYS,1,'шт.');
-function setMode(lock){const n=node();if(!!n.bays===lock)return;remember();if(lock){n.bays=n.savedBays||1}else{n.savedBays=n.bays;delete n.bays}update();store()}
-document.querySelectorAll('#lengthMode button').forEach(el=>el.onclick=()=>setMode(el.dataset.bays==='on'));
+slider('count','#compositionControls','Куполов в композиции',1,8,1,'шт.');slider('join','#compositionControls','Глубина стыка',0,3,.05,'м');
+for(const [k,l,max] of [['w','Ширина',12],['l','Длина основы',16],['h','Высота',9]])slider(k,'#dimensions',l,.1,max,.05,'м');
+for(const [id,delta] of [['shortenDome',-1],['extendDome',1]])$('#'+id).onclick=()=>{const n=node(),s=lengthControl(n);if(delta<0?!s.canShorten:!s.canExtend)return;remember();stepLength(n,delta);update();store()};
 document.querySelectorAll('#houseSize button').forEach(el=>el.onclick=()=>{const size=+el.dataset.size;if(node().size===size)return;remember();node().size=size;node().kit??=true;update();store()});
 $('#stockMode').onchange=e=>{remember();node().kit=e.target.value==='whole';node().size??=1;update();store()};
 function joinMax(){const limits=c.nodes.slice(1).filter(n=>n.dir!=='top').map(n=>{const p=c.nodes.find(a=>a.id===n.parent),k=['left','right'].includes(n.dir)?'w':'l';return .75*Math.min((k==='l'?totalLength(p):p.w)*(p.size||1),(k==='l'?totalLength(n):n.w)*(n.size||1))});
  return Math.min(3,Math.max(.05,Math.floor(Math.min(3,...limits)*20)/20))}
 function sync(){const jmax=joinMax();c.join=Math.min(c.join,jmax);
  for(const [k,ct] of Object.entries(controls)){
- const v=k==='bays'?(node().bays||1):k==='count'?c.nodes.length:k==='join'?c.join:node()[k],max=k==='join'?jmax:Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;if(k==='join')ct.input.max=max;
+ const v=k==='count'?c.nodes.length:k==='join'?c.join:node()[k],max=k==='join'?jmax:Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;if(k==='join')ct.input.max=max;
  ct.range.disabled=ct.input.disabled=k==='join'&&c.nodes.length===1;
  ct.range.style.setProperty('--fill',100*(v-ct.min)/(max-ct.min)+'%');ct.range.setAttribute('aria-valuetext',f(v,3)+' '+ct.unit)}
- const n=node(),size=n.size||1,locked=!!n.bays;
+ const n=node(),size=n.size||1;
  $('#stockMode').value=n.kit===false?'trim':'whole';$('#houseDimensions').textContent=[n.w,totalLength(n),n.h].map(v=>f(v*size)).join(' × ')+' м';
  $('#templateInfo').textContent=size===1?'Исходный размер':'Исходные панели и доборные детали';
  for(const b of $('#houseSize').children)b.setAttribute('aria-pressed',String(+b.dataset.size===size));
- $('#dimensions').hidden=locked;$('#sectionDimensions').hidden=!locked;
- for(const btn of $('#lengthMode').children)btn.setAttribute('aria-pressed',String((btn.dataset.bays==='on')===locked));
- if(locked){$('#bayLength').textContent=f(totalLength(n),3)+' м';$('#bayNote').textContent='Шаг '+f(bayStep(n),3)+' м';controls.bays.range.setAttribute('aria-valuetext',n.bays+' шт., длина '+f(totalLength(n),3)+' м')}
+ const ext=lengthControl(n),step=f(ext.step,3)+' м';
+ $('#bayLength').textContent=f(ext.length,3)+' м';
+ for(const [id,sign,action,available] of [['shortenDome','−','Укоротить',ext.canShorten],['extendDome','+','Удлинить',ext.canExtend]]){
+ const btn=$('#'+id);btn.textContent=sign+step;btn.setAttribute('aria-label',action+' выбранный купол на '+step);btn.disabled=!available}
+ const note=$('#bayNote');note.hidden=!ext.added;note.textContent=ext.added?f(ext.base,3)+' м + '+ext.added+(ext.added===1?' вставка':' вставки')+' по '+step:'';
  $('#growLeft').disabled=$('#growRight').disabled=c.nodes.length>=8;const occupied=c.nodes.some(n=>n.parent===active&&n.dir==='top');$('#growTop').disabled=occupied||c.nodes.length>=8;$('#growTop').title=occupied?'Здесь уже есть верхний купол':'Добавить сверху на выбранный купол';$('#undo').disabled=!history.length;
  document.querySelectorAll('#presets button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.form===c.type)));
  const pick=$('#domeSelect');pick.replaceChildren(...c.nodes.map(n=>new Option((n.dir==='top'?'Верхний':'Купол')+' '+n.id,n.id)));pick.value=active;
