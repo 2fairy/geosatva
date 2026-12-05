@@ -8,7 +8,7 @@ import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
 import {scene} from './ten-scenes.js';
 import {footprintChange} from './footprint-change.js';
-import {rebuild} from './rebuild.js';
+import {rebuild,seatTower} from './rebuild.js';
 
 const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
@@ -21,7 +21,7 @@ let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='s
 let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
-const sample = experiment || !!trial || ['pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
+const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -283,6 +283,11 @@ function edit(action) {
   update();
   store();
 }
+$('#seatTower').onclick=()=>{
+ const next=seatTower(c);
+ if(!next){$('#strictResult').textContent='Посадка по пяти рёбрам не прошла проверку. Измените высоту башни или сечение.';return}
+ edit(()=>{c=next;active=c.nodes[1].id;selectedRail=null;focusedLink=null;refitModel=true});
+};
 $('#rebuild').onclick=()=>{
   const next=rebuild(c);
   if(!next){$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
@@ -444,14 +449,17 @@ function render() {
   exportState();
   const strict=m.strictPanels,notice=$('#strictResult');
   $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
+  $('#seatTower').hidden=$('#rebuild').hidden||c.nodes.length!==2||c.nodes[1].dir!=='top';
   const reports=[];
+  if(!$('#seatTower').hidden)reports.push('Подгонка изменит ширину и длину башни, сбросит поворот и смещение, при необходимости увеличит глубину рейки.');
+  if(c.nodes[1]?.fitSeat&&strict?.complete)reports.push('Основание башни '+format(c.nodes[1].w)+' × '+format(c.nodes[1].l)+' м · глубина рейки '+format(m.rails.effectiveDepth,1)+' мм.');
   if(c.change)reports.push('После сборки из исходного основания выбыло ≈ '+format(c.change.lost,1)+' м², добавилось ≈ '+format(c.change.gained,1)+' м².');
   if(!$('#rebuild').hidden)reports.push('Каждая группа получит свой свод. Очертания основания изменятся. Верхний ярус сохранится, если подойдёт посадка.');
   if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
   for(const g of strict?.unified??[]){
     const delta=g.volumeChange??g.volumeFraction;
     const err=g.maxDeviation;
-    if(g.kind==='strict-roof'){reports.push('Посадка по общей пятиугольной кромке · верх из 11 пятиугольников. Изменение объёма верхнего купола '+format(delta*100,1)+'%.');continue}
+    if(g.kind==='strict-roof'){reports.push('Посадка по общей пятиугольной кромке · верх из 11 пятиугольников. Изменение объёма относительно купола с тем же основанием по габаритам '+format(delta*100,1)+'%.');continue}
     reports.push('Общая оболочка '+g.ids.slice().sort((a,b)=>a-b).join('–')+' · панелей '+g.panels+'.'+
       (Number.isFinite(delta)?' Объём '+(delta>=0?'+':'')+format(delta*100,1)+'%.':'')+
       (Number.isFinite(err)?' Отклонение по замерам до '+format(err)+' м.':''));
@@ -749,6 +757,7 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
+  $('#seatTower').disabled=pending;
   $('#rebuild').disabled=pending;
   $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;

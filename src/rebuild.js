@@ -72,3 +72,23 @@ export function rebuild(config){
  const m=buildFrame(result),v=m.rails.validation;
  return m.strictPanels.complete&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.basins?result:null
 }
+
+// Explicit fit only. Retain the complete lower shell and the summit elevation.
+export function seatTower(config){
+ if(config.nodes.length!==2||config.nodes[1].dir!=='top')return null;
+ const c=structuredClone(config),[base,top]=layout(c),child=c.nodes[1];
+ const seat=base.local.faces[top.link.parentFace].p;
+ const span=k=>Math.max(...seat.map(p=>p[k]))-Math.min(...seat.map(p=>p[k]));
+ const y=mean(seat)[1],height=top.y+top.h-y;
+ if(seat.length!==5||height<=0)return null;
+ Object.assign(child,{w:span(0),l:span(2),h:height,bearing:0,offset:0,depth:top.link.nominal[1]-y,fitSeat:true,extendMiddle:false});
+ delete child.fitGrid;
+ for(const compensate of new Set([!!c.stock?.compensate,true])){
+  c.stock={width:95,depth:45,...c.stock,compensate};
+  const m=buildFrame(c),v=m.rails.validation;
+  if(!m.strictPanels.complete||m.seams!==5||v.invalid||v.clashes||v.noContact||v.unsupportedEnds||m.drainage?.counts.basins)continue;
+  if(m.edges.some(e=>dist(e.a,e.b)>2.1)||m.faces.some(({p})=>p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0)>3.3))continue;
+  return c
+ }
+ return null
+}
