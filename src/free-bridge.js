@@ -152,7 +152,7 @@ function entersSurface(source,other){
  });
 }
 
-function elevatedOverlap(a,b,floorA,floorB){
+export function elevatedOverlap(a,b,floorA,floorB){
  const top=part=>part.y+Math.max(...part.local.faces.flatMap(f=>f.p.map(p=>p[1])));
  if(top(a)<=b.y+EPS||top(b)<=a.y+EPS)return false;
  if(planGap(floorA,floorB)>=-EPS)return false;
@@ -178,9 +178,26 @@ export function buildFreeBridge(parent,child){
  if(!link.manual&&(Number.isFinite(floorY)
   ?planGap(floorA,floorB)< -EPS
   :elevatedOverlap(parent,child,floorA,floorB)))return null;
+ const opts={id:'bridge-'+parent.id+'-'+child.id,owners:[parent.id,child.id],floorY};
+ if(child.dir==='top'&&!link.manual){
+  // Outside the roof seat, try a complete roof module facing the upper base.
+  // Both rings must be supporting faces of the loft. Otherwise a convex hull
+  // would connect only part of the footprint or penetrate the parent shell.
+  const center=mean(floorB),baseY=child.y;
+  let best=null,score=Infinity;
+  for(const [index,f] of parent.local.faces.entries()){
+   if(f.n[1]<=EPS)continue;
+   const ring=world(parent,f.p);
+   if(ring.some(p=>p[1]>baseY+EPS)||floorB.some(p=>dot(sub(p,ring[0]),f.n)<-EPS))continue;
+   const distance=dist(mean(ring),center);
+   if(distance<score-EPS){best={ring,index};score=distance}
+  }
+  if(!best)return null;
+  const solid=makeBridgeSolid(best.ring,floorB,opts);
+  return solid&&{...solid,roofModule:best.index}
+ }
  const a=world(parent,faceA.p),b=world(child,faceB.p);
  if(sameRing(a,b))return null;
- const opts={id:'bridge-'+parent.id+'-'+child.id,owners:[parent.id,child.id],floorY};
  const loft=makeBridgeSolid(a,b,opts);
  if(loft)return loft;
  // Coplanar mismatched openings have zero span. Extend their rims inward

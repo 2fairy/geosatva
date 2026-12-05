@@ -2,6 +2,8 @@
 
 [Открыть три купола](https://2fairy.github.io/geosatva/?demo=blend#jointSettings) · [Открыть переход между разными проёмами](https://2fairy.github.io/geosatva/?demo=bridge#jointSettings) · [Все испытанные положения и результаты](free-experiments.csv)
 
+[Верхний купол над проёмом](https://2fairy.github.io/geosatva/?demo=lantern#jointSettings) · [Сравнение десяти вариантов посадки](roof-experiments.md)
+
 | Опыт | Что проверить в редакторе |
 |---|---|
 | Разные размеры, зазор 1,6 м | Между проёмами видны наружные плоские панели перехода. В этой сцене при включённой компенсации все рейки построены, пересечений не обнаружено. |

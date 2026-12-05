@@ -2,7 +2,7 @@ import {preset, append, resizeCount} from './composition.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
-import {buildFrame} from './model.js';
+import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
 
@@ -14,7 +14,7 @@ const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend'].includes(demo);
+const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -82,7 +82,7 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
-if (['depth','bridge','blend'].includes(demo) || trial) {
+if (['depth','bridge','blend','lantern'].includes(demo) || trial) {
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
@@ -398,8 +398,13 @@ function render() {
   const message = $('#jointInfo'), j=current?.connection;
   message.textContent=({bridge:'Построен переход между выбранными гранями.',contained:'Купол целиком внутри другого. Видна общая наружная оболочка.',overlap:'Общий объём. Внутренние грани убраны.',touch:'Купола соприкасаются.',open:'Проёмы разнесены. Не удалось построить объёмный переход.'})[j?.kind]
     ?? 'Добавьте соседний купол, чтобы настроить стык.';
+  if(j?.kind==='bridge' && j.roofSeat)message.textContent=j.roofSeat.raised
+    ? 'Обвязка по сечению на '+format(j.roofSeat.raised,2)+' м выше основания · '+j.roofSeat.sides+' сторон.'
+    : (j.roofSeat.overhang?'Наклонная обвязка по всему основанию · ':'Обвязка по всему основанию · ')+j.roofSeat.sides+' сторон.';
+  else if(j?.roofFallback && j.kind==='bridge')message.textContent='Переход от грани крыши ко всему основанию верхнего купола.';
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
   if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
+  $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
   $('#manualDock').hidden=!link;$('#travelHint').hidden=!link;
   if(link&&current?.link){
     const selectOptions=(id,data,value)=>{
@@ -415,9 +420,7 @@ function render() {
     }
   }
   $('#jointValue').textContent = m.joints.length ? String(m.joints.length) : '';
-  const conflict=current?.link && m.rails.rails.filter(r=>r.owners.includes(current.id)||r.owners.includes(current.parent))
-    .filter(r=>!r.solid.valid||r.clashes.length||r.noContact||[r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))
-    .sort((a,b)=>Number(b.seam)-Number(a.seam)||Number(a.solid.valid)-Number(b.solid.valid))[0];
+  const conflict=current?.link && jointConflict(m.rails.rails,current.id,current.parent);
   const inspect=$('#inspectConflict');inspect.hidden=!conflict;
   if(conflict){inspect.dataset.index=conflict.index;inspect.textContent='Замечание к рейке № '+(conflict.index+1)+' ↗'}
   $('#sizeHud').textContent = [m.dim.w, m.dim.l, m.dim.h].map(v => format(v)).join(' × ') + ' м';

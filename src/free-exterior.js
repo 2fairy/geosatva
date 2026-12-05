@@ -1,7 +1,8 @@
 import {add,sub,cross,dot,mag,dist,unit} from './geometry.js';
 import {planGap} from './docking.js';
 import {freeUnionCells} from './free-union.js';
-import {buildFreeBridge} from './free-bridge.js';
+import {planRoofSeat} from './roof-seat.js';
+import {buildFreeBridge,elevatedOverlap} from './free-bridge.js';
 const eps=1e-7;
 const off=d=>[d.x,d.y,d.z];
 const floor=d=>d.local.floor.map(p=>add(p,off(d)));
@@ -46,9 +47,25 @@ export function freeExterior(input,contours){
  const solids=parts.map(shell),joints=[];
  for(const d of parts){
   if(!d.link)continue;
-  const parent=parts.find(p=>p.id===d.parent),gap=planGap(floor(d),floor(parent)),bridge=buildFreeBridge(parent,d);
+  const parent=parts.find(p=>p.id===d.parent),index=parts.indexOf(parent),childIndex=parts.indexOf(d);
+  const seat=planRoofSeat(parent,d,solids[index],solids[childIndex],contours);
+  const bridge=seat?null:buildFreeBridge(parent,d);
+  if(seat){
+   if(seat.upper)solids[childIndex]=seat.upper;
+   solids.push(seat.collar)
+  }
   if(bridge)solids.push(bridge.faces.map(f=>({...f,id:d.id,owners:[parent.id,d.id]})));
-  const j={a:d.id,b:parent.id,fa:d.link.childFace,fb:d.link.parentFace,kind:bridge?'bridge':gap < -eps?'overlap':gap<=eps?'touch':'open',depth:d.depth??0,offset:d.offset??0};
+  let kind='bridge';
+  if(!seat&&!bridge){
+   const a=floor(parent),b=floor(d);
+   if(d.dir==='top'&&Math.abs(d.y-parent.y)>eps)kind=elevatedOverlap(parent,d,a,b)?'overlap':'open';
+   else {const gap=planGap(a,b);kind=gap < -eps?'overlap':gap<=eps?'touch':'open'}
+  }
+  const wholeFoot=seat||bridge?.roofModule!=null;
+  const j={a:d.id,b:parent.id,fa:wholeFoot?null:d.link.childFace,
+   fb:seat?null:bridge?.roofModule??d.link.parentFace,kind,depth:d.depth??0,offset:d.offset??0};
+  if(seat)j.roofSeat=seat.info;
+  else if(bridge?.roofModule!=null)j.roofFallback=true;
   joints.push(j);d.connection=j
  }
  const cells=freeUnionCells(solids),faces=[],seen=new Set(),bounds=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];

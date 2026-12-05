@@ -14,7 +14,7 @@ export function migrateComposition(source){
 }
 
 export function makeDemo(name){
- const c=name==='joints'?preset('court',4,true):preset('row',name==='blend'?3:['depth','bridge'].includes(name)?2:1,true);
+ const c=name==='lantern'?preset('temple',2,true):name==='joints'?preset('court',4,true):preset('row',name==='blend'?3:['depth','bridge'].includes(name)?2:1,true);
  if(name==='bridge')Object.assign(c.nodes[1],{w:4.8,l:5,h:2.6,depth:-1.6,offset:.55});
  if(name==='blend'){c.nodes[1].depth=2.8;Object.assign(c.nodes[2],{w:5,l:4.8,h:2.7,bearing:65,depth:-.9})}
  if(name==='triple')Object.assign(c.nodes[0],{w:18,l:18,h:9.6});

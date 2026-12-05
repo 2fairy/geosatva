@@ -39,3 +39,15 @@ export function buildFrame(config){
  [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))).length};
  m.rails=study;return m
 }
+
+// Scope the joint inspector to the selected pair and rails entering its nodes.
+// Warnings elsewhere in a multi-dome project stay in the composition summary.
+export function jointConflict(rails,child,parent){
+ const shared=r=>r.owners.includes(child)&&r.owners.includes(parent);
+ const key=p=>p.map(x=>Math.round(x/1e-6)).join('/');
+ const nodes=new Set(rails.filter(shared).flatMap(r=>[key(r.a),key(r.b)]));
+ return rails.filter(r=>!r.solid.valid||r.clashes.length||r.noContact||
+  [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))
+  .filter(r=>shared(r)||nodes.has(key(r.a))||nodes.has(key(r.b)))
+  .sort((a,b)=>Number(shared(b))-Number(shared(a))||Number(a.solid.valid)-Number(b.solid.valid))[0];
+}

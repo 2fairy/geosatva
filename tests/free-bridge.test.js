@@ -132,6 +132,12 @@ test('пересечение оснований в плане не отменя�
  const solid=buildFreeBridge(...layout(config));
  verifyClosed(solid);
  assert.ok(solid.faces.every(f=>!f.bottom));
+ const [lower,upper]=layout(config);
+ const base=upper.local.floor.map(p=>add(p,[upper.x,upper.y,upper.z]));
+ const cap=solid.faces.find(f=>f.role==='cap' && f.n[1]>.99999);
+ assert.ok(cap && base.every(p=>cap.p.some(q=>dist(p,q)<1e-7)), 'полное основание верхнего купола входит в переход');
+ assert.ok(solid.rings[0].every(p=>p[1]<=upper.y+1e-7));
+ assert.equal(solid.pair[0],lower.id);
 });
 
 test('вручную можно соединить разные наклонные модули выше основания',()=>{
