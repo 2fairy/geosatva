@@ -1,8 +1,9 @@
 import {preset,layout,exterior,append,resizeCount} from './composition.js';
+import {MAX_BAYS,bayStep,totalLength} from './section-shell.js';
 import {dist} from './geometry.js';
 const $=q=>document.querySelector(q),f=(n,d=2)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d}),stamp=()=>JSON.stringify({c,active}),key='gran-composition-v1';
 let c=preset('row',1),active=1,m,stage,frame=0,history=[];let filled=false;try{filled=localStorage.getItem('gran-play-faces')==='1'}catch{}
-try{const old=JSON.parse(localStorage.getItem(key));if(old&&['row','court','temple'].includes(old.c.type)&&old.c.nodes.length>=1&&old.c.nodes.length<=8&&old.c.nodes.every((n,i)=>Number.isInteger(n.id)&&['w','l','h'].every(k=>Number.isFinite(n[k])&&n[k]>=.1&&n[k]<=1000)&&(i===0||old.c.nodes.slice(0,i).some(p=>p.id===n.parent)))&&Number.isFinite(old.c.join)){c=old.c;active=c.nodes.some(n=>n.id===old.active)?old.active:c.nodes[0].id}}catch{}
+try{const old=JSON.parse(localStorage.getItem(key));if(old&&['row','court','temple'].includes(old.c.type)&&old.c.nodes.length>=1&&old.c.nodes.length<=8&&old.c.nodes.every((n,i)=>Number.isInteger(n.id)&&[n.bays,n.savedBays].every(b=>b==null||Number.isInteger(b)&&b>=1&&b<=MAX_BAYS)&&['w','l','h'].every(k=>Number.isFinite(n[k])&&n[k]>=.1&&n[k]<=1000)&&(i===0||old.c.nodes.slice(0,i).some(p=>p.id===n.parent)))&&Number.isFinite(old.c.join)){c=old.c;active=c.nodes.some(n=>n.id===old.active)?old.active:c.nodes[0].id}}catch{}
 const node=()=>c.nodes.find(n=>n.id===active),store=()=>{try{localStorage.setItem(key,stamp())}catch{}};
 function remember(){const s=stamp();if(history.at(-1)!==s){history.push(s);if(history.length>50)history.shift()}$('#undo').disabled=!history.length}
 function undo(){if(!history.length)return;({c,active}=JSON.parse(history.pop()));update();store()}
@@ -20,13 +21,19 @@ function slider(k,parent,label,min,max,step,unit){
 }
 slider('count','#compositionControls','Количество',1,8,1,'шт.');slider('join','#compositionControls','Глубина стыка',0,3,.05,'м');
 for(const [k,l,max] of [['w','Ширина',12],['l','Длина',16],['h','Высота',9]])slider(k,'#dimensions',l,.1,max,.05,'м');
-function joinMax(){const limits=c.nodes.slice(1).filter(n=>n.dir!=='top').map(n=>{const p=c.nodes.find(a=>a.id===n.parent),k=['left','right'].includes(n.dir)?'w':'l';return .75*Math.min(p[k],n[k])});
+slider('bays','#bayControl','Средние секции',1,MAX_BAYS,1,'шт.');
+function setMode(lock){const n=node();if(!!n.bays===lock)return;remember();if(lock){n.bays=n.savedBays||1}else{n.savedBays=n.bays;delete n.bays}update();store()}
+document.querySelectorAll('#lengthMode button').forEach(el=>el.onclick=()=>setMode(el.dataset.bays==='on'));
+function joinMax(){const limits=c.nodes.slice(1).filter(n=>n.dir!=='top').map(n=>{const p=c.nodes.find(a=>a.id===n.parent),k=['left','right'].includes(n.dir)?'w':'l';return .75*Math.min(k==='l'?totalLength(p):p.w,k==='l'?totalLength(n):n.w)});
  return Math.min(3,Math.max(.05,Math.floor(Math.min(3,...limits)*20)/20))}
 function sync(){const jmax=joinMax();c.join=Math.min(c.join,jmax);
  for(const [k,ct] of Object.entries(controls)){
- const v=k==='count'?c.nodes.length:k==='join'?c.join:node()[k],max=k==='join'?jmax:Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;if(k==='join')ct.input.max=max;
+ const v=k==='bays'?(node().bays||1):k==='count'?c.nodes.length:k==='join'?c.join:node()[k],max=k==='join'?jmax:Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;if(k==='join')ct.input.max=max;
  ct.range.disabled=ct.input.disabled=k==='join'&&c.nodes.length===1;
  ct.range.style.setProperty('--fill',100*(v-ct.min)/(max-ct.min)+'%');ct.range.setAttribute('aria-valuetext',f(v,3)+' '+ct.unit)}
+ const n=node(),locked=!!n.bays;$('#dimensions').hidden=locked;$('#sectionDimensions').hidden=!locked;
+ for(const btn of $('#lengthMode').children)btn.setAttribute('aria-pressed',String((btn.dataset.bays==='on')===locked));
+ if(locked){$('#bayLength').textContent=f(totalLength(n),3)+' м';$('#bayNote').textContent='Шаг '+f(bayStep(n),3)+' м · 16 ячеек на секцию';controls.bays.range.setAttribute('aria-valuetext',n.bays+' шт., длина '+f(totalLength(n),3)+' м')}
  $('#growLeft').disabled=$('#growRight').disabled=c.nodes.length>=8;const occupied=c.nodes.some(n=>n.parent===active&&n.dir==='top');$('#growTop').disabled=occupied||c.nodes.length>=8;$('#growTop').title=occupied?'Здесь уже есть верхний купол':'Добавить сверху на выбранный купол';$('#undo').disabled=!history.length;
  document.querySelectorAll('#presets button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.form===c.type)));
  const pick=$('#domeSelect');pick.replaceChildren(...c.nodes.map(n=>new Option((n.dir==='top'?'Верхний':'Купол')+' '+n.id,n.id)));pick.value=active;

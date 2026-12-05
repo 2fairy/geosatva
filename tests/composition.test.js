@@ -22,3 +22,22 @@ test('верхний ярус добавляется на выбранный б�
  assert.equal(top.parent,left.id);near(seat.x,parts[1].x);assert.ok(seat.y>0);
  assert.ok(m.edges.some(e=>e.owners.includes(left.id)&&e.owners.includes(top.id)));
 });
+test('секции одного купола: неизменные торцы и ячейки, замкнутые стыки, линейный прирост замеров',()=>{
+ const c=preset('row',1);Object.assign(c.nodes[0],{w:5.7,h:4.1,l:7.5,bays:1});
+ const model=n=>{c.nodes[0].bays=n;return exterior(layout(c))},one=model(1),two=model(2),five=model(5);
+ const shift=(a,b)=>{const dz=b.p[0][2]-a.p[0][2];a.p.forEach((v,i)=>{for(let k=0;k<3;k++)near(b.p[i][k]-v[k],k===2?dz:0)})};
+ for(const m of [two,five]){
+ const solids=m.parts[0].solids,first=one.parts[0].solids;assert.equal(m.parts.length,1);
+ for(const [j,s] of solids.entries())s.faces.forEach((f,i)=>shift(first[j===0?0:j===solids.length-1?2:1].faces[i],f));
+ for(const e of m.edges)if(Math.max(e.a[1],e.b[1])>1e-6)assert.equal(e.signature.split(',').length,2,'открытая или кратная кромка');
+ }
+ near(two.dim.l,11);near(five.dim.l,21.5);near(five.dim.w,5.7);near(five.dim.h,4.1);
+ assert.equal(two.faces.length-one.faces.length,16);
+ for(const k of ['volume','area','footprint','length'])near(five[k]-one[k],4*(two[k]-one[k]))
+});
+test('сочетание секционного и свободного куполов: стык без внутренних рёбер и лишнего объёма',()=>{
+ const c=preset('row',2);c.nodes[0].bays=5;const parts=layout(c),m=exterior(parts);
+ assert.ok(m.seams>0);assert.ok(m.volume<parts.reduce((s,d)=>s+exterior([d]).volume,0));
+ for(const e of m.edges){const mid=e.a.map((v,i)=>(v+e.b[i])/2);assert.ok(!m.parts.some(d=>strictInside(d,mid)))}
+ const duplicate=exterior([parts[0],{...parts[0],id:99}]),single=exterior([parts[0]]);for(const k of ['volume','area','length','footprint'])near(duplicate[k],single[k]);
+});
