@@ -21,7 +21,7 @@ let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='s
 let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
-const sample = experiment || !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
+const sample = experiment || !!trial || ['long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -469,9 +469,11 @@ function render() {
     + (grid?.target ? ' · ориентир ' + format(grid.target * 1000, 0) + ' мм' : ''));
   if(part.local.strictLayout?.fallback)lines.push('При этих габаритах выбрана округлая раскладка из пяти- и шестиугольников.');
   const extension=part.local.extension;
+  const slope=part.local.crownSlope;
+  if(extension?.continuous&&slope?.actualPercent>0&&slope.actualPercent<slope.requestedPercent-.001)lines.push('Уклон вершины уменьшен до '+format(slope.actualPercent)+' %.');
   if(extension?.added>1e-5){
     const panels=extension.panelSizes;
-    lines.push('Вставка '+format(extension.added)+' м'+(panels?' · крупнейшая панель вставки '+format(panels.middle.maxArea)+' м²':''));
+    lines.push((extension.continuous?'Удлинение по габаритам ':'Вставка ')+format(extension.added)+' м'+(panels?' · крупнейшая панель вставки '+format(panels.middle.maxArea)+' м²':''));
     if(panels&&!panels.within)lines.push('Размеры панели выходят за ориентир исходного купола.');
   }
   $('#postInfo').hidden=!m.postStudy;

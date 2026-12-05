@@ -1,3 +1,4 @@
+import {longShell} from './long-shell.js';
 // Pick a complete shell before framing it. A rejected candidate contributes
 // neither faces nor rails to the replacement at the same physical dimensions.
 import {adaptiveShell} from './modular-shell.js';
@@ -11,6 +12,8 @@ export function strictSingleShell(w,l,h,{extendMiddle=false,shedCrown=false,stoc
  const requested=extendMiddle?'extended':'rounded';
  let rejected=0;
  if(extendMiddle){
+  const long=w!==l&&longShell(w,l,h,shedCrown);
+  if(long)return {...long,strictLayout:{requested,actual:"extended",fallback:false,rejected:0}};
   const candidate=extendedShell(w,l,h,preferredTemplate,shedCrown,stock);
   rejected=candidate.faces.filter(f=>!strictLocalFamily(f)).length;
   if(!rejected){
