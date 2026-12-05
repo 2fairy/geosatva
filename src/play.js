@@ -426,7 +426,7 @@ function render() {
     const delta=g.volumeChange??g.volumeFraction;
     const err=g.maxDeviation;
     if(g.kind==='strict-roof'){reports.push('Посадка по общей пятиугольной кромке · верх из 11 пятиугольников. Изменение объёма верхнего купола '+format(delta*100,1)+'%.');continue}
-    reports.push('Общая оболочка '+g.ids.slice().sort((a,b)=>a-b).join('–')+' · '+g.panels+' панелей.'+
+    reports.push('Общая оболочка '+g.ids.slice().sort((a,b)=>a-b).join('–')+' · панелей '+g.panels+'.'+
       (Number.isFinite(delta)?' Объём '+(delta>=0?'+':'')+format(delta*100,1)+'%.':'')+
       (Number.isFinite(err)?' Отклонение по замерам до '+format(err)+' м.':''));
   }
@@ -492,7 +492,6 @@ function render() {
   }
   $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.incomplete||j?.passageClearance?.ok===false);
   $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':j?.incomplete?'Подобрать положение':'Подобрать просвет 220 см';
-  if(dockNote?.id===current?.id && dockNote && dockNote.key===JSON.stringify(c))message.textContent+=' '+dockNote.text;
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
   if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
   $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
@@ -515,6 +514,7 @@ function render() {
     const gap=groundGap(current,m.parts.find(p=>p.id===current.parent));
     if(gap!=null)message.textContent='Купола '+j.b+' и '+j.a+' стоят отдельно. Зазор между исходными основаниями '+format(gap)+' м.';
   }
+  if(dockNote?.id===current?.id && dockNote && dockNote.key===JSON.stringify(c))message.textContent+=' '+dockNote.text;
   let issueJoint=j,conflict=current?.link&&j?.kind!=='open'&&jointConflict(m.rails.rails,current.id,current.parent);
   if(!conflict&&j?.kind==='open')for(const other of m.joints){
     if(other.kind==='open'||other.kind==='contained')continue;
@@ -716,9 +716,13 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
     if(dir!=='top')snap(added,true);
   };
 
+// A finished frame can have missing panels or failed cuts. Only transient
+// previews are excluded, so all three files describe the same settled frame.
+function pendingFrame(){return !m||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
-  $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||!m||!!frame;
-  $('#saveEdges').disabled=!m||!!frame;
+  const pending=pendingFrame();
+  $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
+  $('#saveEdges').disabled=pending;
 }
 function download(blob, name) {
   const url = URL.createObjectURL(blob), link = document.createElement('a');
@@ -728,14 +732,14 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 $('#saveEdges').onclick = () => {
-  if (!m) return;
+  if (pendingFrame()) return;
   const lines = m.edges.map((e, i) => [i + 1, e.owners.join('/'), e.seam ? 'Стык' : 'Ребро',
     format(dist(e.a, e.b) * 1000, 1).replace(/\s/g, '')].join(';'));
   const csv = '\uFEFF№;Купола;Тип;Длина по контуру, мм\r\n' + lines.join('\r\n');
   download(new Blob([csv], {type:'text/csv;charset=utf-8'}), 'gran-contours.csv');
 };
 async function exportFrame(kind){
-  if(!m||frame||exporting)return;
+  if(pendingFrame()||exporting)return;
   // Capture before the first await. Camera, selection and frame may change while fonts load.
   const snapshot=m,edgeIndex=selectedRail,status=$('#pdfStatus'),pdf=kind==='pdf';
   exporting=true;exportState();status.textContent=pdf?'Готовим PDF…':'Готовим модель…';
