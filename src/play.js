@@ -6,6 +6,8 @@ import {dist, season} from './geometry.js';
 import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
+import {scene} from './ten-scenes.js';
+import {footprintChange} from './footprint-change.js';
 import {rebuild} from './rebuild.js';
 
 const $ = selector => document.querySelector(selector);
@@ -17,10 +19,13 @@ const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
 let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
+const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
+const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
+const sample = experiment || !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
+if(experiment){c=scene(caseId);active=1}
 if(trial){c=trialConfig(trial);active=c.nodes.find(n=>n.parent)?.id??1}
 c.strictPanels=true;
 let material = {...materialDefaults};
@@ -33,6 +38,10 @@ if(demo==='mixed'&&new URLSearchParams(location.search).get('roof')==='1'){
   c.nodes[0].h=3.2;c.nodes[1].depth=1;c.nodes[1].h=1.45;c.nodes[2].h=2.5;
   const next=rebuild(c);
   if(next){history.push(JSON.stringify({c,active,material}));c=next;active=1;$('#undo').disabled=false}
+}
+if(experiment&&new URLSearchParams(location.search).get('after')==='1'){
+ const next=rebuild(c);
+ if(next){history.push(JSON.stringify({c,active,material}));next.change=footprintChange(c,next);c=next;active=1;$('#undo').disabled=false}
 }
 const defaultState = JSON.stringify({c, active, material});
 
@@ -269,6 +278,7 @@ for (const [k, parent, label, min, max, step, unit] of [
 
 function edit(action) {
   remember();
+  delete c.change;
   action();
   update();
   store();
@@ -276,6 +286,7 @@ function edit(action) {
 $('#rebuild').onclick=()=>{
   const next=rebuild(c);
   if(!next){$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
+  next.change=footprintChange(c,next);
   edit(()=>{c=next;active=1;selectedRail=null;focusedLink=null;refitModel=true});
   $('#scrollPanel').scrollTop=0;
 };
@@ -285,7 +296,7 @@ $('#stockPreset').onchange = e => {
 };
 $('#extendMiddle').onchange=e=>edit(()=>{node().extendMiddle=e.target.checked});
 $('#quarterPosts').onchange=e=>edit(()=>{node().quarterPosts=e.target.checked});
-$('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked});
+$('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked;for(const n of c.nodes)delete n.roofSlope});
 function syncWaterView(){
   $('#waterView').checked=waterView;
   $('#waterKey').hidden=!waterView;
@@ -434,7 +445,8 @@ function render() {
   const strict=m.strictPanels,notice=$('#strictResult');
   $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
   const reports=[];
-  if(!$('#rebuild').hidden)reports.push('Общая крыша заменит боковые купола одним сводом. Верхний ярус сохранится, если подойдёт посадка.');
+  if(c.change)reports.push('После сборки из исходного основания выбыло ≈ '+format(c.change.lost,1)+' м², добавилось ≈ '+format(c.change.gained,1)+' м².');
+  if(!$('#rebuild').hidden)reports.push('Каждая группа получит свой свод. Очертания основания изменятся. Верхний ярус сохранится, если подойдёт посадка.');
   if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
   for(const g of strict?.unified??[]){
     const delta=g.volumeChange??g.volumeFraction;

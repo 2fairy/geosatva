@@ -1,0 +1,55 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Грань · 10 испытаний стыков</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:3vw;max-width:1260px;background:#f7f7ef;color:#173c35;font:16px/1.5 system-ui}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,54px);letter-spacing:-.045em}p{max-width:76ch}nav{position:sticky;top:0;background:#f7f7ef;padding:12px 0;display:flex;gap:6px;flex-wrap:wrap}button,a{font:inherit;color:#086653;font-weight:600}button{background:transparent;border:1px solid #abbcb2;border-radius:8px;padding:7px 12px;cursor:pointer}button[aria-pressed=true]{background:#086653;color:white}article{padding:24px 0;border-top:1px solid #b6c6bc;scroll-margin-top:105px}section{display:grid;grid-template-columns:1fr 1fr;gap:12px}canvas{width:100%;aspect-ratio:1.75;background:#193b35;border-radius:10px;display:block;cursor:ew-resize;touch-action:pan-y;margin:7px 0}small{display:block;font-size:14px}footer{margin-top:14px;color:#55665c}strong{color:#a03821}h2{font-size:22px}a{float:right;font-size:14px}@media(max-width:660px){section{grid-template-columns:1fr}button{font-size:13px;padding:7px}h2{font-size:18px}small{font-size:13px}}
+</style>
+<h1>Как сходятся купола</h1>
+<p>В 10 сложных сценах остались открытые кромки. Команда общей крыши закрыла их во всех десяти, но изменила силуэты. В сценах 8 и 9 теперь сохраняются отдельные здания.</p>
+<p><strong>Красным</strong> отмечены открытые кромки и ошибки реек. Потяните модель в сторону, чтобы повернуть пару. Масштаб внутри пары одинаковый.</p>
+<nav><button id="free" aria-pressed="true">Расстановка</button><button id="prev" aria-pressed="false">Прежняя команда</button><button id="plan" aria-pressed="false">Вид сверху</button><button id="reset">Сбросить ракурс</button><button onclick="location.hash='s8'">К сцене 8 ↓</button></nav>
+<main></main>
+<footer>Сравнение с версией d0bc263. Изменение площади считаем от исходной расстановки по сетке 180 × 180 с совмещением центров габаритов основания. Показаны оси реек. Проверка геометрии не подтверждает прочность и герметичность.</footer>
+<script>
+const rows=/*DATA*/;
+let old=false,topView=false;
+const num=n=>n.toFixed(1).replace('.',',');
+function draw(el,row){
+ const models=[old?row.old:row.a,row.b],views=[];
+ const C=Math.cos(row.angle),S=Math.sin(row.angle),p=topView?Math.PI/2:.56;
+ function project(x,y,z){const v=x*S+z*C;return [x*C-z*S,v*Math.sin(p)-y*Math.cos(p),v*Math.cos(p)+y*Math.sin(p)]}
+ let scale=Infinity;
+ models.forEach((m,i)=>{
+  const box=el.querySelectorAll('div')[i],c=box.querySelector('canvas'),ctx=c.getContext('2d');
+  c.width=1050;c.height=600;
+  box.querySelector('b').textContent=i?'После сборки':old?'Прежняя сборка':'До сборки';
+  box.querySelector('a').hidden=!i&&old;
+  box.querySelector('small').textContent=m?'Открытые кромки '+m.open+' · Пересечения '+m.clash+' · Без контакта '+m.contacts+' · Ошибки тел '+m.invalid+' · Макс. ребро '+m.span+' м · Макс. панель '+m.area+' м²':'Прежний алгоритм не нашёл решения';
+  if(!m){ctx.fillStyle='#fff';ctx.font='32px system-ui';ctx.textAlign='center';ctx.fillText('Сборка не получилась',525,305);return}
+  const lines=m.edges.map(([x,y,z,u,v,w,k])=>[project(x,y,z),project(u,v,w),k]);
+  const range=[0,1,2].map(j=>{const q=lines.flatMap(([a,b])=>[a[j],b[j]]);return [Math.min(...q),Math.max(...q)]});
+  for(let j=0;j<2;j++)scale=Math.min(scale,(j?530:970)/(range[j][1]-range[j][0]));
+  views.push({ctx,lines,range})
+ });
+ for(const {ctx,lines,range} of views){
+  const [x,y]=range.map(([l,h])=>(l+h)/2);
+  ctx.translate(525-x*scale,300-y*scale);ctx.scale(scale,scale);ctx.lineCap='round';
+  lines.sort(([a,b,k],[c,d,t])=>k-t||a[2]+b[2]-c[2]-d[2]);
+  for(const [a,b,k] of lines){
+   ctx.globalAlpha=k?1:.28+.72*((a[2]+b[2])/2-range[2][0])/(range[2][1]-range[2][0]||1);
+   ctx.strokeStyle=k?'#ff7052':'#ffcb82';ctx.lineWidth=(k?6:4)/scale;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
+  }
+ }
+}
+const cards=rows.map((r,i)=>{
+ r.angle=.48;const el=document.createElement('article');el.id='s'+(i+1);
+ el.innerHTML='<h2>'+String(i+1).padStart(2,'0')+'　'+r.name+'</h2><section>'+[0,1].map(j=>'<div><a href="../?case='+(i+1)+(j?'&after=1':'')+'">В редактор ↗</a><b></b><canvas></canvas><small></small></div>').join('')+'</section><footer>'+(['Две некорректные рейки, шесть торцов без контакта.','Пересечений нет, но оболочка разомкнута.','На повороте общая крыша захватывает часть двора.','Между плечами креста появляется новая площадь.','Меняются пропорции нижнего яруса.','Контур основания сохранён. Проверьте положение фонаря.','Больше всего открытых кромок и три пересечения.','Раньше сборка срывалась. Теперь у каждой пары своя крыша.','Раньше крыша накрывала и павильон. Теперь он стоит отдельно.','Проверьте, сколько места добавилось со стороны выноса.'][i])+'<br>Изменение основания ≈ −'+num(r.change.lost)+' / +'+num(r.change.gained)+' м²</footer>';
+ document.querySelector('main').append(el);
+ for(const c of el.querySelectorAll('canvas')){
+  let start,angle;c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);start=e.clientX;angle=r.angle};
+  c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){r.angle=angle+(e.clientX-start)/110;draw(el,r)}}
+ }
+ return el
+});
+function render(){free.setAttribute('aria-pressed',!old);prev.setAttribute('aria-pressed',old);plan.setAttribute('aria-pressed',topView);cards.forEach((el,i)=>draw(el,rows[i]))}
+free.onclick=()=>{old=false;render()};prev.onclick=()=>{old=true;render()};plan.onclick=()=>{topView=!topView;render()};reset.onclick=()=>{topView=false;rows.forEach(r=>r.angle=.48);render()};render()
+</script></html>

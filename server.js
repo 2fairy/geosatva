@@ -8,7 +8,7 @@ http.createServer(async(req,res)=>{
   try {
     let name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     if(name==='/')name='/index.html';
-    const allow=['/node_modules/openskp/dist/index.mjs','/node_modules/fflate/esm/browser.js','/node_modules/earcut/src/earcut.js','/examples/blend.pdf','/examples/depth.pdf','/examples/rail-court.pdf','/examples/two-bays.pdf','/examples/house-triple.pdf','/index.html','/assets/DejaVuSans.ttf','/node_modules/jspdf/dist/jspdf.umd.min.js','/style.css','/icon.svg','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js','/node_modules/three/examples/jsm/controls/OrbitControls.js','/node_modules/three/examples/jsm/controls/Controls.js'];
+    const allow=['/examples/ten.html','/node_modules/openskp/dist/index.mjs','/node_modules/fflate/esm/browser.js','/node_modules/earcut/src/earcut.js','/examples/blend.pdf','/examples/depth.pdf','/examples/rail-court.pdf','/examples/two-bays.pdf','/examples/house-triple.pdf','/index.html','/assets/DejaVuSans.ttf','/node_modules/jspdf/dist/jspdf.umd.min.js','/style.css','/icon.svg','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js','/node_modules/three/examples/jsm/controls/OrbitControls.js','/node_modules/three/examples/jsm/controls/Controls.js'];
     if(!allow.includes(name)&&!/^\/node_modules\/flatbuffers\/mjs\/[a-z-]+\.js$/.test(name)&&!/^\/src\/[a-z-]+\.js$/.test(name))throw Error();
     const data=await fs.readFile(path.join(root,name));res.writeHead(200,{'Content-Type':types[path.extname(name)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(data);
   }catch{res.writeHead(404);res.end();}

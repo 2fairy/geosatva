@@ -1,11 +1,12 @@
+import {planGap} from './docking.js';
 import {layout,preset} from './composition.js';
 import {buildFrame} from './model.js';
 import {mean,dist,cross,sub,mag} from './geometry.js';
 
 // Explicit, undoable change of composition. Keep the outer spans and summit.
 // The old individual dome centres are not constraints on the replacement.
-export function rebuild(config){
- const ps=layout(config),base=ps.filter(p=>p.dir!=='top'),tops=ps.filter(p=>p.dir==='top');
+function fitGroup(config,ps){
+ const base=ps.filter(p=>p.dir!=='top'),tops=ps.filter(p=>p.dir==='top');
  const points=base.flatMap(p=>p.local.faces.flatMap(f=>f.p.map(([x,y,z])=>[p.x+x,p.y+y,p.z+z])));
  const span=(a,k)=>Math.max(...a.map(p=>p[k]))-Math.min(...a.map(p=>p[k]));
  const w=span(points,0),l=span(points,2),h=span(points,1);
@@ -26,4 +27,48 @@ export function rebuild(config){
   return c
  }
  return null
+}
+
+// Only touching ground footprints may share a new roof. A roof lantern belongs
+// to its supporting group, never to another building across an air gap.
+export function roofGroups(ps){
+ const groups=ps.map(p=>new Set([p]));
+ const floor=p=>p.local.floor.map(([x,y,z])=>[x+p.x,y+p.y,z+p.z]);
+ for(const [i,p] of ps.entries())for(const q of ps.slice(0,i)){
+  if(p.dir==='top'?p.parent!==q.id:q.dir==='top'||planGap(floor(p),floor(q))>1e-6)continue;
+  const a=groups.find(g=>g.has(q)),b=groups.find(g=>g.has(p));
+  if(a!==b){for(const n of b)a.add(n);groups.splice(groups.indexOf(b),1)}
+ }
+ return groups.map(g=>ps.filter(p=>g.has(p)))
+}
+export function rebuild(config){
+ const groups=roofGroups(layout(config));
+ if(groups.length===1)return fitGroup(config,groups[0]);
+ const result={...config,nodes:[],serial:0,type:'row'};
+ let origin;
+ for(const group of groups){
+  const points=group.filter(p=>p.dir!=='top').flatMap(p=>p.local.faces.flatMap(f=>f.p.map(([x,y,z])=>[x+p.x,y,z+p.z])));
+  const center=[0,2].map(k=>{const a=points.map(p=>p[k]);return (Math.min(...a)+Math.max(...a))/2});
+  const fit=group.length===1?{nodes:group,shedCrown:config.shedCrown}:fitGroup(config,group);
+  if(!fit)return null;
+  const first=fit.nodes[0],id=++result.serial;
+  const n={id,dir:id===1?'root':'right',parent:id===1?0:1,w:first.w,l:first.l,h:first.h,fitGrid:first.fitGrid,roofSlope:!!fit.shedCrown};
+  // Preserve the orientation and translation of an untouched satellite.
+  if(group.length===1){
+   n.fixedYaw=Math.atan2(first.local.intrinsicAxes?.[0]?.[2]??0,first.local.intrinsicAxes?.[0]?.[0]??1);
+   n.fixedMirror=!!first.mirror;center[0]=first.x;center[1]=first.z;
+  }
+  result.nodes.push(n);
+  if(!origin)origin=center;
+  else{
+   n.fixedYaw??=0;n.fixedMirror??=false;
+   const placed=layout(result).at(-1);
+   n.depth=placed.x-(center[0]-origin[0]);n.offset=center[1]-origin[1]-placed.z;
+  }
+  if(fit.nodes[1])result.nodes.push({...fit.nodes[1],id:++result.serial,parent:id})
+ }
+ const ps=layout(result);
+ if(roofGroups(ps).length!==groups.length)return null;
+ const m=buildFrame(result),v=m.rails.validation;
+ return m.strictPanels.complete&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.basins?result:null
 }

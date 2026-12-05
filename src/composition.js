@@ -46,8 +46,8 @@ function base(node,mirror,shedCrown,stock,strict=false){
 }
 export function layout(c){
  const out=[];for(const node of c.nodes){
- const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=parent&&node.dir!=='top'?!parent.mirror:false;
- const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',local:base(node,mirror,c.shedCrown===true,c.stock,c.strictPanels)};
+ const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=node.fixedMirror??(parent&&node.dir!=='top'?!parent.mirror:false);
+ const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',local:base(node,mirror,node.roofSlope??(c.shedCrown===true),c.stock,c.strictPanels)};
  if(c.freePlacement&&c.stock)part.designStock=c.stock;
  if(!parent){out.push({...part,joint:'root'});continue}
  if(node.dir==='top'&&!c.freePlacement){

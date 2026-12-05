@@ -25,7 +25,7 @@ export function placeFreeSide(parent,part,bearing=0){
  const theta=bearing*rad,normal=[Math.cos(theta),0,Math.sin(theta)],tangent=[-normal[2],0,normal[0]];
  const parentPort=facingPort(parent.local,normal),portalNormal=horizontal(parentPort.n);
  const against=mul(portalNormal,-1),childPort=facingPort(part.local,against);
- const turn=turnBy(heading(against)-heading(childPort.n));
+ const turn=turnBy(part.fixedYaw??(heading(against)-heading(childPort.n)));
  const anchor=add([parent.x,parent.y,parent.z],groundCenter(parentPort));
  const nominal=sub(anchor,turn(groundCenter(childPort)));
  const depth=travel(part.depth),offset=travel(part.offset);

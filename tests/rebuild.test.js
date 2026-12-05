@@ -13,3 +13,17 @@ for(const name of ['mixed','close','low-crown'])test('rebuild a closed frame '+n
  for(const k of ['w','l','h'])assert.ok(Math.abs(m.dim[k]-out.dim[k])<1e-6,k);
  if(name==='mixed')assert.equal(out.seams,5)
 });
+
+import {scene} from '../src/ten-scenes.js';
+import {layout} from '../src/composition.js';
+import {roofGroups} from '../src/rebuild.js';
+import {footprintChange} from '../src/footprint-change.js';
+for(const i of [7,8])test('separate buildings stay separate, case '+(i+1),()=>{
+ const c=scene(i),next=rebuild(c);
+ assert.equal(roofGroups(layout(c)).length,2);
+ assert.equal(roofGroups(layout(next)).length,2);
+ const m=buildFrame(next);
+ assert.ok(m.strictPanels.complete);
+ assert.equal(m.rails.validation.clashes+m.rails.validation.invalid+m.rails.validation.noContact,0);
+ assert.equal(footprintChange(c,c).lost,0);
+});
