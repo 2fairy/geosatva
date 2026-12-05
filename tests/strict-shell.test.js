@@ -30,3 +30,16 @@ test('strict shell has exact bounds, paired real edges and strictly convex plana
 test('a laterally detached branch is never enclosed in a shared strict body',()=>{
  const {c}=makeDemo('branch');const ps=layout(c);assert.equal(planStrictShell(ps,ps.map(sourceBody),contours),null)
 });
+
+test('a three-metre overlap keeps both the roof cells and ground rails compact',()=>{
+ const {c}=makeDemo('side');c.nodes[1].depth=3;c.strictPanels=true;
+ const ps=layout(c),fit=planStrictShell(ps,ps.map(sourceBody),contours);
+ assert.ok(fit);assert.ok(fit.info.boundsChange.every(x=>x<1e-6));
+ for(const {p,bottom} of fit.body){
+  if(bottom)continue;
+  assert.ok([5,6].includes(p.length));
+  assert.ok(p.every((q,i)=>mag(sub(q,p[(i+1)%p.length]))<=2.1));
+  const area=p.slice(1,-1).reduce((a,q,i)=>a+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0);
+  assert.ok(area<=3.3)
+ }
+});

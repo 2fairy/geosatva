@@ -1,5 +1,5 @@
 // Fixed polygon incidence from a polar geodesic dome. Each replacement face
-// remains a plane. A support fit first contains every input vertex. The
+// remains a plane. The bounded fit can also move support planes inward. The
 // final affine fit restores exact extents and is checked in both directions.
 import {add,sub,mul,cross,dot,mag,mean,dist,unit} from './geometry.js';
 import {adaptiveShell} from './modular-shell.js';
@@ -23,9 +23,9 @@ const positiveRing=(p,n)=>p.every((q,i)=>{
  const a=sub(q,p[(i+p.length-1)%p.length]),b=sub(p[(i+1)%p.length],q);
  return mag(a)>eps&&dot(cross(a,b),n)>1e-5*mag(a)*mag(b)
 });
-function fitTemplate(template,pts,bb,minimum,slack){
+function fitTemplate(template,pts,bb,minimum,slack,cap=0){
  const fs=[...template.faces,{p:template.floor,n:[0,-1,0],bottom:true}],floor=fs.length-1;
- const h=fs.map(f=>Math.max(...pts.map(q=>dot(q,f.n)))),lo=h.slice();
+ const h=fs.map(f=>Math.max(...pts.map(q=>dot(q,f.n)))),lo=h.map((v,i)=>cap&&i!==floor?v-.19:v);
  const nodes=new Map();
  fs.forEach((f,i)=>f.p.forEach(q=>{const k=key(q),v=nodes.get(k)??{q,ids:[]};nodes.set(k,v);v.ids.push(i)}));
  for(const v of nodes.values()){
@@ -45,6 +45,7 @@ function fitTemplate(template,pts,bb,minimum,slack){
   const w=r[(i+1)%r.length],k=[key(v.q),key(w.q)].sort().join(';');
   if(seen.has(k))continue;seen.add(k);
   const u=unit(sub(w.q,v.q));constraint([[w,u],[v,mul(u,-1)]],Math.min(minimum,.65*dist(w.q,v.q)))
+  if(cap)constraint([[v,u],[w,mul(u,-1)]],-cap);
  }
  for(const v of nodes.values())for(let j=0;j<3;j++){
   const u=[0,0,0];u[j]=1;const tol=slack[j];
@@ -126,7 +127,7 @@ export function planStrictShell(parts,solids,contours){
  // three tenths of one native hex side. Filling the saddle between two caps
  // can use up to four fifths of a side, bounded by the overall footprint.
  const maxIn=Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
- const templates=[...new Set([target,native,'3/1','2/1','4/2'])];
+ const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2'])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
  const addCandidate=(body,t,style)=>{
@@ -134,7 +135,17 @@ export function planStrictShell(parts,solids,contours){
   if(Math.abs(dv)>.13||Math.abs(df)>.10)return;
   // Every shape is remeasured after fitting; control domes retain their positions.
   const signature=[t,dv.toFixed(7),df.toFixed(7)].join('/');if(candidates.some(c=>c.signature===signature))return;
-  candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)})
+  // A close fit to the saddle alone can stretch one cell over the whole roof.
+  // Compare the worst panel and span against the original 6 m dome kit.
+  let longest=0,largest=0;
+  for(const f of body)if(!f.bottom){
+   const p=f.p;
+   for(let i=0;i<p.length;i++)longest=Math.max(longest,dist(p[i],p[(i+1)%p.length]));
+   largest=Math.max(largest,p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0));
+  }
+  if(longest>2.1||largest>3.3)return;
+  const penalty=2*Math.max(0,longest-2.05)+Math.max(0,largest-3.15)+.13*longest;
+  candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
  };
  const angles=[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
  for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
@@ -149,8 +160,10 @@ export function planStrictShell(parts,solids,contours){
   s={...s,faces:s.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(point)})),floor:s.floor.map(point)};
   const original=[...s.faces,{p:s.floor,n:[0,-1,0],bottom:true}];
   if(!fraction)addCandidate(exactBounds(original,bb),t,'affine');
-  const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05));if(body){
-   for(const a of [0,.16,.32,.5]){
+  for(const cap of [0,1.85]){
+   const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap);
+   if(!body)continue;
+   for(const a of [0,.16,.32,.5,.7,.85]){
     const blended=body.map((f,i)=>({...f,p:f.p.map((p,j)=>add(mul(p,1-a),mul(original[i].p[j],a)))}));
     addCandidate(exactBounds(blended,bb),t,'support')
    }
@@ -162,7 +175,7 @@ export function planStrictShell(parts,solids,contours){
   const outside=Math.max(...c.body.filter(f=>!f.bottom).map(f=>Math.min(...distances.map(fn=>fn(mean(f.p))))));
   return {...c,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
  }).filter(Boolean);
- const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,10),eligible=[];
+ const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,16),eligible=[];
  for(const c of shortlist){
   const deviation=sampleDeviation(c.body,pts,distances);
   if(deviation.inwardDeviation>maxIn||deviation.outwardDeviation>maxOut)continue;
