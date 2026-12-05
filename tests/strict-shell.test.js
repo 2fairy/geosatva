@@ -89,3 +89,17 @@ test('shallow overlap, shifted centres and small height differences keep a joine
  c.nodes[1].depth=-.2;
  assert.equal(buildFrame(c).strictPanels.unified.length,0)
 });
+
+test('mixed grid neighbours keep both owners, exact bounds and paired seams',()=>{
+ const {c}=makeDemo('unequal');c.strictPanels=true;c.stock={width:95,depth:45};
+ for(const [w,depth] of [[8,1],[8,1.85],[10,1.85]]){
+  Object.assign(c.nodes[1],{w,depth});
+  const m=buildFrame(c),v=m.rails.validation;
+  assert.ok(m.strictPanels.complete,JSON.stringify({w,depth}));
+  const [g]=m.strictPanels.unified;
+  assert.ok(g.boundsChange.every(x=>x<1e-6)&&Math.abs(g.footprintChange)<=.10&&Math.abs(g.volumeChange)<=.13);
+  assert.equal(new Set(m.faces.map(f=>f.id)).size,2);
+  assert.ok(m.faces.every(f=>[5,6].includes(f.p.length)));
+  assert.deepEqual([v.invalid,v.clashes,v.noContact,v.unsupportedEnds,m.drainage.counts.basins],[0,0,0,0,0]);
+ }
+});

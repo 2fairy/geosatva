@@ -144,16 +144,18 @@ function solveShell(parts,solids,contours,retry){
  // can use up to four fifths of a side, bounded by the overall footprint.
  // With middle extension enabled, a pair can fill its saddle by up to
  // one module. Keep the same global volume, footprint and panel limits.
- // A small offset or height edit should not disable the pair search.
+ // Retry overlapping hosts up to a 2:1 size ratio. Different meshes need
+ // additional orientations, still subject to the same footprint and volume limits.
  // Only impose exact reflection when both hosts are actually aligned.
  const span=Math.min(dims[0],dims[2]);
- const closePair=parts.length===2&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<=.15*Math.max(parts[0][k],parts[1][k]));
+ const closePair=parts.length===2&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<=.5*Math.max(parts[0][k],parts[1][k]));
+ const unequal=retry&&closePair&&parts[0].local.meshInfo?.template!==parts[1].local.meshInfo?.template;
  const twin=closePair&&Math.abs(parts[0].z-parts[1].z)<eps&&Math.abs(parts[0].x-parts[1].x)>eps&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<eps);
  if(retry&&!closePair)return null;
  const relaxed=retry&&closePair;
  const pair=parts.length===2&&parts.some(p=>p.extendMiddle);
- const maxIn=relaxed?Math.min(.8*moduleEdge,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
- const maxOut=relaxed?Math.min(1.3*moduleEdge,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);
+ const maxIn=unequal?Math.min(moduleEdge,.14*span):relaxed?Math.min(.8*moduleEdge,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
+ const maxOut=unequal?Math.min(1.6*moduleEdge,.2*span):relaxed?Math.min(1.3*moduleEdge,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);
  const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2',...(twin||relaxed?['5/3','6/3']:[])])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
@@ -176,7 +178,7 @@ function solveShell(parts,solids,contours,retry){
   candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
  };
  const symmetric=twin||parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
- const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
+ const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10,...(unequal?[Math.PI/2,-Math.PI/10]:[])].map(v=>Math.round(v*1e8)/1e8))];
  for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
   const co=Math.cos(angle),si=Math.sin(angle),turn=p=>[co*p[0]-si*p[2],p[1],si*p[0]+co*p[2]];
   const inv=p=>[co*p[0]+si*p[2],p[1],-si*p[0]+co*p[2]];
@@ -192,7 +194,7 @@ function solveShell(parts,solids,contours,retry){
   for(const cap of [0,1.85]){
    const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap,symmetric);
    if(!body)continue;
-   for(const a of [0,.16,.32,.5,.7,.85]){
+   for(const a of (unequal?[0,.08,.16,.24,.32,.41,.5,.6,.7,.78,.85]:[0,.16,.32,.5,.7,.85])){
     const blended=body.map((f,i)=>({...f,p:f.p.map((p,j)=>add(mul(p,1-a),mul(original[i].p[j],a)))}));
     addCandidate(exactBounds(blended,bb),t,'support')
    }
