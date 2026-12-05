@@ -16,13 +16,14 @@ export class ExteriorStage extends Stage{
  constructor(canvas,onSelect){super(canvas,hit=>onSelect(hit.id,hit.edge));this.badWood=new T.MeshStandardMaterial({color:0xe75a39,roughness:.9});this.badAxis=new T.LineBasicMaterial({color:0xff6854});
  this.activeWood=this.wood.map(m=>{const c=m.clone();c.color.multiply(new T.Color(0xffdfaa));return c});
  this.selectedAxis=new T.LineBasicMaterial({color:0xffe366,depthTest:false});
+ this.contactMaterial=new T.MeshBasicMaterial({color:0x59deff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
  this.seamWood=this.wood.map(m=>{const c=m.clone();c.color.setHex(0x4bbcaf);return c});
  this.fills=[0x47675c,0x557064].map(color=>new T.MeshStandardMaterial({color,roughness:.96,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
  }
  setCutaway(on){
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.contactMaterial]){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.draw()
  }
  updateSection(){
@@ -33,7 +34,7 @@ export class ExteriorStage extends Stage{
  }
  setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
  show(m,selected,fit=false){
- this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
+ this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
  const g=this.group=new T.Group();this.scene.add(g);
  // The same exposed surfaces support picking in either display mode.
  const buffers=new Map();for(const f of m.faces){const arr=buffers.get(f.id)||[];for(let i=1;i<f.p.length-1;i++)arr.push(...f.p[0],...f.p[i],...f.p[i+1]);buffers.set(f.id,arr)}
@@ -53,12 +54,39 @@ export class ExteriorStage extends Stage{
  if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1?this.seamWood:this.activeWood):this.wood)[d.variant]}
  else obj.material=this.fills[+(d.id===id)]}this.draw()}
  selectRail(index){
+ if(this.contacts){this.group.remove(this.contacts);this.contacts.geometry.dispose();this.contacts=null}
  if(this.highlight){this.group.remove(this.highlight);this.highlight.geometry.dispose();this.highlight=null}
  const r=this.model?.rails.rails[index];if(r?.solid.valid){const b=buffer();addRail(b,r);this.chosen.polygonOffset=true;this.chosen.polygonOffsetFactor=-2;this.chosen.polygonOffsetUnits=-2;
  this.highlight=new T.Mesh(geometry(b),this.chosen);this.group.add(this.highlight)}else if(r){const g=new T.BufferGeometry().setFromPoints([v(r.a),v(r.b)]);this.highlight=new T.Line(g,this.selectedAxis);this.highlight.renderOrder=3;this.group.add(this.highlight)}
+ if(r?.solid.valid){
+  const pts=[];
+  for(const cap of [...r.solid.endAPlanes,...r.solid.endBPlanes])for(const p of cap.contactPolygons||[])
+   for(let i=1;i<p.length-1;i++)pts.push(...p[0],...p[i],...p[i+1]);
+  if(pts.length){
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+   this.contacts=new T.Mesh(g,this.contactMaterial);this.contacts.renderOrder=4;this.group.add(this.contacts)
+  }
+ }
  this.draw()
  }
+ endPortPick(){
+  const tool=this.portTool;if(!tool)return;
+  tool.mesh.removeFromParent();tool.mesh.geometry.dispose();tool.mesh.material.dispose();
+  this.c.style.cursor='';this.portTool=null;tool.done();this.draw()
+ }
+ beginPortPick(id,accept,done){
+  this.endPortPick();const part=this.model?.parts.find(p=>p.id===id);if(!part)return;
+  const pts=[],indices=[],origin=[part.x,part.y,part.z];
+  for(const [j,f] of part.local.faces.entries())for(let i=1;i<f.p.length-1;i++){
+   for(const p of [f.p[0],f.p[i],f.p[i+1]])pts.push(...p.map((x,k)=>x+origin[k]));indices.push(j)
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({color:0x50cde3,transparent:true,opacity:.22,side:T.DoubleSide,depthWrite:false}));
+  this.group.add(mesh);mesh.updateMatrixWorld(true);this.c.style.cursor='crosshair';this.portTool={mesh,indices,accept,done};this.draw()
+ }
  pick(x,y){if(!this.candidates)return;this.ray.params.Line.threshold=.045;this.ray.setFromCamera({x,y},this.cam);
+ if(this.portTool){const {mesh,indices,accept}=this.portTool,hit=this.ray.intersectObject(mesh)[0];
+  if(hit){const index=indices[hit.faceIndex];this.endPortPick();accept(index)}return}
  const hits=this.ray.intersectObjects(this.candidates,false).filter(h=>!this.cutaway||this.sectionPlane.distanceToPoint(h.point)>=-1e-7);
  // In wireframe an invisible, near panel must not mask a visible rear rail.
  const timber=h=>h.object.userData.edgeIds||h.object.userData.lines;

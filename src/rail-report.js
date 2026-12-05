@@ -13,7 +13,7 @@ export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,mute
   const count=study.rails.filter(r=>r.owners.includes(p.id)&&(!r.fit||!r.solid.valid||r.clashes.length>0||r.noContact>0)).length;
   [p.id,num(a.width)+' × '+num(a.depth),num(a.maxBevel),num(a.minRemaining),count].forEach((t,j)=>text(t,xs[j],y,10));line([14,y+2],[280,y+2])
  }
- text('Без готового тела: '+v.invalid+' из '+all.count+'    /    Пересечений несоседних реек: '+v.clashes+' пар',14,147,11);
+ text('Без готового тела: '+v.invalid+' из '+all.count+'    /    Пересечений готовых реек: '+v.clashes+' пар',14,147,11);
  text('С замечаниями на межкупольных рёбрах: '+v.affectedSeams+'    /    Граней торцов без контакта: '+v.noContact,14,156,10,muted);
  text('Ширина измеряется поперёк шва, глубина — по биссектрисе нормалей панелей.',14,168,10);
  text('На общей рейке применяется большее из сечений соседних куполов. Геометрия не определяет несущую способность.',14,178,9,muted);
@@ -35,6 +35,8 @@ export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,mute
  for(const [i,key] of ['endAPlanes','endBPlanes'].entries()){
   const x=14+i*140; text('Торец '+(i?'B':'A')+' · поворот / наклон нормали',x,148,10);
   const planes=r.solid.valid?r.solid[key]:[];text(planes.length?planes.map(q=>num(q.miter)+'° / '+num(q.tilt)+'°').join('     '):'—',x,157,9,green)
+  const end=i?r.solid.endBContact:r.solid.endAContact;
+  if(Number.isFinite(end?.contactRatio))text('Контакт '+num(end.contactArea,0)+' мм² · '+num(end.contactRatio*100)+'% площади торца',x,164,9,muted)
  }
  text('Углы заданы в осях рейки относительно прямого торца. Нужны привязка станка и припуски.',14,170,9,muted);
  text('Сечение проверено только по форме. Крепёж, допустимый остаток под нагрузкой и опоры требуют расчёта.',14,179,9,muted);

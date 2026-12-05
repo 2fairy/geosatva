@@ -44,9 +44,11 @@ export async function makeReport(m,{edgeIndex=null}={}){
  ['Купол','Габарит в сборке, м','6 углов','5 углов','Половины','Сближ., м','Сдвиг, м'].forEach((t,i)=>text(t,xs[i],50,10,muted));
  m.parts.forEach((p,j)=>{const y=65+j*12,d=p.assembledDimensions||p;
   [p.id,[d.w,d.l,d.h].map(v=>fmt(v,2)).join(' × '),p.template.hex,p.template.pent,p.template.half,
-   p.joint==='joined'?fmt(p.jointDepth?.applied??0,2):'—',p.joint==='joined'?fmt(p.jointOffset?.applied??0,2):'—'].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
+   p.link?fmt(p.link.depth,2):p.joint==='joined'?fmt(p.jointDepth?.applied??0,2):'—',
+   p.link?fmt(p.link.offset,2):p.joint==='joined'?fmt(p.jointOffset?.applied??0,2):'—'].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
  const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
- text('Совмещено контуров: '+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
+ if(m.freePlacement)text('Подрезанных модулей '+cat.items.filter(p=>p.kind==='cut').length+'     /     Панелей переходов и верхнего основания '+cat.items.filter(p=>p.kind==='transition').length,14,166,10,muted);
+ text((m.freePlacement?'Связей между куполами: ':'Совмещено контуров: ')+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
  text('Размеры относятся к модели. Соединения между куполами требуют отдельного проекта.',14,182,9,muted);
  railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,muted,green,paper});
  head('План и вид с торца','ГАБАРИТЫ');
@@ -67,7 +69,7 @@ export async function makeReport(m,{edgeIndex=null}={}){
  for(const g of cat.groups){const p=g.sample,project=basis(p.n),map=fit(p.fragments.flatMap(f=>f.map(project)),[24,55,142,107]);
  const owners=[...new Set(g.items.map(p=>p.owner))].join(', ');
  for(let start=0;start<Math.max(1,p.edges.length);start+=16){
- head(({hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина шестиугольника'}[p.kind])+' '+g.label,'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
+ head(({hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина шестиугольника',cut:'Подрезанный модуль',transition:'Панель перехода'}[p.kind])+' '+g.label,'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
  for(const f of p.fragments)poly(f.map(q=>map(project(q))),paper);
  for(const [i,e] of p.edges.entries()){const a=map(project(e.a)),b=map(project(e.b));line(a,b,green,.55);
  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;doc.setFillColor(255,255,255);doc.circle(x,y,2.4,'F');text(i+1,x,y+.9,7,green,'center')}

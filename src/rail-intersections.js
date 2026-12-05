@@ -27,13 +27,12 @@ function intersect(a,b){
  for(const x of a.edges)for(const y of b.edges){const n=cross(x,y),l=mag(n);if(l>1e-10&&!overlapOnAxis(a,b,mul(n,1/l)))return false}
  return true
 }
-export function otherRailIntersections(rails,solids){
+export function otherRailIntersections(_rails,solids){
  const items=[];for(const [i,s] of solids.entries())if(s.valid&&s.pieces?.length){
  const pts=s.surfaces.flat();if(pts.length)items.push({i,b:bounds(pts),pieces:s.pieces})}
  items.sort((p,q)=>p.b[0][0]-q.b[0][0]);const pairs=[];
  for(const [k,p] of items.entries()){for(let j=k+1;j<items.length;j++){const q=items[j];if(q.b[0][0]>=p.b[0][1]-eps)break;
  if(!overlaps(p.b,q.b))continue;
- const r=rails[p.i],s=rails[q.i];if([r.a,r.b].some(a=>[s.a,s.b].some(b=>dist(a,b)<eps)))continue;
  p.cells??=p.pieces.map(cell);q.cells??=q.pieces.map(cell);
  if(p.cells.some(a=>q.cells.some(b=>intersect(a,b))))pairs.push([p.i,q.i]);
  }}return pairs

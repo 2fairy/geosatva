@@ -2,6 +2,7 @@ import {add, cross, dist, dot, mag, mean, mul, sub, unit} from './geometry.js';
 
 const EPS = 1e-9;
 const NODE_TOLERANCE = 1e-6;
+const CONTACT_AREA_TOLERANCE = NODE_TOLERANCE ** 2 * 1e6;
 const DEGREES = 180 / Math.PI;
 const INVALID_SECTION = new Set(['depth', 'fold', 'faces']);
 const WORLD_Y = [0, 1, 0];
@@ -30,7 +31,7 @@ function groupEnds(rails) {
     bins.get(key).push(node);
    }
    const ray = end === 0 ? u : mul(u, -1);
-   node.rays.push({index, ray});
+   node.rays.push({index, ray, end: end === 0 ? 'A' : 'B'});
    return {node, ray};
   });
  });
@@ -38,12 +39,12 @@ function groupEnds(rails) {
 
 function endPlanes({node, ray}, index) {
  const others = node.rays.filter(r => r.index !== index);
- if (!others.length) return [{normal: mul(ray, -1), cut: 0, point: node.p, neighbour: null}];
- return others.map(({ray: neighbourDirection, index: neighbour}) => {
+ if (!others.length) return [{normal: mul(ray, -1), cut: 0, point: node.p, neighbour: null, neighbourEnd: null}];
+ return others.map(({ray: neighbourDirection, index: neighbour, end: neighbourEnd}) => {
   const d = sub(neighbourDirection, ray);
   if (mag(d) <= 1e-8) return null;
   const normal = unit(d);
-  return {normal, cut: Math.acos(clamp(-dot(normal, ray))) * DEGREES, point: node.p, neighbour};
+  return {normal, cut: Math.acos(clamp(-dot(normal, ray))) * DEGREES, point: node.p, neighbour, neighbourEnd};
  });
 }
 
@@ -95,7 +96,7 @@ function sections(section) {
 
 function prism({ring, split}, min, max) {
  const a = ring.map(p => [min, p[1], p[2]]), b = ring.map(p => [max, p[1], p[2]]);
- return [{p: a.toReversed()}, {p: b}, ...ring.map((_, i) => {
+ return [{p: a.toReversed(), stockEnd: true}, {p: b, stockEnd: true}, ...ring.map((_, i) => {
   const j = (i + 1) % ring.length;
   return {p: [a[i], a[j], b[j], b[i]], interior: split && Math.abs(a[i][1]) < EPS && Math.abs(a[j][1]) < EPS};
  })];
@@ -121,7 +122,7 @@ function profileOverlap(a, b, normal) {
   const outward = unit(cross(sub(q, p), normal));
   common = clipRing(common, v => dot(sub(v, p), outward));
  }
- return area(common);
+ return common;
 }
 
 function trim(faces, normal, at, tag) {
@@ -153,26 +154,31 @@ function finish(rail, ends, index) {
   const local = axes.map(axis => dot(plane.normal, axis));
   return {local, at: dot(plane.normal, sub(plane.point, rail.a)), plane};
  }));
- const cutPositions = limits.map(end => end.flatMap(({local, at}) =>
-  rail.section.map(([s, t]) => (at - local[1] * s - local[2] * t) / local[0])
+ const cutPositions = limits.map(end => rail.section.map(([s, t]) =>
+  end.map(({local, at}) => (at - local[1] * s - local[2] * t) / local[0])
  ));
  const [start, finish] = cutPositions;
- // Keep a continuous full-section interval and reject cuts that overhang beyond
- // half a span. Near-parallel rays otherwise demand arbitrarily long stock.
- if (![...start, ...finish].every(Number.isFinite) || Math.min(...start) < -length / 2 || Math.max(...finish) > 1.5 * length ||
-     Math.min(...finish) - Math.max(...start) <= NODE_TOLERANCE) return bad('ends', ...caps);
+ // Check clearance along the same fibre. Each pair of cuts is affine across the section.
+ if (![...start.flat(), ...finish.flat()].every(Number.isFinite) ||
+     start.some((cuts, i) => Math.min(...finish[i]) - Math.max(...cuts) <= NODE_TOLERANCE)) return bad('ends', ...caps);
+ // An extreme of an individual plane may lie outside the cut body. Test the
+ // overhang limit on the remaining stock after every cut.
+ const padding = 4 * EPS / Math.min(...limits.flat().map(({local}) => Math.abs(local[0])));
+ const min = Math.max(-length / 2 - NODE_TOLERANCE, Math.min(...start.flat()) - padding);
+ const max = Math.min(1.5 * length + NODE_TOLERANCE, Math.max(...finish.flat()) + padding);
 
  const cutFloor = Number.isFinite(rail.floorY);
  const toWorld = p => axes.reduce((v, axis, i) => add(v, mul(axis, p[i])), rail.a);
  const reverse = dot(cross(u, side), n) < 0;
  const cells = pieces.map(profile => {
-  let fs = prism(profile, Math.min(...start) - 4 * EPS, Math.max(...finish) + 4 * EPS);
+  let fs = prism(profile, min, max);
   for (const {local, at, plane} of limits.flat()) fs = trim(fs, local, at, plane);
   if (cutFloor) fs = trim(fs, axes.map(axis => -dot(WORLD_Y, axis)), rail.a[1] - rail.floorY, 'floor');
   return fs.map(f => ({...f, p: (reverse ? f.p.toReversed() : f.p).map(toWorld)}));
  }).filter(piece => piece.length);
  if (!cells.length) return bad(cutFloor ? 'ground' : 'ends', ...caps);
  const all = cells.flat();
+ if (all.some(f => f.stockEnd)) return bad('ends', ...caps);
  // A valley half may lie wholly below the floor. If its partner survives, the
  // formerly internal split face can then be exposed by that coincident cut.
  const hidden = cells.length === pieces.length && cells.length > 1;
@@ -180,7 +186,9 @@ function finish(rail, ends, index) {
   const polygons = all.filter(f => f.tag === plane).map(f => f.p);
   return polygons.length ? [{
    ...plane, polygons, area: polygons.reduce((sum, p) => sum + area(p) * 1e6, 0),
-   contactArea: plane.neighbour === null ? null : 0
+   contactArea: plane.neighbour === null ? null : 0,
+   contactRatio: plane.neighbour === null ? null : 0,
+   contactPolygons: []
   }] : [];
  });
  return {
@@ -200,14 +208,36 @@ function finish(rail, ends, index) {
 export function buildRailSolids(rails) {
  const ends = groupEnds(rails);
  const solids = rails.map((rail, index) => finish(rail, ends[index], index));
- const planes = solids.map(s => s.valid ? [...s.endAPlanes, ...s.endBPlanes] : []);
- for (const [i, own] of planes.entries()) for (const a of own) {
+ const groups = solids.map(s => s.valid ? [s.endAPlanes, s.endBPlanes] : [[], []]);
+ for (const [i, group] of groups.entries()) for (const [end, planes] of group.entries()) for (const a of planes) {
   if (a.neighbour === null || a.neighbour <= i) continue;
-  const b = planes[a.neighbour].find(p => p.neighbour === i && dist(p.point, a.point) <= NODE_TOLERANCE);
+  const b = groups[a.neighbour][a.neighbourEnd === 'A' ? 0 : 1].find(p =>
+   p.neighbour === i && p.neighbourEnd === (end === 0 ? 'A' : 'B'));
   if (!b) continue;
-  let common = 0;
-  for (const p of a.polygons) for (const q of b.polygons) common += profileOverlap(p, q, b.normal);
-  a.contactArea = b.contactArea = Math.min(common * 1e6, a.area, b.area);
+  const common = a.polygons.flatMap(p => b.polygons.map(q => profileOverlap(p, q, b.normal))).filter(p => p.length >= 3);
+  const contactArea = Math.min(common.reduce((sum, p) => sum + area(p) * 1e6, 0), a.area, b.area);
+  if (contactArea <= CONTACT_AREA_TOLERANCE) continue;
+  a.contactArea = b.contactArea = contactArea;
+  a.contactRatio = contactArea / a.area;
+  b.contactRatio = contactArea / b.area;
+  a.contactPolygons = common;
+  b.contactPolygons = common.map(p => p.toReversed());
+ }
+ for (const [i, s] of solids.entries()) {
+  if (!s.valid) continue;
+  const rail = rails[i], length = dist(rail.a, rail.b);
+  const axis = s.surfaces.flat().map(p => dot(sub(p, rail.a), rail.frame.u));
+  s.endAContact = summarizeEnd(s.endAPlanes, ends[i][0], Math.max(0, -Math.min(...axis)));
+  s.endBContact = summarizeEnd(s.endBPlanes, ends[i][1], Math.max(0, Math.max(...axis) - length));
  }
  return solids;
+}
+
+function summarizeEnd(planes, end, overhang) {
+ const area = planes.reduce((sum, p) => sum + p.area, 0);
+ const contactArea = end.node.rays.length === 1 ? null : planes.reduce((sum, p) => sum + p.contactArea, 0);
+ return {
+  area, contactArea, contactRatio: contactArea === null || !area ? null : contactArea / area,
+  overhang: overhang <= EPS ? 0 : overhang * 1000
+ };
 }

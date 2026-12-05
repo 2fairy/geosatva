@@ -61,7 +61,16 @@
             <div id="jointDepth"></div>
             <div id="jointOffset"></div>
             <small id="jointInfo" role="status"></small>
-            <button class="linkbtn" type="button" id="fitJoint" hidden>Подогнать размеры к стыку</button>
+            <button type="button" class="linkbtn notice" id="inspectConflict" hidden></button>
+            <small id="travelHint">Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.</small>
+            <details id="manualDock" hidden><summary>Выбрать грани перехода</summary>
+              <label class="inline-field">Откуда <select id="dockParent"></select></label>
+              <label class="inline-field">На первом куполе <select id="portA"></select></label>
+              <button type="button" class="linkbtn" id="pickPortA">Указать первую грань в 3D</button>
+              <label class="inline-field">На втором куполе <select id="portB"></select></label>
+              <button type="button" class="linkbtn" id="pickPortB">Указать вторую грань в 3D</button>
+              <small id="portHint" role="status"></small>
+            </details>
           </div>
         </details>
         <details class="stage" id="railsStage">

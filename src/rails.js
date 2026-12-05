@@ -184,7 +184,14 @@ export function buildRails(model, settings = {}) {
  const inputs = model.edges.map(edge => {
   // A shared rail uses the larger section to represent both adjacent domes.
   const scale = Math.max(...edge.owners.map(id => stock[id].scale));
-  return {edge, scale, faces: edge.signature.split(',').map(id => faces.get(id))};
+  return {edge, scale, faces: edge.signature.split(',').map(id => {
+   const face=faces.get(id),direction=edge.faceDirections?.[id];
+   if(!model.freePlacement||!face||!direction)return face;
+   // The union can split a single planar panel into convex fragments. The
+   // signed boundary sweep tells which side of this actual interval is inside.
+   const mid=mean([edge.a,edge.b]),into=mul(cross(face.n,sub(edge.b,edge.a)),direction/2);
+   return {...face,p:[edge.a,edge.b,add(mid,into)]}
+  })};
  });
  const profiles = inputs.map(i => railSection(i.edge, i.faces, options.width * i.scale, options.depth * i.scale));
  // One baseline stock depth across the composition. Normalize each loss by

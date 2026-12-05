@@ -7,9 +7,14 @@ import {dot,sub} from './geometry.js';
 export function buildFrame(config){
  const m=exterior(layout(config)),study=buildRails(m,config.stock||{}),rails=study.rails;
  const floors=new Map(m.parts.map(p=>[p.id,p.y]));
- for(const r of rails)r.floorY=Math.min(...r.owners.map(id=>floors.get(id)));
+ for(const r of rails)r.floorY=m.freePlacement?0:Math.min(...r.owners.map(id=>floors.get(id)));
  const solids=buildRailSolids(rails);
  rails.forEach((r,i)=>{r.solid=solids[i];r.clashes=[];r.stockLength=null;r.noContact=0;
+  // The axis setback estimate assumes all cutter planes act at once across
+  // the entire section. The finished solid resolves which cuts actually remain.
+  r.issues=r.issues.filter(issue=>issue!=='ends');
+  if(!r.solid.valid && !r.issues.length)r.issues.push(...r.solid.issues);
+  r.fit=r.solid.valid&&!r.issues.length;
   if(!r.solid.valid)return;
   const {u,side,n}=r.frame;
   const xs=r.solid.surfaces.flat().map(p=>dot(u,sub(p,r.a)));
@@ -20,9 +25,17 @@ export function buildFrame(config){
    if(pl.neighbour!=null&&pl.contactArea<=1e-6)r.noContact++;
   }
  });
+ for(const [owner,s] of Object.entries({all:study.summaries.all,...study.summaries.byOwner})){
+  const subset=owner==='all'?rails:rails.filter(r=>r.owners.includes(+owner));
+  s.insufficient=subset.filter(r=>!r.fit).length;
+  s.insufficientSeams=subset.filter(r=>r.seam&&!r.fit).length
+ }
  const pairs=otherRailIntersections(rails,solids);
  for(const [i,j] of pairs){rails[i].clashes.push(j);rails[j].clashes.push(i)}
  study.validation={invalid:solids.filter(s=>!s.valid).length,clashes:pairs.length,groundCuts:solids.filter(s=>s.groundCut).length,
- noContact:rails.reduce((s,r)=>s+r.noContact,0),affectedSeams:rails.filter(r=>r.seam&&(!r.fit||!r.solid.valid||r.clashes.length||r.noContact)).length};
+ noContact:rails.reduce((s,r)=>s+r.noContact,0),
+ unsupportedEnds:rails.reduce((s,r)=>s+[r.solid.endAContact,r.solid.endBContact].filter(e=>e?.contactArea===0).length,0),
+ affectedSeams:rails.filter(r=>r.seam&&(!r.fit||!r.solid.valid||r.clashes.length||r.noContact||
+ [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))).length};
  m.rails=study;return m
 }

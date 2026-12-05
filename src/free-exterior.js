@@ -1,0 +1,73 @@
+import {add,sub,cross,dot,mag,dist,unit} from './geometry.js';
+import {planGap} from './docking.js';
+import {freeUnionCells} from './free-union.js';
+import {buildFreeBridge} from './free-bridge.js';
+const eps=1e-7;
+const off=d=>[d.x,d.y,d.z];
+const floor=d=>d.local.floor.map(p=>add(p,off(d)));
+const area=p=>p.slice(1,-1).reduce((s,v,i)=>s+mag(cross(sub(v,p[0]),sub(p[i+2],p[0])))/2,0);
+function shell(d){
+ const rim=floor(d);
+ if(rim.reduce((sum,p,i)=>sum+cross(sub(p,rim[0]),sub(rim[(i+1)%rim.length],rim[0]))[1],0)>0)rim.reverse();
+ return [...d.local.faces.map((f,i)=>({...f,id:d.id,faceKey:d.id+'/0/'+i,p:f.p.map(p=>add(p,off(d)))})),
+  {p:rim,n:[0,-1,0],id:d.id,faceKey:d.id+'/floor',bottom:true}];
+}
+// A cut can leave separate islands of the same original module. Only fragments
+// sharing a positive-length boundary belong to one physical panel.
+function connectedFragments(a,b){
+ for(let i=0;i<a.length;i++){
+  const p=a[i],q=a[(i+1)%a.length],l=dist(p,q);if(l<eps)continue;
+  const u=unit(sub(q,p));
+  for(let j=0;j<b.length;j++){
+   const r=sub(b[j],p),s=sub(b[(j+1)%b.length],p);
+   if(mag(cross(u,r))>eps||mag(cross(u,s))>eps)continue;
+   const x=dot(r,u),y=dot(s,u);
+   if(Math.min(l,Math.max(x,y))-Math.max(0,Math.min(x,y))>eps)return true
+  }
+ }
+ return false
+}
+function splitIslands(faces){
+ const groups=new Map();for(const f of faces){if(!groups.has(f.faceKey))groups.set(f.faceKey,[]);groups.get(f.faceKey).push(f)}
+ for(const [key,items] of groups){
+  if(items.length<2)continue;
+  const unseen=new Set(items);let island=0;
+  while(unseen.size){
+   const first=unseen.values().next().value,stack=[first];unseen.delete(first);
+   while(stack.length){const f=stack.pop();if(island)f.faceKey=key+'/piece-'+island;
+    for(const g of unseen)if(connectedFragments(f.p,g.p)){unseen.delete(g);stack.push(g)}
+   }
+   island++
+  }
+ }
+}
+export function freeExterior(input,contours){
+ const parts=input.map(d=>({...d,template:{hex:0,pent:0,half:0,cut:0,transition:0}}));
+ const solids=parts.map(shell),joints=[];
+ for(const d of parts){
+  if(!d.link)continue;
+  const parent=parts.find(p=>p.id===d.parent),gap=planGap(floor(d),floor(parent)),bridge=buildFreeBridge(parent,d);
+  if(bridge)solids.push(bridge.faces.map(f=>({...f,id:d.id,owners:[parent.id,d.id]})));
+  const j={a:d.id,b:parent.id,fa:d.link.childFace,fb:d.link.parentFace,kind:bridge?'bridge':gap < -eps?'overlap':gap<=eps?'touch':'open',depth:d.depth??0,offset:d.offset??0};
+  joints.push(j);d.connection=j
+ }
+ const cells=freeUnionCells(solids),faces=[],seen=new Set(),bounds=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
+ let footprint=0,volume=0,surface=0;
+ for(const f of cells){
+  const ar=area(f.p);
+  for(const p of f.p)for(let k=0;k<3;k++){bounds[k][0]=Math.min(bounds[k][0],p[k]);bounds[k][1]=Math.max(bounds[k][1],p[k])}
+  volume+=dot(f.p[0],f.n)*ar/3;
+  if(f.bottom&&Math.abs(f.p[0][1])<eps){footprint+=ar;continue}
+  surface+=ar;const kind=f.bottom?'transition':f.kind==='transition'?'transition':f.trimmed?'cut':f.kind;
+  faces.push({...f,bottom:false,kind});
+ }
+ splitIslands(faces);
+ for(const f of faces)if(!seen.has(f.faceKey)){seen.add(f.faceKey);parts.find(p=>p.id===f.id).template[f.kind]++}
+ for(const d of parts){if(!d.connection)continue;
+  if(Object.values(d.template).every(v=>v===0))d.connection.kind='contained';
+  else if(d.connection.kind==='bridge'&&!d.template.transition)d.connection.kind='overlap'
+ }
+ const edges=contours(faces);
+ return {freePlacement:true,parts,faces,edges,bounds,volume,footprint,area:surface,joints,seams:edges.filter(e=>e.seam).length,
+  length:edges.reduce((s,e)=>s+dist(e.a,e.b),0),dim:Object.fromEntries(['w','h','l'].map((k,i)=>[k,bounds[i][1]-bounds[i][0]]))}
+}

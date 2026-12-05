@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildRailSolids} from '../src/rail-ends.js';
+import {otherRailIntersections} from '../src/rail-intersections.js';
+import {preset} from '../src/composition.js';
+import {buildFrame} from '../src/model.js';
 import {add, cross, dist, dot, sub, unit} from '../src/geometry.js';
 
 const at = [0, 0, 0];
@@ -43,6 +46,36 @@ test('стык неравных сечений сообщает фактичес
  assert.equal(a.endBPlanes[0].contactArea, null);
 });
 
+test('запилы совпадают с правильным торцом и дают контур фактического контакта', () => {
+ const [a, b] = buildRailSolids([rail([1, 0, 0]), rail(at, {a: [0, 0, 1]})]);
+ const own = a.endAPlanes[0], mate = b.endBPlanes[0];
+ assert.equal(own.neighbourEnd, 'B');
+ assert.equal(mate.neighbourEnd, 'A');
+ close(own.contactRatio, 1);
+ close(a.endAContact.contactArea, own.contactArea);
+ assert.equal(b.endAContact.contactArea, null);
+ assert.ok(own.contactPolygons.flat().every(p => Math.abs(dot(own.normal, p)) < 1e-8));
+ assert.deepEqual(own.contactPolygons[0], mate.contactPolygons[0].toReversed());
+});
+
+test('общая точка, общая кромка и зазор не дают площадку контакта', () => {
+ const caps = [
+  [[.05, 0], [.1, 0], [.1, .04], [.05, .04]],
+  [[-.05, 0], [.05, 0], [.05, .04], [-.05, .04]],
+  [[-.05, .01], [.05, .01], [.05, .05], [-.05, .05]]
+ ];
+ for (const section of caps) {
+  const [a, b] = buildRailSolids([rail([1, 0, 0]), rail([0, 0, 1], {section})]);
+  assert.ok(a.valid && b.valid);
+  for (const s of [a, b]) {
+   assert.equal(s.endAPlanes[0].contactArea, 0);
+   assert.equal(s.endAPlanes[0].contactRatio, 0);
+   assert.deepEqual(s.endAPlanes[0].contactPolygons, []);
+   assert.equal(s.endAContact.contactArea, 0);
+  }
+ }
+});
+
 test('узел с тремя лучами режется по парным плоскостям без пересечения тел', () => {
  const rails = [0, 120, 240].map(a => rail([Math.cos(a * Math.PI / 180), 0, Math.sin(a * Math.PI / 180)]));
  const solids = buildRailSolids(rails);
@@ -79,8 +112,44 @@ test('непрактичные короткие и параллельные уз
  const tiny = buildRailSolids([rail([.03, 0, 0]), rail([0, 0, 1])]);
  assert.deepEqual(tiny[0].issues, ['ends']);
  assert.deepEqual(tiny[0].surfaces, []);
+ const longTip = buildRailSolids([rail([.06, 0, 0]), rail([0, 0, 1])]);
+ assert.deepEqual(longTip[0].issues, ['ends']);
  const duplicates = buildRailSolids([rail([1, 0, 0]), rail([2, 0, 0])]);
  assert.ok(duplicates.every(s => !s.valid && s.issues.includes('parallel')));
  const insufficient = buildRailSolids([rail([1, 0, 0], {issues: ['depth']})]);
  assert.ok(!insufficient[0].valid && !insufficient[0].pieces.length);
+});
+
+test('вылет затенённой плоскости не делает реальное тело непригодным', () => {
+ const a = Math.PI / 12;
+ const [solid] = buildRailSolids([rail([.6, 0, 0]), ...[-1, 1].map(s => rail([2 * Math.cos(a), 0, s * 2 * Math.sin(a)]))]);
+ assert.ok(solid.valid);
+ assert.ok(vertices(solid).every(p => p[0] >= -1e-8));
+ close(solid.endAContact.overhang, 0);
+});
+
+test('разные углы могут занимать общий осевой диапазон при раздельных запилах каждого волокна', () => {
+ const b = [.08, 0, 0];
+ const [solid] = buildRailSolids([
+  rail(b), rail([0, 0, 1]), rail([-1, 0, 0]), rail([.08, 0, -1], {a: b}), rail([1.08, 0, 0], {a: b})
+ ]);
+ assert.ok(solid.valid);
+ close(volume(solid), .00022);
+});
+
+test('ряд из трёх сближенных куполов сохраняет тело прежде ошибочно отброшенной рейки', () => {
+ const config = preset('row', 3);
+ config.stock = {compensate: true};
+ for (const node of config.nodes.slice(1)) node.depth = 2.5;
+ const {rails, joints} = buildFrame(config);
+ assert.equal(joints.length, 2);
+ assert.equal(rails.validation.invalid, 0);
+ assert.ok(rails.rails[124].solid.valid);
+ assert.ok(rails.rails[192].solid.valid);
+});
+
+test('общий осевой узел сам по себе не скрывает пересечение тел', () => {
+ const rails = [rail([1, 0, 0]), rail([2, 0, 0])];
+ const solids = rails.map(r => buildRailSolids([r])[0]);
+ assert.deepEqual(otherRailIntersections(rails, solids), [[0, 1]]);
 });

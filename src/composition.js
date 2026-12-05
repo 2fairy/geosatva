@@ -4,23 +4,25 @@ import {applyJointDepths,placeSide,defaultBearing,facePairs,planGap} from './doc
 import {totalLength} from './section-shell.js';
 import {applyJointOffsets} from './joint-offset.js';
 import {modularShell,adaptiveShell} from './modular-shell.js';
+import {placeFreeSide,placeFreeTop} from './free-placement.js';
+import {freeExterior} from './free-exterior.js';
 const E=1e-8,cache=new Map(),pal=(id,parent,dir,w=6,l=6,h=3.2)=>({id,parent,dir,w,l,h});
-export function preset(type,n=type==='temple'?6:type==='court'?4:2){
- const c={type,version:2,nodes:[pal(1,0,'root')],serial:1};resizeCount(c,n);return c;
+export function preset(type,n=type==='temple'?6:type==='court'?4:2,freePlacement=false){
+ const c={type,version:2,freePlacement,nodes:[pal(1,0,'root')],serial:1};resizeCount(c,n);return c;
 }
 export function append(c,side,selected){
  const i=c.nodes.length,root=c.nodes[0];let parent=root.id,dir=side;
  if(!dir){if(c.type==='temple'){dir=['top','left','right','back','front'][i-1]||'right'}
  else if(c.type==='court'){dir=i%2?'right':'back';parent=c.nodes[i%2?i-1:i-2].id}
  else dir='right'}
- if(side==='top'){parent=selected||root.id}
+ if(side==='top'||(c.freePlacement&&side&&selected)){parent=selected||root.id}
  else if(side||(!side&&c.type==='row')||(!side&&c.type==='temple'&&i>5)){
  const p=layout(c).filter(p=>p.role!=='top');p.sort((a,b)=>dir==='left'?a.x-b.x:b.x-a.x);parent=p[0].id}
  const id=++c.serial;const node=dir==='top'?pal(id,parent,dir,2.4,2.4,3.8):c.type==='temple'?pal(id,parent,dir,4.4,4.4,2.6):pal(id,parent,dir);
  if(dir!=='top'&&(side||c.type!=='temple')){
  const anchor=c.nodes.find(n=>n.id===parent);for(const k of ['w','l','h','size','growth','bays'])if(anchor?.[k]!=null)node[k]=anchor[k]}
  c.nodes.push(node);
- if(!side&&c.type==='temple'&&dir!=='top'){const fitted=fitNeighbour(c,id);if(fitted)Object.assign(node,fitted)}
+ if(!c.freePlacement&&!side&&c.type==='temple'&&dir!=='top'){const fitted=fitNeighbour(c,id);if(fitted)Object.assign(node,fitted)}
  return node
 }
 export function resizeCount(c,n){while(c.nodes.length<n)append(c);if(c.nodes.length>n)c.nodes.splice(n)}
@@ -39,13 +41,19 @@ export function layout(c){
  const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=parent&&node.dir!=='top'?!parent.mirror:false;
  const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',local:base(node,mirror)};
  if(!parent){out.push({...part,joint:'root'});continue}
- if(node.dir==='top'){
+ if(node.dir==='top'&&!c.freePlacement){
  // Incompatible roof/base rims are previews only. Keep both roofs intact.
  const floor=part.local.floor.map(p=>add(p,[parent.x,0,parent.z]));
  const below=out.filter(o=>planGap(floor,o.local.floor.map(p=>add(p,[o.x,0,o.z])))<1e-7);
  out.push({...part,x:parent.x,z:parent.z,y:Math.max(...below.map(p=>p.y+p.h))+.15,joint:'top-preview'});continue}
- out.push(placeSide(parent,part,out,node.bearing??defaultBearing[node.dir]))
- }return applyJointOffsets(applyJointDepths(out))
+ if(c.freePlacement){
+  const d=(node.dir==='top'?placeFreeTop:placeFreeSide)(parent,part,node.bearing??defaultBearing[node.dir]??0);
+  for(const [key,p] of [['parentFace',parent],['childFace',d]])if(Number.isInteger(node[key])&&p.local.faces[node[key]]){
+    d.link[key]=node[key];d.link.manual=true
+  }
+  out.push(d)
+ }else out.push(placeSide(parent,part,out,node.bearing??defaultBearing[node.dir]))
+ }return c.freePlacement?out:applyJointOffsets(applyJointDepths(out))
 }
 // Try the fewest changed dimensions first, preserving any compatible depth.
 export function fitNeighbour(c,id){
@@ -78,15 +86,16 @@ function contours(faces){
  for(const r of line.r){if(r.lo>mid||r.hi<mid)continue;const k=r.f.faceKey;const v=counts.get(k)||{f:r.f,s:0};v.s+=r.sign;counts.set(k,v)}
  const members=[...counts.values()].filter(r=>r.s).map(r=>r.f);
  if(!members.length||members.every(f=>f.bottom)){prev=null;continue}
- const signature=members.map(f=>f.faceKey).sort().join(','),owners=[...new Set(members.map(f=>f.id))];
+ const signature=members.map(f=>f.faceKey).sort().join(','),owners=[...new Set(members.flatMap(f=>f.owners??[f.id]))];
  const normals=members.filter(f=>!f.bottom).map(f=>f.n),n=unit(normals.reduce(add,[0,0,0]));
  const a=add(line.o,mul(line.u,lo)),b=add(line.o,mul(line.u,hi));
  if(prev&&prev.signature===signature&&dist(prev.b,a)<1e-6){prev.b=b;continue}
- prev={a,b,n,signature,owners,seam:owners.length>1};edges.push(prev)
+ prev={a,b,n,signature,owners,seam:owners.length>1,faceDirections:Object.fromEntries(members.map(f=>[f.faceKey,Math.sign(counts.get(f.faceKey).s)]))};edges.push(prev)
  }}
  return edges
 }
 export function exterior(input){
+ if(input.some(d=>d.link))return freeExterior(input,contours);
  const parts=input.map(d=>({...d,template:{hex:0,pent:0,half:0}})),joints=[],removed=new Set(),id=(d,i)=>d+'/0/'+i;
  for(const [i,d] of parts.entries())for(const other of parts.slice(0,i)){
  if(d.y>=other.y+other.h-E||other.y>=d.y+d.h-E)continue;
