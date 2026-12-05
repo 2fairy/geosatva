@@ -66,24 +66,50 @@ function barrelPanels(a,b,span,bays,reverse){
  }
  return result
 }
-export function extendedShell(w,l,h,preferredTemplate,shedCrown=false){
+// The sill occupies the whole board width above the floor. When the short
+// side of a staggered pair cannot clear it, project the joints of the adjacent
+// roof course directly onto the sill. The transverse frame then has straight
+// studs at genuine breaks on the fold, without new joints in the roof.
+function lowerCourse(cells,a,b,width){
+ const [foot,head]=a[1]<b[1]?[a,b]:[b,a],rise=head[1]-foot[1];
+ if(Math.abs(foot[1])>eps||rise<eps)return null;
+ const direction=sub(head,foot),S=mag(direction);
+ const level=p=>((p[1]-foot[1])*direction[1]+(p[2]-foot[2])*direction[2])/S;
+ const nodes=uniq(cells.flat()),inner=nodes.filter(p=>level(p)>eps&&level(p)<S-eps);
+ if(!inner.length)return null;
+ // At a fork the ground board fills one breadth and the oblique member
+ // occupies up to another half breadth on that same surface.
+ if(Math.min(...inner.map(level))>width*1.5)return null;
+ const xs=[...new Set(nodes.filter(p=>Math.abs(level(p)-S)<eps).map(p=>p[0]))].sort((a,b)=>a-b);
+ const station=(x,p)=>[x,p[1],p[2]];
+ return xs.slice(1).map((x,i)=>[station(xs[i],foot),station(x,foot),station(x,head),station(xs[i],head)])
+}
+export function extendedShell(w,l,h,preferredTemplate,shedCrown=false,stock={}){
  const baseSpan=Math.min(w,l),added=Math.abs(l-w),axis=l>=w?'z':'x';
  if(![w,l,h].every(d=>Number.isFinite(d)&&d>0))throw RangeError('Габариты купола должны быть положительными');
  let base=adaptiveShell(baseSpan,baseSpan,h,preferredTemplate);
  if(shedCrown)base=applyCrownSlope(base,typeof shedCrown==='number'?shedCrown:5);
  const turn=p=>axis==='z'?[-p[2],p[1],p[0]]:p;
- // Up to about two stock sides a single sweep keeps the middle readable.
- // A longer sweep can hold a complete staggered motif (at least three stations).
+ // Keep the paired middle arch as long as its actual faces and axial
+ // edges fit the reference panels. Otherwise introduce staggered rows.
  const native=measures(base.faces),target=base.meshInfo.target,pitch=base.meshInfo.median;
  const areaLimit=1.35*native.maxArea,edgeLimit=1.5*native.maxEdge;
  // Splitting the convex sweep at its mirror plane gives area (A + D*S)/2
  // per twin, where S is the true local length of the meridian and D is travel.
- let compactLimit=Math.min(2.25*pitch,1.1*native.maxEdge),longestStrip=0;
+ let compactLimit=2*edgeLimit,longestStrip=0;
  for(const f of base.faces){
   const on=side(f.p,1).filter(p=>Math.abs(p[0])<eps);
   if(on.length!==2)continue;
   const S=dist(...on),original=f.p.some(p=>p[0]>eps)&&f.p.some(p=>p[0]<-eps)?polygonArea(f.p):0;
-  if(S>eps){compactLimit=Math.min(compactLimit,(2*areaLimit-original)/S);longestStrip=Math.max(longestStrip,S)}
+  if(S<=eps)continue;
+  compactLimit=Math.min(compactLimit,(2*areaLimit-original)/S);longestStrip=Math.max(longestStrip,S);
+  if(original){
+   const along=unit(sub(on[1],on[0]));
+   // At either end of this chord, each half of a parallel side grows by D/2.
+   for(const p of f.p){const t=dot(sub(p,on[0]),along);
+    if(Math.abs(t)<eps||Math.abs(t-S)<eps)compactLimit=Math.min(compactLimit,2*(edgeLimit-Math.abs(p[0])))
+   }
+  }
  }
  let requested=added<=compactLimit?1:Math.max(3,Math.round(added/(1.22*pitch)));
  // Count modules using the physical section. The widest strip bounds all
@@ -95,7 +121,7 @@ export function extendedShell(w,l,h,preferredTemplate,shedCrown=false){
   requested++
  }
  const bays=added<eps?0:Math.min(96,requested);
- const extension={axis,baseSpan,added,bays,handlesCrown:true,capFaces:0,middleFaces:0,capFillers:0,atLimit:requested>96};
+ const extension={axis,baseSpan,added,bays,simplifiedSills:0,handlesCrown:true,capFaces:0,middleFaces:0,capFillers:0,atLimit:requested>96};
  if(!bays){
   extension.capFaces=base.faces.length;
   extension.panelSizes={native,middle:{maxArea:0,maxEdge:0},areaLimit,edgeLimit,within:true};
@@ -124,6 +150,11 @@ export function extendedShell(w,l,h,preferredTemplate,shedCrown=false){
  // Walk along the arch from one floor endpoint to the other. Alternating
  // the local row orientation puts equal stations on both sides of each fold.
  const entries=[...strips.values()],first=entries.flatMap(s=>[s.a,s.b]).filter(p=>Math.abs(p[1])<eps).sort((a,b)=>a[2]-b[2])[0];
+ // All complete hexagons in the multi-course barrel belong to the caps.
+ // Their median is the same one used by the renderer's proportional stock.
+ const hexSides=faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((p,i)=>dist(p,f.p[(i+1)%f.p.length]))).sort((a,b)=>a-b);
+ const proportional=stock?.proportional&&hexSides.length?(hexSides[(hexSides.length-1)>>1]+hexSides[hexSides.length>>1])/(2*target):1;
+ const boardWidth=(stock?.width??95)*proportional/1000;
  let cursor=first;
  for(let i=0;i<strips.size;i++){
   const j=entries.findIndex(s=>dist(s.a,cursor)<eps||dist(s.b,cursor)<eps);
@@ -136,7 +167,10 @@ export function extendedShell(w,l,h,preferredTemplate,shedCrown=false){
    const p=hull(ps,cursor,unit(sub(next,cursor)));
    for(const sign of [-1,1]){const cell=side(p,sign);put({...f,p:cell,kind:shape(cell)},'middle')}
   }else{
-   for(const p of barrelPanels(cursor,next,added,bays,i%2)){
+   const regular=barrelPanels(cursor,next,added,bays,i%2);
+   const simple=bays>1&&lowerCourse(regular,cursor,next,boardWidth);
+   if(simple)extension.simplifiedSills++;
+   for(const p of simple||regular){
     const cells=bays===1?[-1,1].map(s=>side(p,s)):[p];
     for(const cell of cells)put({p:cell,n:normal,kind:shape(cell)},'middle')
    }

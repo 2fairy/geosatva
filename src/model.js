@@ -8,8 +8,8 @@ import {buildRails} from './rails.js';
 import {buildRailSolids} from './rail-ends.js';
 import {otherRailIntersections} from './rail-intersections.js';
 import {dot,sub} from './geometry.js';
-export function buildFrame(config){
- const m=exterior(layout(config)),study=buildRails(m,config.stock||{}),rails=study.rails;
+export function buildFrame(config,options){
+ const m=exterior(layout(config),options),study=buildRails(m,config.stock||{}),rails=study.rails;
  const floors=new Map(m.parts.map(p=>[p.id,p.y]));
  for(const r of rails)r.floorY=m.freePlacement?0:Math.min(...r.owners.map(id=>floors.get(id)));
  const solids=buildRailSolids(rails);

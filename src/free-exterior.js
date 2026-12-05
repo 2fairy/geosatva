@@ -2,6 +2,7 @@ import {add,sub,cross,dot,mag,dist,unit} from './geometry.js';
 import {planGap} from './docking.js';
 import {freeUnionCells} from './free-union.js';
 import {planMergedShell} from './merged-shell.js';
+import {localSeamSolids} from './local-seam.js';
 import {planSideBlend} from './side-blend.js';
 import {planRoofSeat} from './roof-seat.js';
 import {buildFreeBridge,elevatedOverlap} from './free-bridge.js';
@@ -44,7 +45,7 @@ function splitIslands(faces){
   }
  }
 }
-export function freeExterior(input,contours){
+export function freeExterior(input,contours,{preview=false}={}){
  const parts=input.map(d=>({...d,template:{hex:0,pent:0,half:0,cut:0,transition:0}}));
  const solids=parts.map(shell),joints=[];
  for(const d of parts){
@@ -102,6 +103,8 @@ export function freeExterior(input,contours){
   else if(bridge?.roofModule!=null)j.roofFallback=true;
   joints.push(j);d.connection=j
  }
+ const patches=preview?[]:localSeamSolids(parts,solids,contours);
+ for(const patch of patches)solids.push(patch.solid);
  const cells=freeUnionCells(solids),faces=[],seen=new Set(),bounds=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
  let footprint=0,volume=0,surface=0;
  for(const f of cells){
@@ -119,7 +122,14 @@ export function freeExterior(input,contours){
   else if(d.connection.kind==='bridge'&&!d.template.transition)d.connection.kind='overlap'
  }
  const edges=contours(faces);
- const m={freePlacement:true,parts,faces,edges,bounds,volume,footprint,area:surface,joints,seams:edges.filter(e=>e.seam).length,
+ const localSeams=patches.map(({owners,width,chord})=>{
+  const edge=chord&&edges.find(e=>[e.a,e.b].some(p=>dist(p,chord.a)<eps)&&[e.a,e.b].some(p=>dist(p,chord.b)<eps));
+  const result={owners,width,chord:edge?chord:null};
+  const j=joints.find(j=>owners.includes(j.a)&&owners.includes(j.b));
+  if(j)j.localSeam={width,chord:result.chord??j.localSeam?.chord??null,count:(j.localSeam?.count??0)+1};
+  return result
+ });
+ const m={localSeams,freePlacement:true,parts,faces,edges,bounds,volume,footprint,area:surface,joints,seams:edges.filter(e=>e.seam).length,
   length:edges.reduce((s,e)=>s+dist(e.a,e.b),0),dim:Object.fromEntries(['w','h','l'].map((k,i)=>[k,bounds[i][1]-bounds[i][0]]))}
  return m
 }

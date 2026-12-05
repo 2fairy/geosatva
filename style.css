@@ -193,3 +193,11 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 }
 
 .panel-head .iconbtn + .iconbtn { margin-left: 0 }
+
+.reset-button { margin-left:auto; padding:4px 8px; min-height:36px; border-radius:5px; font-size:12px; color:var(--muted); font-weight:620 }
+.reset-button:not(:disabled):hover { background:#e6ece2; color:var(--ink) }
+.reset-button + .iconbtn { margin-left:0 }
+#resetNote { position:absolute; bottom:calc(100% + 8px); left:0; display:flex; align-items:center; gap:8px; white-space:nowrap; padding:3px 8px; background:var(--paper); color:var(--ink); border-radius:5px; font-size:12px }
+#resetNote[hidden] { display:none }
+#resetNote button { width:auto; min-width:50px; height:32px; padding:0 6px; border:0; background:transparent; color:var(--teal); text-decoration:underline }
+#seamStatus { position:absolute; bottom:calc(100% + 8px); left:0; padding:5px 8px; border-radius:4px; background:#183830; color:var(--paper); white-space:nowrap; font-size:12px }

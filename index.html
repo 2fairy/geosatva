@@ -22,6 +22,8 @@
         <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
         <button id="surfaceView" type="button" title="Показать заполненные грани" aria-label="Показать заполненные грани" aria-pressed="false" data-icon="faces"></button>
         <span id="sizeHud"></span>
+        <small id="seamStatus" role="status" hidden></small>
+        <span id="resetNote" role="status" hidden>Модель сброшена. <button id="restoreReset" type="button">Вернуть</button></span>
       </div>
     </section>
     <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
@@ -29,6 +31,7 @@
       <header class="panel-head">
         <img src="./icon.svg" alt="">
         <h1>Грань</h1>
+        <button id="resetModel" type="button" class="reset-button" aria-label="Сбросить модель" title="Вернуть один купол 6 × 6 м и исходные настройки">Сброс</button>
         <button id="allStages" type="button" class="iconbtn" aria-label="Развернуть все разделы" title="Развернуть все разделы" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"></button>
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
       </header>
@@ -65,6 +68,7 @@
             <div id="jointOffset"></div>
             <button type="button" class="linkbtn" id="snapJoint" hidden>Состыковать купола</button>
             <small id="jointInfo" role="status"></small>
+            <button type="button" class="linkbtn" id="inspectChord" hidden></button>
             <button type="button" class="linkbtn notice" id="inspectConflict" hidden></button>
             <small id="travelHint">Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.</small>
             <details id="manualDock" hidden><summary>Выбрать грани перехода</summary>

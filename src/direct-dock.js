@@ -11,7 +11,7 @@ export function directDock(c,id){
  for(const f of steps){
   const depth=Math.round(span*f*20)/20;
   const cfg={...c,nodes:c.nodes.map(p=>{if(p.id!==id)return p;const {parentFace,childFace,...node}=p;return {...node,depth}})};
-  const j=buildFrame(cfg).parts.find(p=>p.id===id)?.connection;
+  const j=buildFrame(cfg,{preview:true}).parts.find(p=>p.id===id)?.connection;
   if(!j||!['overlap','touch'].includes(j.kind))continue;
   const result={depth,clearance:j.passageClearance};if(!first)first=result;
   if(j.passageClearance?.ok||Math.min(n.h,parent.h)<2.2) return result

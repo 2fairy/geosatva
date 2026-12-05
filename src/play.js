@@ -15,7 +15,7 @@ const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded'].includes(demo);
+const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -59,7 +59,9 @@ const stamp = () => JSON.stringify({c, active, material});
 function store() {
   try { localStorage.setItem(storageKey, stamp()); } catch {}
 }
+let refitModel=false;
 function remember() {
+  $('#resetNote').hidden=true;
   const s = stamp();
   if (history.at(-1) !== s) {
     history.push(s);
@@ -69,11 +71,24 @@ function remember() {
 }
 $('#undo').onclick = () => {
   if (!history.length) return;
+  if(!$('#resetNote').hidden){refitModel=true;$('#resetNote').hidden=true}
   ({c, active, material} = JSON.parse(history.pop()));
   selectedRail = null;
   update();
   store();
 };
+
+// Clearing the model is one undoable edit. Preserve display preferences and
+// other saved projects in localStorage. Explicit demo URLs still open their preset.
+$('#resetModel').onclick=()=>{
+  const base=makeDemo(null);
+  base.c.stock={...defaults};
+  const pristine={c:base.c,active:base.active,material:{...materialDefaults}};
+  if(stamp()===JSON.stringify(pristine)){stage?.fit(true);return}
+  remember();({c,active,material}=pristine);selectedRail=null;openSeam=false;refitModel=true;
+  update();store();$('#resetNote').hidden=false;
+};
+$('#restoreReset').onclick=()=>{$('#undo').click();$('#resetModel').focus()};
 
 function panel(open, focus = false) {
   $('#panel').hidden = !open;
@@ -84,7 +99,7 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
-if (['depth','bridge','blend','lantern','rain','catchment','side'].includes(demo) || trial) {
+if (['depth','bridge','blend','lantern','rain','catchment','side','close','mixed'].includes(demo) || trial) {
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
@@ -425,6 +440,20 @@ function render() {
     ?? 'Добавьте соседний купол, чтобы настроить стык.';
   if(j?.sideBlend?.kind==='module-band')message.textContent='Общий объём с поясом из целых модулей и доборных панелей.';
   else if(j?.sideBlend)message.textContent='Общий объём. Свод между сечениями · '+format(j.sideBlend.span)+' м.';
+  const button=$('#inspectChord'),same=(a,b)=>dist(a,b)<1e-6;
+  // A later fill may bury an earlier edge. Offer only an axis still in this frame.
+  const examples=(m.localSeams??[]).filter(p=>p.chord&&j&&p.owners.includes(j.a)&&p.owners.includes(j.b))
+    .map(({chord})=>({chord,index:m.edges.findIndex(e=>(same(e.a,chord.a)&&same(e.b,chord.b))||(same(e.b,chord.a)&&same(e.a,chord.b)))}))
+    .filter(p=>p.index>=0).sort((a,b)=>Number(m.rails.rails[b.index].fit)-Number(m.rails.rails[a.index].fit)
+      ||(b.chord.via-b.chord.length)-(a.chord.via-a.chord.length));
+  const {index=-1,chord}=examples[0]??{};
+  button.hidden=index<0;
+  if(j?.localSeam)message.textContent='Соседние грани соединены плоскими доборными панелями.';
+  if(index>=0){
+    button.dataset.index=index;
+    button.textContent='Показать перемычку · '+format(chord.length*1000,0)+' мм ↗';
+    button.title='По оси напрямую · '+format(chord.length*1000,0)+' мм. Через прежний узел · '+format(chord.via*1000,0)+' мм.';
+  }
   if(j?.mergedShell)message.textContent='Единый купол по общим габаритам. Сетка перестроена. Отклонение от двух исходных поверхностей по лучам до '+format(j.mergedShell.shape.maxRay*1000,0)+' мм.';
   const forms=j&&m.transitions.byJoint.get([j.a,j.b].sort((a,b)=>a-b).join('/'));
   if(forms&&current?.dir!=='top')message.textContent+=forms.hex||forms.pent
@@ -483,7 +512,37 @@ function render() {
   rails(part);
 }
 
-let valid = defaultState;
+let valid = defaultState, seamWorker=null;
+function busySeam(label=''){
+  $('#seamStatus').textContent=label;$('#seamStatus').hidden=!label;
+  $('#sheetsPdf').disabled=$('#saveEdges').disabled=!!seamWorker||!!frame;
+}
+function showFrame(current){
+  selectedRail=remapRail(m,current,selectedRail);m=current;
+  if(openSeam){openSeam=false;
+    const score=r=>Math.min(...[r.solid.endAContact,r.solid.endBContact].map(end=>end?.contactRatio??1));
+    selectedRail=m.rails.rails.filter(r=>r.seam&&r.solid.valid&&r.owners.includes(active))
+      .sort((a,b)=>score(a)-score(b))[0]?.index??null;
+  }
+  render();
+  stage?.show(m,active,refitModel);refitModel=false;
+  stage?.selectRail(selectedRail);
+}
+function refineSeams(){
+  let worker;
+  const finish=(message='')=>{worker?.terminate();seamWorker=null;busySeam(message)};
+  try{
+    worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
+    seamWorker=worker;busySeam('Подбираем перемычки…');
+    worker.onmessage=({data})=>{
+      if(worker!==seamWorker)return;
+      finish(data.error?'Подбор недоступен · исходный стык':'');
+      if(data.frame)showFrame(data.frame);
+    };
+    worker.onerror=()=>{if(worker===seamWorker)finish('Подбор недоступен · исходный стык')};
+    worker.postMessage(c);
+  }catch{finish('Подбор недоступен · исходный стык')}
+}
 function remapRail(old, current, index){
   const before=old?.edges[index];if(!before)return null;
   if(before.owners.some(id=>old.parts.find(p=>p.id===id)?.local.faces.length!==current.parts.find(p=>p.id===id)?.local.faces.length))return null;
@@ -494,16 +553,15 @@ function update() {
   stage?.endPortPick();
   sync();
   if (frame) cancelAnimationFrame(frame);
+  seamWorker?.terminate();seamWorker=null;
   frame = requestAnimationFrame(() => {
     frame = 0;
     try {
-      const current=buildFrame(c);
-      selectedRail=remapRail(m,current,selectedRail);m=current;
-      if(openSeam){openSeam=false;
-        const score=r=>Math.min(...[r.solid.endAContact,r.solid.endBContact].map(end=>end?.contactRatio??1));
-        selectedRail=m.rails.rails.filter(r=>r.seam&&r.solid.valid&&r.owners.includes(active))
-          .sort((a,b)=>score(a)-score(b))[0]?.index??null;
-      }
+      const preview=c.freePlacement && c.nodes.length>=3 && c.nodes.filter(n=>n.dir!=='top').length>=2;
+      const current=buildFrame(c,{preview});
+      busySeam();showFrame(current);
+      if(preview &&
+        (current.rails.validation.invalid || current.rails.validation.clashes))refineSeams();
       valid = stamp();
       $('#sizeError').hidden = true;
     } catch (error) {
@@ -515,11 +573,10 @@ function update() {
       $('#formStage').open = true;
       $('#sizeError').textContent = error.message + '. Сохранён предыдущий размер.';
       $('#sizeError').hidden = false;
+      busySeam();showFrame(m);
     }
-    render();
-    stage?.show(m, active);
-    stage?.selectRail(selectedRail);
   });
+  busySeam();
 }
 function select(id, edge = null) {
   stage?.endPortPick();
@@ -533,7 +590,7 @@ function select(id, edge = null) {
   store();
 }
 $('#railSelect').onchange = e => select(active, e.target.value === '' ? null : +e.target.value);
-$('#inspectConflict').onclick=e=>{
+for(const id of ['#inspectConflict','#inspectChord'])$(id).onclick=e=>{
  const r=m.rails.rails[+e.currentTarget.dataset.index];if(!r)return;
  select(r.owners.includes(active)?active:r.owners[0],r.index);
  $('#railsStage').open=true;$('#railDetails').scrollIntoView({block:'center'});
@@ -600,7 +657,7 @@ $('#sheetsPdf').onclick = async () => {
   button.disabled = true;
   status.textContent = 'Готовим листы…';
   try {
-    const snapshot = buildFrame(c), {makeReport} = await import('./report.js');
+    const snapshot = m, {makeReport} = await import('./report.js');
     download(await makeReport(snapshot, {edgeIndex: selectedRail}), 'Грань — чертежи.pdf');
     status.textContent = '';
   } catch (error) {

@@ -64,3 +64,27 @@ test('counts and area budgets follow the actual physical module at smaller and l
   assert.equal(range.within,range.middle.maxEdge<=range.edgeLimit+1e-8);
  }
 });
+test('low wide dome follows the end planes with one mirrored arch and clear 95 × 45 rails',async()=>{
+ const {buildFrame}=await import('../src/model.js'),{preset}=await import('../src/composition.js');
+ for(const [w,l,h] of [[9.95,7.2,2.25],[7.2,9.95,2.25],[10.1,7.2,1.9],[9.95,7.2,3],[14,7.2,2.25]]){
+  const c=preset('row',1,true);c.shedCrown=true;c.stock={width:95,depth:45};
+  Object.assign(c.nodes[0],{w,l,h,extendMiddle:true,quarterPosts:true});const m=buildFrame(c),s=m.parts[0].local;
+  check(s,[w,l,h]);
+  const kv=new Set(s.faces.flatMap(f=>f.p.map(key))),k=w>=l?0:2;
+  for(const f of s.faces)for(const p of f.p){const q=p.slice();q[k]*=-1;assert.ok(kv.has(key(q)),'unpaired frame node')}
+  const v=m.rails.validation;assert.deepEqual([v.invalid,v.clashes,v.noContact,v.unsupportedEnds],[0,0,0,0]);
+  assert.equal(m.postStudy?.posts.length,4);assert.equal(m.drainage.counts.problemFaces,0);
+  if(w===9.95&&h===2.25){
+   assert.equal(s.extension.bays,1);assert.equal(s.faces.length,36);
+   const min=Math.min(...m.rails.rails.map(r=>dist(r.a,r.b)));assert.ok(min>.295);
+  }
+  if(h===3||w===14)assert.ok(s.extension.simplifiedSills>0);
+ }
+});
+test('the sill layout accounts for the board breadth without changing the cover planes',()=>{
+ const make=width=>extendedShell(14,7.2,2.25,undefined,true,{width,depth:45});
+ const narrow=make(45),wide=make(145);
+ assert.ok(wide.extension.simplifiedSills>narrow.extension.simplifiedSills);
+ assert.ok(wide.faces.length<narrow.faces.length);
+ const planes=s=>new Set(s.faces.map(f=>key([...f.n,dot(f.n,f.p[0])])));assert.deepEqual(planes(wide),planes(narrow));
+});
