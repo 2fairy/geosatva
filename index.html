@@ -36,7 +36,6 @@
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
-        <button class="linkbtn" id="seatTower" hidden type="button">Подогнать башню к вершине</button>
         <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу по габаритам</button>
         <p id="strictResult" role="status" hidden></p>
         <details class="stage" id="compositionStage" open>
@@ -68,7 +67,7 @@
             <label class="inline-field" id="jointPicker" hidden>Стык <select id="jointSelect"></select></label>
             <div id="jointAngle"></div>
             <div id="jointDepth"></div>
-            <div id="jointOffset"></div>
+            <div id="jointOffset"></div><div id="jointVertical" hidden></div>
             <button type="button" class="linkbtn" id="snapJoint" hidden>Состыковать купола</button>
             <small id="jointInfo" role="status"></small>
             <button type="button" class="linkbtn" id="inspectChord" hidden></button>

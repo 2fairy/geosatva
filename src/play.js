@@ -8,7 +8,7 @@ import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
 import {scene} from './ten-scenes.js';
 import {footprintChange} from './footprint-change.js';
-import {rebuild,seatTower} from './rebuild.js';
+import {rebuild,autoTower} from './rebuild.js';
 
 const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
@@ -225,7 +225,7 @@ function slider(id, parent, label, options) {
   controls.set(id, sync);
 }
 
-const writeNode = k => value => { node()[k] = value; delete node().fitGrid;delete node().fitSeat; };
+const writeNode = k => value => { node()[k] = value; delete node().fitGrid;if(k!=='h')delete node().fitSeat; };
 const sideNodes = () => c.nodes.filter(n => n.parent);
 const jointNode = () => sideNodes().find(n => n.id===focusedLink && (n.parent===active||n.id===active)) ?? sideNodes().find(n => n.id === active)
   ?? sideNodes().find(n => n.parent === active) ?? sideNodes()[0];
@@ -255,6 +255,10 @@ slider('depthOffset', '#jointDepth', 'Глубина стыка', {
   min: () => -travelRange('depth'), max: () => travelRange('depth'), openRange:true,
   step: .05, unit: 'м', read: () => jointNode()?.depth ?? 0, write: writeJoint('depth'), live: true
 });
+slider('summit', '#jointVertical', 'Вверх / вниз · высота башни', {
+  min:.1,max:12,step:.05,unit:'м',read:()=>jointNode()?.h??1,
+  write:value=>{const n=jointNode();if(n?.dir==='top')n.h=value},live:true
+});
 slider('offset', '#jointOffset', 'Вперёд / назад', {
   min: () => -travelRange('offset'), max: () => travelRange('offset'), openRange:true,
   step: .05, unit: 'м', read: () => jointNode()?.offset ?? 0, write: writeJoint('offset'), live: true
@@ -283,11 +287,6 @@ function edit(action) {
   update();
   store();
 }
-$('#seatTower').onclick=()=>{
- const next=seatTower(c);
- if(!next){$('#strictResult').textContent='Посадка по пяти рёбрам не прошла проверку. Измените высоту башни или сечение.';return}
- edit(()=>{c=next;active=c.nodes[1].id;selectedRail=null;focusedLink=null;refitModel=true});
-};
 $('#rebuild').onclick=()=>{
   const next=rebuild(c);
   if(!next){$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
@@ -325,6 +324,10 @@ function sync() {
   for (const refresh of controls.values()) refresh();
   const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
   for (const id of ['jointPicker', 'jointAngle', 'jointDepth', 'jointOffset']) $('#' + id).hidden = !link;
+  const vertical=link?.dir==='top';
+  $('#jointVertical').hidden=!vertical;
+  if(vertical)for(const id of ['jointAngle','jointDepth','jointOffset'])$('#'+id).hidden=true;
+  for(const k of ['w','l'])for(const prefix of ['r-','n-'])$('#'+prefix+k).disabled=!!node().fitSeat;
   const links = side.map(n => [String(n.id), 'Купола ' + n.parent + ' и ' + n.id]);
   if (links.length !== pickerForJoint.options.length || links.some(([id, label], i) =>
     pickerForJoint.options[i]?.value !== id || pickerForJoint.options[i]?.textContent !== label))
@@ -449,9 +452,7 @@ function render() {
   exportState();
   const strict=m.strictPanels,notice=$('#strictResult');
   $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
-  $('#seatTower').hidden=$('#rebuild').hidden||c.nodes.length!==2||c.nodes[1].dir!=='top';
   const reports=[];
-  if(!$('#seatTower').hidden)reports.push('Подгонка изменит ширину и длину башни, сбросит поворот и смещение, при необходимости увеличит глубину рейки.');
   if(c.nodes[1]?.fitSeat&&strict?.complete)reports.push('Основание башни '+format(c.nodes[1].w)+' × '+format(c.nodes[1].l)+' м · глубина рейки '+format(m.rails.effectiveDepth,1)+' мм.');
   if(c.change)reports.push('После сборки из исходного основания выбыло ≈ '+format(c.change.lost,1)+' м², добавилось ≈ '+format(c.change.gained,1)+' м².');
   if(!$('#rebuild').hidden)reports.push('Каждая группа получит свой свод. Очертания основания изменятся. Верхний ярус сохранится, если подойдёт посадка.');
@@ -529,9 +530,9 @@ function render() {
   $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.incomplete||j?.passageClearance?.ok===false);
   $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':j?.incomplete?'Подобрать положение':'Подобрать просвет 220 см';
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
-  if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
-  $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
-  $('#manualDock').hidden=!link||current?.dir!=='top';$('#travelHint').hidden=!link;
+  if(current?.role==='top')message.textContent=(j?.strictUnified?'Башня по центру грани.':'Стык не замкнут. Измените высоту башни.')+' Опоры не рассчитаны.';
+  $('#travelHint').textContent='Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
+  $('#manualDock').hidden=true;$('#travelHint').hidden=!link||current?.dir==='top';
   if(link&&current?.link){
     const selectOptions=(id,data,value)=>{
       const el=$(id);
@@ -638,6 +639,7 @@ function remapRail(old, current, index){
 }
 function update() {
   c.strictPanels=true;cancelDock();
+  if((!experiment&&!trial)||c.nodes[1]?.autoTop)c=autoTower(c);
   stage?.endPortPick();
   sync();
   if (frame) cancelAnimationFrame(frame);
@@ -746,7 +748,7 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
   $('#' + id).onclick = () => {
     let added;
     edit(()=>{
-      added=append(c,dir,active);active=added.id;focusedLink=null;
+      added=append(c,dir,active);if(dir==='top'){added.autoTop=true;added.offset=added.bearing=0}active=added.id;focusedLink=null;
       $('#jointSettings').open=true;selectedRail=null;
     });
     if(dir!=='top')snap(added,true);
@@ -757,7 +759,6 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
-  $('#seatTower').disabled=pending;
   $('#rebuild').disabled=pending;
   $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;

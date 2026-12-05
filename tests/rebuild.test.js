@@ -39,3 +39,21 @@ test('tower over elongated 3.65 × 5.4 base retains original lower shell and sum
  assert.ok(Math.abs(m.dim.h-5.25)<1e-6);
  assert.ok(m.rails.effectiveDepth>45);
 });
+
+import {autoTower} from '../src/rebuild.js';
+import {append,preset} from '../src/composition.js';
+test('top addition centres automatically and keeps the seat while changing height',()=>{
+ const c=preset('row',1,true);c.strictPanels=c.shedCrown=true;
+ append(c,'top',1);
+ const fit=autoTower(c),n=fit.nodes[1];
+ assert.ok(n.fitSeat);assert.equal(n.offset,0);assert.equal(n.bearing,0);
+ const a=buildFrame(fit);assert.equal(a.seams,5);
+ n.h-=.05;
+ const b=buildFrame(autoTower(fit));assert.equal(b.seams,5);
+ assert.ok(Math.abs(a.dim.h-b.dim.h-.05)<1e-6);
+ assert.equal(a.parts[1].y,b.parts[1].y);
+ fit.nodes[0].w=6.2;
+ const changed=autoTower(fit);assert.notEqual(changed.nodes[1].w,n.w);
+ assert.ok(buildFrame(changed).strictPanels.complete);
+ const side=preset('row',2,true);assert.equal(autoTower(side),side);
+});

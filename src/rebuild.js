@@ -92,3 +92,20 @@ export function seatTower(config){
  }
  return null
 }
+
+// Fit once per change of the host. Moving the summit retains the shared ring.
+export function autoTower(c){
+ const top=c.nodes[1];
+ if(c.nodes.length!==2||top.dir!=='top'||top.parentFace!=null)return c;
+ const key=JSON.stringify([c.nodes[0],c.shedCrown]);
+ if(top.fitSeat&&top.hostKey===key)return c;
+ const input=structuredClone(c),n=input.nodes[1];
+ n.bearing=n.offset=0;
+ const depths=[n.h,3,2.4,1.8].filter(h=>h<=n.h);
+ for(const h of new Set(depths)){
+  n.h=h;
+  const fit=seatTower(input);
+  if(fit){fit.nodes[1].hostKey=key;return fit}
+ }
+ return c
+}
