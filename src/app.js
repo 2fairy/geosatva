@@ -1,20 +1,21 @@
 import {season,dist,boardVolume} from './geometry.js';
 import {place,world,dock,alignment,centerPost,jointPost} from './cluster.js';
 import {layoutStep} from './layout.js';
-import {assemble,kitDefaults} from './kit.js';
+import {workshopShell as assemble} from './modular-shell.js';
+import {kitDefaults} from './kit.js';
 const $=q=>document.querySelector(q),fmt=(a,n=1)=>a.toLocaleString('ru-RU',{minimumFractionDigits:n,maximumFractionDigits:n}),svg=p=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
 const icons={mirror:'<path d="M12 2v20M3 16l6-9v11H3zm18 0-6-9v11h6z"/>',collapse:'<path d="M4 4h16v16H4zM15 4v16m-7-11 3 3-3 3"/>',sliders:'<path d="M4 7h5m5 0h6M4 17h10m5 0h1"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/>',circle:'<circle cx="12" cy="12" r="8"/>',oval:'<ellipse cx="12" cy="12" rx="10" ry="6"/>',layers:'<path d="m3 10 9-5 9 5-9 5zM4 15l8 5 8-5"/>',ruler:'<path d="m3 16 13-13 5 5L8 21zM12 7l2 2m-5 1 2 2m-5 1 2 2"/>',box:'<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/>',reset:'<path d="M4 10a8 8 0 1 1 1 8m-1-8V4m0 6h6"/>',rotate:'<path d="M4 11a8 8 0 1 1 2 7m-2-7V5m0 6h6"/>',fit:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',plus:'<path d="M5 12h14M12 5v14"/>',minus:'<path d="M5 12h14"/>',book:'<path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14z"/>',close:'<path d="m5 5 14 14m0-14L5 19"/>',check:'<path d="m3 12 6 6L21 6"/>',moisture:'<path d="M12 2c2 5 7 9 7 13a7 7 0 0 1-14 0c0-4 5-8 7-13zM9 15c0 2 1 3 3 3"/>',hex:'<path d="m6 3 12 0 5 9-5 9H6l-5-9z"/>',area:'<path d="M4 4h16v16H4zM4 14 14 4M7 20 20 7m-6 13 6-6"/>',timber:'<path d="m3 14 11-11 7 4v5L10 22l-7-3zM3 14l7 3 11-10M10 17v5"/>',base:'<path d="m2 15 10-7 10 7-10 6zM12 8V3"/>'};
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',svg(icons[el.dataset.icon])));
-const specs={count:['Средние секции',1,5,1,'шт.'],pitch:['Шаг секции',2.1,4.2,.001,'м'],cut:['Срез основания',0,80,1,'см'],breadth:['Ширина',20,180,1,'мм'],thick:['Толщина',15,120,1,'мм'],from:['При сборке',6,20,1,'%'],to:['В сезон',6,20,1,'%'],kw:['k ширины',0,.5,.005,''],kt:['k толщины',0,.5,.005,''],kl:['k длины',0,.05,.001,'']};
-const start={...kitDefaults,pitch:2.8,from:12,to:17,kw:.25,kt:.12,kl:.006};
+const specs={count:['Ступень длины',1,5,1,'шт.'],pitch:['Длина основы',4.5,9,.001,'м'],breadth:['Ширина',20,180,1,'мм'],thick:['Толщина',15,120,1,'мм'],from:['При сборке',6,20,1,'%'],to:['В сезон',6,20,1,'%'],kw:['k ширины',0,.5,.005,''],kt:['k толщины',0,.5,.005,''],kl:['k длины',0,.05,.001,'']};
+const start={...kitDefaults,pitch:6,from:12,to:17,kw:.25,kt:.12,kl:.006};
 let s={...start},model,b,stage,mode='frame';
-try{const current=JSON.parse(localStorage.getItem('gran-kit-v2')),old=JSON.parse(localStorage.getItem('gran-v1'));const saved=current||old;if(saved){if(current?.scale!=null)saved.pitch=+(current.scale*.028).toFixed(3);for(const [k,[,min,max,step]] of Object.entries(specs)){if(!current&&!['breadth','thick','from','to','kw','kt','kl'].includes(k))continue;if(Number.isFinite(saved[k])&&saved[k]>=min&&saved[k]<=max&&Math.abs((saved[k]-min)/step-Math.round((saved[k]-min)/step))<.00001)s[k]=saved[k]}s.scale=s.pitch/.028;s.linkStock=current?.linkStock===true}}catch{}
+try{const current=JSON.parse(localStorage.getItem('gran-kit-v2')),old=JSON.parse(localStorage.getItem('gran-v1'));const saved=current||old;if(saved){if(current?.scale!=null)saved.pitch=+(current.scale*.06).toFixed(3);for(const [k,[,min,max,step]] of Object.entries(specs)){if(!current&&!['breadth','thick','from','to','kw','kt','kl'].includes(k))continue;if(Number.isFinite(saved[k])&&saved[k]>=min&&saved[k]<=max&&Math.abs((saved[k]-min)/step-Math.round((saved[k]-min)/step))<.00001)s[k]=saved[k]}s.scale=s.pitch/.06;s.linkStock=current?.linkStock===true}}catch{}
 const newItem=(id,config)=>({id,x:0,z:0,yaw:0,mirror:false,post:'',config:{...config}});
 let domes=[newItem(1,s)],active=1,anchor=null,links=[],sceneModel,placed=[],nextId=2;
 function validRef(r){return r&&Number.isSafeInteger(r.id)&&typeof r.edge==='string'&&Number.isFinite(r.cut)}
 try{
  const data=JSON.parse(localStorage.getItem('gran-domes-v1'));
- if(Array.isArray(data?.domes))for(const d of data.domes){if(!d?.config)continue;const c=d.config;c.pitch??=+(c.scale*.028).toFixed(3);c.scale=c.pitch/.028;for(const k of ['widthM','heightM'])if(!(Number.isFinite(c[k])&&c[k]>0))c[k]=null}
+ if(Array.isArray(data?.domes))for(const d of data.domes){if(!d?.config)continue;const c=d.config;c.cut=0;c.pitch=+(c.scale*.06).toFixed(3);c.scale=c.pitch/.06;for(const k of ['widthM','heightM'])if(!(Number.isFinite(c[k])&&c[k]>0))c[k]=null}
  if(data?.domes?.length&&data.domes.every(d=>Number.isSafeInteger(d.id)&&d.id>0&&[d.x,d.z,d.yaw].every(Number.isFinite)&&d.config&&Object.entries(specs).every(([k,[,min,max,step]])=>Number.isFinite(d.config[k])&&d.config[k]>=min&&d.config[k]<=max&&Math.abs((d.config[k]-min)/step-Math.round((d.config[k]-min)/step))<1e-5))&&new Set(data.domes.map(d=>d.id)).size===data.domes.length){
  domes=data.domes;active=domes.some(d=>d.id===data.active)?data.active:domes[0].id;nextId=Math.max(...domes.map(d=>d.id))+1;anchor=validRef(data.anchor)?data.anchor:null;links=Array.isArray(data.links)?data.links.filter(l=>validRef(l.a)&&validRef(l.b)):[];
  }
@@ -37,14 +38,14 @@ function control(k,parent,slider){
  const val='<span class="val"><input id="n-'+k+'" type="number" step="'+step+'" min="'+min+'" max="'+max+'" aria-label="'+label+(parent==='#stock'?' доски':'')+', точное значение"><em>'+u+'</em></span>';
  wrap.innerHTML=slider?'<div class="fieldline"><label for="r-'+k+'">'+label+'</label>'+val+'</div><input id="r-'+k+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'">':'<label for="n-'+k+'">'+label+'</label>'+val;
  $(parent).append(wrap);const input=$('#n-'+k);
- function commit(num){s[k]=num;if(k==='pitch')s.scale=s.pitch/.028;sync();if(['from','to','kw','kt','kl'].includes(k))seasonal();else refresh(k!=='cut');store()}
+ function commit(num){s[k]=num;if(k==='pitch')s.scale=s.pitch/.06;sync();if(['from','to','kw','kt','kl'].includes(k))seasonal();else refresh(k!=='cut');store()}
  input.onchange=()=>{if(input.value===''||!input.validity.valid){input.reportValidity();input.value=s[k];return}commit(input.valueAsNumber)};
  if(slider)$('#r-'+k).oninput=e=>commit(+e.target.value)
 }
-control('count','#dims',true);control('pitch','#kitScale',true);control('cut','#cut',true);
+control('count','#dims',true);control('pitch','#kitScale',true);
 for(const k of ['thick','breadth'])control(k,'#stock');for(const k of ['from','to'])control(k,'#moist');for(const k of ['kw','kt','kl'])control(k,'#coef');
 function sync(){for(const [k,[,min,max,,unit]] of Object.entries(specs)){const i=$('#n-'+k),r=$('#r-'+k);i.value=s[k];if(r){r.value=s[k];r.setAttribute('aria-valuetext',s[k]+' '+unit);r.style.setProperty('--fill',100*(s[k]-min)/(max-min)+'%')}}
- $('#experiment').hidden=Math.abs(s.pitch-2.8)<1e-8;$('#resetScale').disabled=Math.abs(s.pitch-2.8)<1e-8;$('#linkStock').checked=s.linkStock;const pair=s.thick+','+s.breadth;$('#stockPreset').value=[...$('#stockPreset').options].some(o=>o.value===pair)?pair:'custom'}
+ $('#experiment').hidden=Math.abs(s.pitch-6)<1e-8;$('#resetScale').disabled=Math.abs(s.pitch-6)<1e-8;$('#linkStock').checked=s.linkStock;const pair=s.thick+','+s.breadth;$('#stockPreset').value=[...$('#stockPreset').options].some(o=>o.value===pair)?pair:'custom'}
 function seasonal(){const signed=(a,n)=>(a>0?'+':'')+fmt(a,n)+' мм';$('#season').innerHTML=row('Δ ширины',signed(season(model.stock.breadth,s.from,s.to,s.kw),2))+row('Δ толщины',signed(season(model.stock.thick,s.from,s.to,s.kt),2))+row('Δ наружной длины',b?signed(season(b.long,s.from,s.to,s.kl),2):'—')}
 // Keep the panel short: one cell's physical boards, one expanded board.
 const cells=new Map();
@@ -94,12 +95,12 @@ edgeList.addEventListener('click',event=>{const btn=event.target.closest('.edge-
 cellPick.onchange=()=>{showCell(cellPick.value);select(null)};
 function refresh(preserve=true,wanted){$('#layoutNote').textContent='';const keep=wanted??(preserve?(b?.id??null):undefined);makeWorld();stage?.load(sceneModel,sceneModel.dim,model);list(keep);complexUI();
  const dim=[model.dim.w,model.dim.l,model.dim.h].map(x=>fmt(x,2)).join(' × ')+' м';$('#assemblySize').textContent=dim;syncAxes();$('#envelope').textContent=dim+' · по контурам';
- $('#assemblyCount').textContent=model.panels.length+' ячеек · '+model.boards.length+' реек · шаг '+fmt(s.pitch,3)+' м';
+ $('#assemblyCount').textContent=model.panels.length+' ячеек · '+model.boards.length+' реек';
  $('#stockResult').textContent='В сборке '+fmt(model.stock.thick)+' × '+fmt(model.stock.breadth)+' мм';
  const alert=$('#warning');alert.hidden=!model.invalid&&!model.reentrant&&!model.loose;alert.textContent=(model.invalid?'Рамы без деталей: '+model.invalid:model.loose?'Непарные рёбра':'Проверить стык секций')+' →';
- $('#metrics').innerHTML=row('Площадь по контуру',fmt(model.area)+' м²')+row('Ячейки / подрезанные',model.panels.length+' / '+model.panels.filter(f=>f.clipped).length)+row('Доски пригодных рам',model.boards.length+' шт.')+row('Объём досок',fmt(boardVolume(model.boards,model.stock.breadth,model.stock.thick),3)+' м³');
- $('#checks').innerHTML='<div class="'+(model.invalid||model.loose||model.reentrant?'notice':'ok')+'">'+(model.invalid?'Рамы без деталей: '+model.invalid:model.loose?'Непарные рёбра':model.reentrant?'Контуры совпадают. Во входящих стыках возможна коллизия реек.':'Контуры сходятся в модели')+'</div>'+row('Непланарность, макс.',fmt(model.flat,3)+' мм')+row('Невязка углов и общих линий',fmt(model.gap,3)+' мм')+row('Непарные рёбра вне основания',model.loose)+row('Входящие межрамные стыки',model.reentrant)+'<small class="checksnote">'+(model.invalid?'Контуры отмечены красным. При текущей ширине доски внутренняя кромка исчезает или выходит за соседний ус. Уменьшите сечение или сместите землю. ':'')+'Сравнение в идеальной геометрии, порог 0,01 мм. Крепёж, посадка межмодульного шва и прочность не проверены.</small>'}
-$('#resetScale').onclick=()=>{s.pitch=2.8;s.scale=100;sync();refresh();store()};
+ $('#metrics').innerHTML=row('Площадь по контуру',fmt(model.area)+' м²')+row('Блоки / половинки',model.panels.length+' / '+model.panels.filter(f=>f.clipped).length)+row('Доски пригодных рам',model.boards.length+' шт.')+row('Объём досок',fmt(boardVolume(model.boards,model.stock.breadth,model.stock.thick),3)+' м³');
+ $('#checks').innerHTML='<div class="'+(model.invalid||model.loose||model.reentrant?'notice':'ok')+'">'+(model.invalid?'Рамы без деталей: '+model.invalid:model.loose?'Непарные рёбра':model.reentrant?'Контуры совпадают. Во входящих стыках возможна коллизия реек.':'Контуры сходятся в модели')+'</div>'+row('Непланарность, макс.',fmt(model.flat,3)+' мм')+row('Невязка углов и общих линий',fmt(model.gap,3)+' мм')+row('Непарные рёбра вне основания',model.loose)+row('Входящие межрамные стыки',model.reentrant)+'<small class="checksnote">'+(model.invalid?'Контуры отмечены красным. При текущей ширине доски внутренняя кромка исчезает или выходит за соседний ус. Уменьшите сечение. ':'')+'Сравнение в идеальной геометрии, порог 0,01 мм. Крепёж, посадка межмодульного шва и прочность не проверены.</small>'}
+$('#resetScale').onclick=()=>{s.pitch=6;s.scale=100;sync();refresh();store()};
 $('#stockPreset').onchange=e=>{if(e.target.value==='custom'){$('#n-thick').focus();$('#n-thick').select();return}[s.thick,s.breadth]=e.target.value.split(',').map(Number);sync();refresh();store()};
 for(const [k,title,axis] of [['widthM','Ширина','w'],['heightM','Высота','h']]){
  const el=document.createElement('div');el.className='axis-size';el.innerHTML='<label for="val-'+k+'">'+title+'</label><button id="free-'+k+'" title="Переключить между размером комплекта и своим" aria-label="'+title+': свободный размер"></button><span class="val"><input id="val-'+k+'" type="number" step="any"><em>м</em></span>';
