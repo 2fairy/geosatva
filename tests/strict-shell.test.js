@@ -60,3 +60,18 @@ test('extended pair closes at 1.35 m and adjacent depths, retaining both control
   if(depth===1.35)assert.deepEqual([m.dim.w,m.dim.l,m.dim.h].map(x=>+x.toFixed(2)),[10.08,7.85,3.2]);
  }
 });
+
+test('aligned 6 × 6 × 3 pair remains closed and mirrored at intermediate slider depths',()=>{
+ const {c}=makeDemo('side');c.strictPanels=true;c.stock={width:95,depth:45};
+ for(const n of c.nodes)n.h=3;
+ for(const depth of [1.05,1.85,2.5]){
+  c.nodes[1].depth=depth;
+  const m=buildFrame(c),v=m.rails.validation;
+  assert.ok(m.strictPanels.complete);
+  assert.deepEqual([v.invalid,v.clashes,v.noContact,v.unsupportedEnds,m.drainage.counts.basins],[0,0,0,0,0]);
+  assert.ok(Math.abs(m.dim.w-(12-depth))<1e-6);
+  const pts=m.faces.flatMap(f=>f.p);
+  for(const [x,y,z] of pts)assert.ok(pts.some(([a,b,c])=>Math.hypot(x+a-(6-depth),b-y,c-z)<1e-6));
+  for(const e of m.edges)assert.ok(mag(sub(e.a,e.b))>=.14);
+ }
+});

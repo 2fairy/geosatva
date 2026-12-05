@@ -21,7 +21,7 @@ let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='s
 let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
-const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
+const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','twins','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -118,7 +118,7 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
-if (['depth','bridge','blend','lantern','rain','catchment','side','close','mixed','branch','seat'].includes(demo) || trial) {
+if (['depth','bridge','blend','lantern','rain','catchment','side','twins','close','mixed','branch','seat'].includes(demo) || trial) {
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }

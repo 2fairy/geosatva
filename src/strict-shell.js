@@ -69,7 +69,9 @@ function fitTemplate(template,pts,bb,minimum,slack,cap=0,symmetric=false){
   const ids=new Map(fs.map((f,i)=>[key(f.n),i]));
   for(const [i,{n:[x,y,z]}] of fs.entries()){
    const j=ids.get(key([-x,y,z]));if(j==null)return;
-   h[i]=h[j]=(h[i]+h[j])/2
+   // Each plane is offset from the pair midpoint, not the world origin.
+   const mid=(h[i]+h[j])/2,delta=x*(bb[0][0]+bb[0][1])/2;
+   h[i]=mid+delta;h[j]=mid-delta
   }
  }
 
@@ -138,9 +140,12 @@ export function planStrictShell(parts,solids,contours){
  // can use up to four fifths of a side, bounded by the overall footprint.
  // With middle extension enabled, a pair can fill its saddle by up to
  // one module. Keep the same global volume, footprint and panel limits.
+ // An aligned pair can trade some local silhouette for a continuous roof.
+ // Keep the original area, volume, drainage and fabrication checks.
+ const twin=parts.length===2&&Math.abs(parts[0].z-parts[1].z)<eps&&Math.abs(parts[0].x-parts[1].x)>eps&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<eps);
  const pair=parts.length===2&&parts.some(p=>p.extendMiddle);
- const maxIn=pair?Math.min(.4*moduleEdge,.06*Math.min(dims[0],dims[2])):Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=pair?Math.min(moduleEdge,.14*Math.min(dims[0],dims[2])):Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
- const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2'])];
+ const maxIn=twin?Math.min(.7*moduleEdge,.12*Math.min(dims[0],dims[2])):pair?Math.min(.4*moduleEdge,.06*Math.min(dims[0],dims[2])):Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=twin?Math.min(moduleEdge,.17*Math.min(dims[0],dims[2])):pair?Math.min(moduleEdge,.14*Math.min(dims[0],dims[2])):Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
+ const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2',...(twin?['5/3','6/3']:[])])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
  const addCandidate=(body,t,style)=>{
@@ -156,11 +161,12 @@ export function planStrictShell(parts,solids,contours){
    for(let i=0;i<p.length;i++)longest=Math.max(longest,dist(p[i],p[(i+1)%p.length]));
    largest=Math.max(largest,p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0));
   }
+  if(twin&&body.some(f=>f.p.some((p,i)=>dist(p,f.p[(i+1)%f.p.length])<.14)))return;
   if(longest>2.1||largest>3.3)return;
   const penalty=2*Math.max(0,longest-2.05)+Math.max(0,largest-3.15)+.13*longest;
   candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
  };
- const symmetric=parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
+ const symmetric=twin||parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
  const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
  for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
   const co=Math.cos(angle),si=Math.sin(angle),turn=p=>[co*p[0]-si*p[2],p[1],si*p[0]+co*p[2]];
@@ -189,7 +195,7 @@ export function planStrictShell(parts,solids,contours){
   const outside=Math.max(...c.body.filter(f=>!f.bottom).map(f=>Math.min(...distances.map(fn=>fn(mean(f.p))))));
   return {...c,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
  }).filter(Boolean);
- const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,16),eligible=[];
+ const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,twin?80:16),eligible=[];
  for(const c of shortlist){
   const deviation=sampleDeviation(c.body,pts,distances);
   if(deviation.inwardDeviation>maxIn||deviation.outwardDeviation>maxOut)continue;
