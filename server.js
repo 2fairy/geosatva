@@ -1,0 +1,15 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.dirname(fileURLToPath(import.meta.url)), port=+(process.env.PORT || 4186);
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml'};
+http.createServer(async(req,res)=>{
+  try {
+    let name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+    if(name==='/')name='/index.html';
+    const allow=['/index.html','/style.css','/icon.svg','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js','/node_modules/three/examples/jsm/controls/OrbitControls.js','/node_modules/three/examples/jsm/controls/Controls.js'];
+    if(!allow.includes(name)&&!/^\/src\/[a-z-]+\.js$/.test(name))throw Error();
+    const data=await fs.readFile(path.join(root,name));res.writeHead(200,{'Content-Type':types[path.extname(name)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(data);
+  }catch{res.writeHead(404);res.end();}
+}).listen(port,'127.0.0.1',()=>console.log('Грань · http://127.0.0.1:'+port));
