@@ -9,6 +9,7 @@ import {otherRailIntersections} from './rail-intersections.js';
 import {makeBridgeSolid} from './free-bridge.js';
 import {singleLoop} from './panel-outline.js';
 import {analyzeDrainage} from './roof-drainage.js';
+const sourcePair=e=>e.owners.length===2&&e.signature.split(',').every(k=>/^\d+\/0\/\d+$/.test(k));
 const eps=1e-7, maxBodyChecks=22, maxHulls=36;
 const key=p=>p.map(x=>Math.round(x/eps)).join('/');
 const area=p=>p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0);
@@ -27,20 +28,22 @@ function inspect(solids,parts,contours,guard){
  const roofIds=new Set(parts.filter(d=>d.dir==='top'||Math.abs(d.y)>eps).map(d=>d.id));
  const protectedArea=guard?.protectedArea??new Map(faces.filter(f=>roofIds.has(f.id)||f.owners?.some(i=>roofIds.has(i))).map(f=>[f.faceKey,areas.get(f.faceKey)]));
  if(guard&&([...guard.stock].some(k=>!stock.has(k))||[...protectedArea].some(([k,a])=>Math.abs(a-(areas.get(k)??0))>1e-6)))return null;
+ const edges=contours(faces);
+ if(!guard&&!edges.some(sourcePair))return null;
  const water=analyzeDrainage({faces}).counts;
  if(guard&&(water.basins>guard.water.basins||water.flatFaces>guard.water.flatFaces))return null;
- const edges=contours(faces),rails=buildRails({freePlacement:true,parts,faces,edges},parts[0].designStock).rails;
+ const rails=buildRails({freePlacement:true,parts,faces,edges},parts[0].designStock).rails;
  for(const r of rails)r.floorY=0;
  const cells=buildRailSolids(rails),pairs=otherRailIntersections(rails,cells);
- const hit=new Set(pairs.flat());cells.forEach((s,i)=>{if(!s.valid||rails[i].issues.some(v=>v!=='ends')||
+ const hit=new Set(pairs.flat());cells.forEach((s,i)=>{if(!s.valid||s.limitedSection||rails[i].issues.some(v=>v!=='ends')||
   [...s.endAPlanes,...s.endBPlanes].some(p=>p.neighbour!=null&&p.contactArea<=1e-6)||
   [s.endAContact,s.endBContact].some(c=>c?.contactArea===0))hit.add(i)});
  const badSeams=[...hit].filter(i=>rails[i].seam).length;
  const invalid=cells.filter(s=>!s.valid).length,unsupported=cells.reduce((n,s)=>n+[s.endAContact,s.endBContact].filter(c=>c?.contactArea===0).length,0),noContact=cells.reduce((n,s)=>n+(s.valid?[...s.endAPlanes,...s.endBPlanes].filter(p=>p.neighbour!=null&&p.contactArea<=1e-6).length:0),0);
- return {faces,edges,invalidFlags:cells.map(s=>!s.valid),pairs,stock,protectedArea,water,stats:[invalid,pairs.length,unsupported,noContact,water.basins,water.flatFaces,badSeams]}
+ return {faces,edges,invalidFlags:cells.map(s=>!s.valid||s.limitedSection),pairs,stock,protectedArea,water,stats:[invalid,pairs.length,unsupported,noContact,water.basins,water.flatFaces,badSeams,cells.filter(s=>s.limitedSection).length]}
 }
 export function localSeamSolids(parts,solids,contours){
- if(parts.length<3||parts.some(d=>d.link?.manual))return [];
+ if(parts.length<2||parts.some(d=>d.link?.manual))return [];
  const eligible=new Set(parts.filter(d=>Math.abs(d.y)<eps&&d.dir!=='top').map(d=>d.id));
  const floor=d=>d.local.floor.map(p=>add(p,[d.x,d.y,d.z]));
  const pairs=[];
@@ -48,9 +51,9 @@ export function localSeamSolids(parts,solids,contours){
   if(j<=i||!eligible.has(a.id)||!eligible.has(b.id)||planGap(floor(a),floor(b))>=-eps||!solids[i].length||!solids[j].length)continue;
   pairs.push({i,j,owners:[a.id,b.id]})
  }
- if(pairs.length<(eligible.size<parts.length?1:2))return [];
+ if(!pairs.length)return [];
  const base=inspect(solids,parts,contours),out=[];
- if(!base.pairs.length&&!base.stats[0])return [];
+ if(!base||!base.pairs.length&&!base.stats[0]&&!base.stats[7])return [];
  const tried=new Set();let trials=0,attempts=0;
  const ringAt=(scene,k)=>{
   const polygons=scene.faces.filter(f=>f.faceKey===k);if(!polygons.length)return null;
@@ -58,7 +61,7 @@ export function localSeamSolids(parts,solids,contours){
   return singleLoop(edges,polygons[0].n)
  };
  let before=base,verified=[],verifiedGain=0;
- const scoreStats=(a,b)=>a.reduce((s,v,i)=>s+(v-b[i])*[3,7,2,1,6,1,1][i],0);
+ const scoreStats=(a,b)=>a.reduce((s,v,i)=>s+(v-b[i])*[3,7,2,1,6,1,1,3][i],0);
  for(let pass=0;pass<4&&trials<maxBodyChecks&&attempts<maxHulls;pass++){
   const impacts=new Map();
   for(const [a,b] of before.pairs)for(const i of [a,b])impacts.set(i,(impacts.get(i)??0)+4);
@@ -66,7 +69,7 @@ export function localSeamSolids(parts,solids,contours){
   const bad=[...impacts].map(([i,w])=>({e:before.edges[i],w}));
   const near=(a,b)=>Math.min(dist(a.a,b.a),dist(a.a,b.b),dist(a.b,b.a),dist(a.b,b.b));
   const affected=before.edges.map((e,i)=>({e,i,weight:bad.reduce((s,r)=>s+(e===r.e?3*r.w:near(e,r.e)<.22?r.w:0),0)}))
-   .filter(({e,weight})=>weight>0&&e.owners.length===2&&e.owners.every(id=>eligible.has(id))&&e.signature.split(',').every(k=>/^\d+\/0\/\d+$/.test(k)))
+   .filter(({e,weight})=>weight>0&&sourcePair(e)&&e.owners.every(id=>eligible.has(id)))
    .sort((a,b)=>b.weight-a.weight);
   let best=null,score=0;
   // Interleave distinct junctions so one knot cannot exhaust the inspection budget.
@@ -107,7 +110,7 @@ export function localSeamSolids(parts,solids,contours){
     if(total>verifiedGain&&candidate.stats.every((v,i)=>v<=base.stats[i])){verifiedGain=total;verified=[...out,patch]}
     // Intermediate candidates may cost contacts. Only verified combinations
     // that match or improve every baseline metric are returned.
-    if(candidate.stats.some((v,i)=>v>base.stats[i]+[2,0,1,5,0,0,5][i])||gain<=score)continue;
+    if(candidate.stats.some((v,i)=>v>base.stats[i]+[2,0,1,5,0,0,5,0][i])||gain<=score)continue;
     best={patch,candidate};
     score=gain;
    }

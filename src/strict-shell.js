@@ -1,0 +1,190 @@
+// Fixed polygon incidence from a polar geodesic dome. Each replacement face
+// remains a plane. A support fit first contains every input vertex. The
+// final affine fit restores exact extents and is checked in both directions.
+import {add,sub,mul,cross,dot,mag,mean,dist,unit} from './geometry.js';
+import {adaptiveShell} from './modular-shell.js';
+import {applyCrownSlope} from './crown-slope.js';
+import {freeUnionCells} from './free-union.js';
+import {analyzeDrainage} from './roof-drainage.js';
+import {buildRails} from './rails.js';
+import {buildRailSolids} from './rail-ends.js';
+import {otherRailIntersections} from './rail-intersections.js';
+import {planGap} from './docking.js';
+const eps=1e-6,key=p=>p.map(x=>Math.round(x/eps)).join('/');
+const bounds=ps=>[0,1,2].map(k=>[Math.min(...ps.map(p=>p[k])),Math.max(...ps.map(p=>p[k]))]);
+function measure(fs){
+ let volume=0,foot=0;
+ for(const f of fs){
+  const area=f.p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,f.p[0]),sub(f.p[i+2],f.p[0])))/2,0);
+  volume+=dot(f.p[0],f.n)*area/3;if(f.bottom)foot+=area
+ }return {volume,foot}
+}
+const positiveRing=(p,n)=>p.every((q,i)=>{
+ const a=sub(q,p[(i+p.length-1)%p.length]),b=sub(p[(i+1)%p.length],q);
+ return mag(a)>eps&&dot(cross(a,b),n)>1e-5*mag(a)*mag(b)
+});
+function fitTemplate(template,pts,bb,minimum,slack){
+ const fs=[...template.faces,{p:template.floor,n:[0,-1,0],bottom:true}],floor=fs.length-1;
+ const h=fs.map(f=>Math.max(...pts.map(q=>dot(q,f.n)))),lo=h.slice();
+ const nodes=new Map();
+ fs.forEach((f,i)=>f.p.forEach(q=>{const k=key(q),v=nodes.get(k)??{q,ids:[]};nodes.set(k,v);v.ids.push(i)}));
+ for(const v of nodes.values()){
+  if(v.ids.length!==3)return;
+  const [a,b,c]=v.ids.map(i=>fs[i].n),den=dot(a,cross(b,c));if(Math.abs(den)<1e-6)return;
+  v.coeff=[cross(b,c),cross(c,a),cross(a,b)].map(t=>mul(t,1/den))
+ }
+ const ring=fs.map(f=>f.p.map(q=>nodes.get(key(q))));
+ const constraints=[],seen=new Set();
+ const constraint=(terms,low)=>{
+  const ks=new Map();for(const [v,u] of terms)for(let k=0;k<3;k++){
+   const j=v.ids[k];if(j!==floor)ks.set(j,(ks.get(j)??0)+dot(u,v.coeff[k]))
+  }const arr=[...ks].filter(([,v])=>Math.abs(v)>1e-10);
+  if(arr.length)constraints.push({arr,low,den:arr.reduce((s,p)=>s+p[1]**2,0)})
+ };
+ for(const r of ring)for(const [i,v] of r.entries()){
+  const w=r[(i+1)%r.length],k=[key(v.q),key(w.q)].sort().join(';');
+  if(seen.has(k))continue;seen.add(k);
+  const u=unit(sub(w.q,v.q));constraint([[w,u],[v,mul(u,-1)]],Math.min(minimum,.65*dist(w.q,v.q)))
+ }
+ for(const v of nodes.values())for(let j=0;j<3;j++){
+  const u=[0,0,0];u[j]=1;const tol=slack[j];
+  constraint([[v,u]],bb[j][0]-tol);constraint([[v,mul(u,-1)]],-bb[j][1]-tol)
+ }
+ // Project successively onto linear half-spaces. If an incompatible normal
+ // fan cannot satisfy the bounded solve we discard it; no distorted face
+ // is emitted. All inequalities are checked again on the resulting mesh.
+ let error=Infinity;
+ for(let sweep=0;sweep<260&&error>5e-8;sweep++){
+  error=0;for(const {arr,low,den} of constraints){
+   const deficit=low-arr.reduce((s,[j,c])=>s+h[j]*c,0);
+   if(deficit<=1e-9)continue;error=Math.max(error,deficit);
+   for(const [j,c] of arr)h[j]+=deficit*c/den
+  }
+  for(let j=0;j<floor;j++){error=Math.max(error,lo[j]-h[j]);h[j]=Math.max(h[j],lo[j])}
+ }
+ if(error>eps)return;
+ for(const v of nodes.values()){
+  v.p=v.coeff.reduce((p,c,i)=>add(p,mul(c,h[v.ids[i]])),[0,0,0]);
+  if(fs.some((f,j)=>dot(v.p,f.n)>h[j]+eps))return;
+ }
+ const body=fs.map((f,i)=>({...f,p:ring[i].map(v=>v.p)}));
+ // Floor winding can differ between source templates; the bottom has no rails.
+ if(!body.slice(0,-1).every(f=>[5,6].includes(f.p.length)&&positiveRing(f.p,f.n)))return;
+ return body
+}
+// Euclidean distance to a closed convex solid. The nearest point lies on
+// a visible face, or on one of its boundary segments.
+function distanceTo(b){
+ const faces=b.map(f=>{
+  const orient=Math.sign(f.p.reduce((s,p,i)=>s+dot(cross(sub(p,f.p[0]),sub(f.p[(i+1)%f.p.length],f.p[0])),f.n),0))||1;
+  return {o:f.p[0],n:f.n,edges:f.p.map((a,i)=>{const u=sub(f.p[(i+1)%f.p.length],a);
+   return {a,u,d:dot(u,u),side:mul(cross(f.n,u),orient)}})}
+ });
+ return p=>{
+  let best=Infinity;
+  for(const {o,n,edges} of faces){
+   const d=dot(sub(p,o),n);if(d<=1e-8||d>=best)continue;
+   if(edges.every(e=>dot(sub(p,e.a),e.side)>=-1e-9)){best=d;continue}
+   for(const e of edges){const v=sub(p,e.a),t=Math.max(0,Math.min(1,dot(v,e.u)/e.d));best=Math.min(best,mag(sub(v,mul(e.u,t))))}
+  }return Number.isFinite(best)?best:0
+ }
+}
+function sampleDeviation(body,pts,distances){
+ const toCandidate=distanceTo(body);
+ // Distance to a convex target is convex, hence its maximum over EACH
+ // source solid is attained at a source vertex.
+ const inward=Math.max(...pts.map(toCandidate));let outward=0,samples=0;
+ for(const f of body)for(let i=1;i<f.p.length-1;i++){
+  const [a,b,c]=[f.p[0],f.p[i],f.p[i+1]],u=sub(b,a),v=sub(c,a);
+  const steps=Math.max(1,Math.ceil(Math.max(mag(u),mag(v),dist(b,c))/.42));
+  for(let j=0;j<=steps;j++)for(let k=0;k<=steps-j;k++){const p=add(a,add(mul(u,j/steps),mul(v,k/steps)));
+   outward=Math.max(outward,Math.min(...distances.map(fn=>fn(p))));samples++}
+ }
+ return {inwardDeviation:inward,outwardDeviation:outward,maxDeviation:Math.max(inward,outward),sampleSpacing:.42,samples}
+}
+function exactBounds(body,bb){
+ const old=bounds(body.flatMap(f=>f.p)),scale=old.map(([a,b],k)=>(bb[k][1]-bb[k][0])/(b-a));
+ return body.map(f=>({...f,n:unit(f.n.map((x,k)=>x/scale[k])),p:f.p.map(p=>p.map((x,k)=>(x-old[k][0])*scale[k]+bb[k][0]))}))
+}
+function stocks(parts,faces,edges){
+ const rs=buildRails({freePlacement:true,parts,faces,edges},parts[0].designStock).rails;
+ for(const r of rs){r.floorY=0;if(r.issues.some(v=>v!=='ends'))return false}
+ const ss=buildRailSolids(rs);return !ss.some(s=>!s.valid||s.limitedSection||[s.endAContact,s.endBContact].some(e=>e?.contactArea===0)||
+ [...s.endAPlanes,...s.endBPlanes].some(p=>p.neighbour!=null&&p.contactArea<=1e-6))&&!otherRailIntersections(rs,ss).length
+}
+export function planStrictShell(parts,solids,contours){
+ if(parts.length<2||parts.length>5||solids.length!==parts.length||parts.some(d=>d.dir==='top'||d.link?.manual||Math.abs(d.y)>eps))return null;
+ const floors=solids.map(b=>b.find(f=>f.bottom)?.p);if(floors.some(p=>!p?.length))return null;
+ const connected=new Set([0]);for(const i of connected)for(let j=0;j<parts.length;j++)if(!connected.has(j)&&planGap(floors[i],floors[j])< -eps)connected.add(j);
+ if(connected.size!==parts.length)return null;
+ const pts=[...new Map(solids.flat(1).flatMap(f=>f.p.map(p=>[key(p),p]))).values()];
+ const bb=bounds(pts),dims=bb.map(([a,b])=>b-a),reference=measure(freeUnionCells(solids));
+ const native=parts[0].local.meshInfo?.template??'3/1',target=adaptiveShell(dims[0],dims[2],dims[1]).meshInfo.template;
+ const edgesOfModules=parts.flatMap(p=>p.local.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((q,i)=>dist(q,f.p[(i+1)%f.p.length])))).sort((a,b)=>a-b);
+ const moduleEdge=edgesOfModules[edgesOfModules.length>>1];if(!(moduleEdge>eps))return null;
+ // Design limits, not workshop tolerances. An inward change is limited to
+ // three tenths of one native hex side. Filling the saddle between two caps
+ // can use up to four fifths of a side, bounded by the overall footprint.
+ const maxIn=Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
+ const templates=[...new Set([target,native,'3/1','2/1','4/2'])];
+ const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
+ const candidates=[],distances=solids.map(distanceTo);
+ const addCandidate=(body,t,style)=>{
+  const area=measure(body),dv=area.volume/reference.volume-1,df=area.foot/reference.foot-1;
+  if(Math.abs(dv)>.13||Math.abs(df)>.10)return;
+  // Every shape is remeasured after fitting; control domes retain their positions.
+  const signature=[t,dv.toFixed(7),df.toFixed(7)].join('/');if(candidates.some(c=>c.signature===signature))return;
+  candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)})
+ };
+ const angles=[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
+ for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
+  const co=Math.cos(angle),si=Math.sin(angle),turn=p=>[co*p[0]-si*p[2],p[1],si*p[0]+co*p[2]];
+  const inv=p=>[co*p[0]+si*p[2],p[1],-si*p[0]+co*p[2]];
+  const bx=bounds(pts.map(inv)),d=bx.map(([a,b])=>b-a),center=turn(bx.map(([a,b],k)=>k===1?a:(a+b)/2));
+  const dimsOf=solids.map(b=>bounds(b.flatMap(f=>f.p).map(inv)).map(([a,b])=>b-a));
+  const normDim=d.map((v,k)=>(1-fraction)*v+fraction*dimsOf.reduce((s,d)=>s+d[k],0)/dimsOf.length);
+  let s=adaptiveShell(normDim[0],normDim[2],normDim[1],t);
+  if(parts.some(p=>p.local.crownSlope?.actualPercent>0))s=applyCrownSlope(s,5);
+  const point=q=>add(turn(q),center);
+  s={...s,faces:s.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(point)})),floor:s.floor.map(point)};
+  const original=[...s.faces,{p:s.floor,n:[0,-1,0],bottom:true}];
+  if(!fraction)addCandidate(exactBounds(original,bb),t,'affine');
+  const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05));if(body){
+   for(const a of [0,.16,.32,.5]){
+    const blended=body.map((f,i)=>({...f,p:f.p.map((p,j)=>add(mul(p,1-a),mul(original[i].p[j],a)))}));
+    addCandidate(exactBounds(blended,bb),t,'support')
+   }
+  }
+ }
+ const coarse=candidates.map(c=>{
+  const fn=distanceTo(c.body),inside=Math.max(...pts.map(fn));
+  if(inside>maxIn)return null;
+  const outside=Math.max(...c.body.filter(f=>!f.bottom).map(f=>Math.min(...distances.map(fn=>fn(mean(f.p))))));
+  return {...c,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
+ }).filter(Boolean);
+ const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,10),eligible=[];
+ for(const c of shortlist){
+  const deviation=sampleDeviation(c.body,pts,distances);
+  if(deviation.inwardDeviation>maxIn||deviation.outwardDeviation>maxOut)continue;
+  eligible.push({...c,deviation,rank:deviation.maxDeviation+.3*deviation.inwardDeviation+.8*c.score})
+ }
+ for(const c of eligible.sort((a,b)=>a.rank-b.rank)){
+  const {body,t,style,dv,df,deviation}=c,counts={};
+  for(const [i,f] of body.entries()){
+   const q=mean(f.p),residuals=solids.map(s=>Math.max(...s.map(g=>dot(sub(q,g.p[0]),g.n))));
+   const id=parts[residuals.indexOf(Math.min(...residuals))].id;
+   f.id=id;f.faceKey=id+'/strict/'+i;if(!f.bottom){f.kind=f.p.length===5?'pent':'hex';counts[id]=(counts[id]??0)+1}
+  }
+  if(Object.keys(counts).length!==parts.length)continue;
+  const faces=body.slice(0,-1);
+  if(!faces.every(f=>[5,6].includes(f.p.length)&&positiveRing(f.p,f.n)&&f.p.every(p=>Math.abs(dot(sub(p,f.p[0]),f.n))<eps)))continue;
+  const edges=contours(faces),water=analyzeDrainage({faces}).counts;
+  const builtLengths=edges.map(e=>dist(e.a,e.b)).sort((a,b)=>a-b);
+  const actualBounds=bounds(body.flatMap(f=>f.p)),boundsChange=bb.map(([a,b],k)=>Math.max(Math.abs(actualBounds[k][0]-a),Math.abs(actualBounds[k][1]-b)));
+  if(boundsChange.some(d=>d>eps))continue;
+  if(water.basins||parts.some(p=>p.local.crownSlope?.actualPercent>0)&&water.flatFaces||!stocks(parts,faces,edges))continue;
+  return {body,info:{kind:'strict',template:t,method:style,counts,panels:faces.length,volumeChange:dv,footprintChange:df,...deviation,
+   containsInput:deviation.inwardDeviation<eps,moduleEdge,builtMedian:builtLengths[builtLengths.length>>1],limits:{inward:maxIn,outward:maxOut,relativeVolume:.13,relativeFootprint:.10},bounds:actualBounds,boundsChange}}
+ }
+ return null
+}

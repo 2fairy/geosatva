@@ -48,6 +48,18 @@ function endPlanes({node, ray}, index) {
  });
 }
 
+// On an upright perimeter rail, the original face starts at floor level.
+// Opposing mitres can meet inside its upper edge and leave a continuous body
+// at the floor. Keep the actual cut for inspection and report the lost section.
+function perimeterSection(rail) {
+ const {side, n} = rail.frame, floor = rail.floorY;
+ return Number.isFinite(floor) && Math.abs(rail.a[1] - floor) <= NODE_TOLERANCE &&
+  Math.abs(rail.b[1] - floor) <= NODE_TOLERANCE && Math.abs(n[1]) <= NODE_TOLERANCE &&
+  Math.abs(Math.abs(side[1]) - 1) <= NODE_TOLERANCE &&
+  rail.section.length === 4 && rail.section.every(([s]) => s * side[1] >= -NODE_TOLERANCE) &&
+  rail.section.some(([s]) => Math.abs(s) <= NODE_TOLERANCE);
+}
+
 function tidy(poly) {
  const kept = poly.filter((p, i) => dist(p, poly[(i + 1) % poly.length]) > EPS);
  if (kept.length < 3) return [];
@@ -159,8 +171,9 @@ function finish(rail, ends, index) {
  ));
  const [start, finish] = cutPositions;
  // Check clearance along the same fibre. Each pair of cuts is affine across the section.
- if (![...start.flat(), ...finish.flat()].every(Number.isFinite) ||
-     start.some((cuts, i) => Math.min(...finish[i]) - Math.max(...cuts) <= NODE_TOLERANCE)) return bad('ends', ...caps);
+ if (![...start.flat(), ...finish.flat()].every(Number.isFinite)) return bad('ends', ...caps);
+ const limited = start.some((cuts, i) => Math.min(...finish[i]) - Math.max(...cuts) <= NODE_TOLERANCE);
+ if (limited && (!perimeterSection(rail) || ends.some(e => e.node.rays.length < 2))) return bad('ends', ...caps);
  // An extreme of an individual plane may lie outside the cut body. Test the
  // overhang limit on the remaining stock after every cut.
  const padding = 4 * EPS / Math.min(...limits.flat().map(({local}) => Math.abs(local[0])));
@@ -182,6 +195,9 @@ function finish(rail, ends, index) {
  // A valley half may lie wholly below the floor. If its partner survives, the
  // formerly internal split face can then be exposed by that coincident cut.
  const hidden = cells.length === pieces.length && cells.length > 1;
+ const widthLoss = limited ? Math.max(0,
+  Math.max(...rail.section.map(([s]) => s * side[1])) -
+  Math.max(...all.flatMap(f => f.p.map(p => p[1] - rail.floorY)))) * 1000 : 0;
  const describe = planes => planes.flatMap(plane => {
   const polygons = all.filter(f => f.tag === plane).map(f => f.p);
   return polygons.length ? [{
@@ -195,7 +211,9 @@ function finish(rail, ends, index) {
   surfaces: all.filter(f => !f.interior || !hidden).map(f => f.p),
   pieces: cells.map(fs => fs.map(f => f.p)),
   valid: true,
-  issues: [],
+  issues: limited ? ['trimmed-section'] : [],
+  limitedSection: limited,
+  sectionWidthLoss: widthLoss,
   endAPlanes: describe(caps[0]),
   endBPlanes: describe(caps[1]),
   groundCut: all.some(f => f.tag === 'floor') || (cutFloor && cells.length < pieces.length)
@@ -208,7 +226,33 @@ function finish(rail, ends, index) {
 export function buildRailSolids(rails) {
  const ends = groupEnds(rails);
  const solids = rails.map((rail, index) => finish(rail, ends[index], index));
+ let lostContact;
+ do {
+  measureContacts(solids);
+  lostContact = false;
+  for (const [i, solid] of solids.entries()) {
+   if (!solid.limitedSection) continue;
+   if ([solid.endAPlanes, solid.endBPlanes].every(planes => planes.some(p => p.contactArea > CONTACT_AREA_TOLERANCE))) continue;
+   solids[i] = bad('ends', solid.endAPlanes, solid.endBPlanes);
+   lostContact = true;
+  }
+ } while (lostContact);
+ for (const [i, s] of solids.entries()) {
+  if (!s.valid) continue;
+  const rail = rails[i], length = dist(rail.a, rail.b);
+  const axis = s.surfaces.flat().map(p => dot(sub(p, rail.a), rail.frame.u));
+  s.endAContact = summarizeEnd(s.endAPlanes, ends[i][0], Math.max(0, -Math.min(...axis)));
+  s.endBContact = summarizeEnd(s.endBPlanes, ends[i][1], Math.max(0, Math.max(...axis) - length));
+ }
+ return solids;
+}
+
+function measureContacts(solids) {
  const groups = solids.map(s => s.valid ? [s.endAPlanes, s.endBPlanes] : [[], []]);
+ for (const a of groups.flat(2)) if (a.neighbour !== null) {
+  a.contactArea = a.contactRatio = 0;
+  a.contactPolygons = [];
+ }
  for (const [i, group] of groups.entries()) for (const [end, planes] of group.entries()) for (const a of planes) {
   if (a.neighbour === null || a.neighbour <= i) continue;
   const b = groups[a.neighbour][a.neighbourEnd === 'A' ? 0 : 1].find(p =>
@@ -223,14 +267,6 @@ export function buildRailSolids(rails) {
   a.contactPolygons = common;
   b.contactPolygons = common.map(p => p.toReversed());
  }
- for (const [i, s] of solids.entries()) {
-  if (!s.valid) continue;
-  const rail = rails[i], length = dist(rail.a, rail.b);
-  const axis = s.surfaces.flat().map(p => dot(sub(p, rail.a), rail.frame.u));
-  s.endAContact = summarizeEnd(s.endAPlanes, ends[i][0], Math.max(0, -Math.min(...axis)));
-  s.endBContact = summarizeEnd(s.endBPlanes, ends[i][1], Math.max(0, Math.max(...axis) - length));
- }
- return solids;
 }
 
 function summarizeEnd(planes, end, overhang) {

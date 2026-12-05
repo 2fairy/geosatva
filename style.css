@@ -150,11 +150,13 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 .rail-profile { width: 100%; height: auto; max-height: 100px; margin-block: 4px }
 .notice { color: var(--alert) }
 .play-footer { padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line) }
-#sheetsPdf {
+.export-actions { display:grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap:6px }
+.export-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
+  padding: 4px;
   width: 100%;
   min-height: 46px;
   border-radius: 6px;
@@ -163,6 +165,9 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
   font-weight: 680;
 }
 #sheetsPdf:not(:disabled):hover { background: #074c42 }
+#saveModel { color:var(--teal); background:var(--paper); border:1px solid var(--teal) }
+#saveModel:not(:disabled):hover { background:#e8efdf }
+.export-actions svg { flex:none; width:15px; height:15px }
 #pdfStatus:not(:empty) { padding-top: 6px }
 .grow, .play-hud button {
   display: grid;
@@ -201,3 +206,6 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #resetNote[hidden] { display:none }
 #resetNote button { width:auto; min-width:50px; height:32px; padding:0 6px; border:0; background:transparent; color:var(--teal); text-decoration:underline }
 #seamStatus { position:absolute; bottom:calc(100% + 8px); left:0; padding:5px 8px; border-radius:4px; background:#183830; color:var(--paper); white-space:nowrap; font-size:12px }
+
+#strictResult { margin:0; padding:9px 16px; border-bottom:1px solid var(--line); font-size:12px; line-height:1.45; color:var(--ink); background:var(--paper) }
+#strictResult.notice { border-left:3px solid #aa502e }

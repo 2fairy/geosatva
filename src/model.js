@@ -1,15 +1,18 @@
 // Shared by scene, inspector and PDF. All use the same set of exterior contours.
+import {railProblem} from './joint-focus.js';
 import {checkWalkStrip,minPassageHeight} from './passage-clearance.js';
 import {planQuarterPosts} from './quarter-posts.js';
 import {transitionInventory} from './panel-outline.js';
 import {analyzeDrainage} from './roof-drainage.js';
-import {layout,exterior} from './composition.js';
+import {strictExterior} from './strict-exterior.js';
+import {layout,exterior,contours} from './composition.js';
 import {buildRails} from './rails.js';
 import {buildRailSolids} from './rail-ends.js';
 import {otherRailIntersections} from './rail-intersections.js';
 import {dot,sub} from './geometry.js';
 export function buildFrame(config,options){
- const m=exterior(layout(config),options),study=buildRails(m,config.stock||{}),rails=study.rails;
+ const source=exterior(layout(config),config.strictPanels?{...options,preview:true}:options);
+ const m=config.strictPanels?strictExterior(source,contours,options):source,study=buildRails(m,config.stock||{}),rails=study.rails;
  const floors=new Map(m.parts.map(p=>[p.id,p.y]));
  for(const r of rails)r.floorY=m.freePlacement?0:Math.min(...r.owners.map(id=>floors.get(id)));
  const solids=buildRailSolids(rails);
@@ -17,6 +20,7 @@ export function buildFrame(config,options){
   // The axis setback estimate assumes all cutter planes act at once across
   // the entire section. The finished solid resolves which cuts actually remain.
   r.issues=r.issues.filter(issue=>issue!=='ends');
+  if(r.solid.limitedSection)r.issues.push('trimmed-section');
   if(!r.solid.valid && !r.issues.length)r.issues.push(...r.solid.issues);
   r.fit=r.solid.valid&&!r.issues.length;
   if(!r.solid.valid)return;
@@ -44,13 +48,18 @@ export function buildFrame(config,options){
  m.rails=study;
  for(const j of m.joints){
   const child=m.parts.find(p=>p.id===j.a),parent=m.parts.find(p=>p.id===j.b);
-  if(!child?.link||child.dir==='top'||!parent||!['overlap','touch'].includes(j.kind)||Math.abs(child.y-parent.y)>1e-7)continue;
+  if(j.incomplete||!child?.link||child.dir==='top'||!parent||!['overlap','touch'].includes(j.kind)||Math.abs(child.y-parent.y)>1e-7)continue;
   const from=[parent.x,parent.y,parent.z],to=[child.x,child.y,child.z];
   if(Math.hypot(to[0]-from[0],to[2]-from[2])<1e-6)continue;
   j.passageClearance={...checkWalkStrip({from,to},m.faces,rails,.8),width:.8,min:minPassageHeight}
  }
  m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):null;
- m.transitions=transitionInventory(m);m.drainage=analyzeDrainage(m);return m
+ const extent=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
+ for(const solid of [...solids.filter(s=>s.valid),...(m.postStudy?.posts??[])])for(const face of solid.surfaces)for(const p of face)for(let k=0;k<3;k++){
+  extent[k][0]=Math.min(extent[k][0],p[k]);extent[k][1]=Math.max(extent[k][1],p[k]);
+ }
+ m.stockDimensions=Number.isFinite(extent[0][0])?Object.fromEntries(['w','h','l'].map((k,i)=>[k,extent[i][1]-extent[i][0]])):null;
+ m.transitions=transitionInventory(m);m.drainage=m.strictPanels?.complete===false?null:analyzeDrainage(m);return m
 }
 
 // Scope the joint inspector to the selected pair and rails entering its nodes.
@@ -59,8 +68,7 @@ export function jointConflict(rails,child,parent){
  const shared=r=>r.owners.includes(child)&&r.owners.includes(parent);
  const key=p=>p.map(x=>Math.round(x/1e-6)).join('/');
  const nodes=new Set(rails.filter(shared).flatMap(r=>[key(r.a),key(r.b)]));
- return rails.filter(r=>!r.solid.valid||r.clashes.length||r.noContact||
-  [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))
+ return rails.filter(railProblem)
   .filter(r=>shared(r)||nodes.has(key(r.a))||nodes.has(key(r.b)))
   .sort((a,b)=>Number(shared(b))-Number(shared(a))||Number(a.solid.valid)-Number(b.solid.valid))[0];
 }

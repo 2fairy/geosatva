@@ -7,7 +7,7 @@
   <title>Грань — конструктор деревянных оболочек</title>
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
-  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
 </head>
 <body>
   <main class="workspace play" id="workspace">
@@ -36,6 +36,7 @@
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
+        <p id="strictResult" role="status" hidden></p>
         <details class="stage" id="compositionStage" open>
           <summary><span data-icon="layers" aria-hidden="true"></span>Композиция</summary>
           <div class="stage-content">
@@ -133,7 +134,10 @@
         </details>
       </div>
       <footer class="play-footer">
-        <button id="sheetsPdf" type="button" data-icon="download">Скачать PDF</button>
+        <div class="export-actions">
+          <button id="sheetsPdf" type="button" data-icon="download" disabled>Скачать PDF</button>
+          <button id="saveModel" type="button" data-icon="shape" title="Скачать модель SketchUp (.skp)" disabled>Скачать SKP</button>
+        </div>
         <small id="pdfStatus" role="status"></small>
       </footer>
     </aside>

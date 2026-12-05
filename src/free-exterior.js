@@ -10,6 +10,17 @@ const eps=1e-7;
 const off=d=>[d.x,d.y,d.z];
 const floor=d=>d.local.floor.map(p=>add(p,off(d)));
 const area=p=>p.slice(1,-1).reduce((s,v,i)=>s+mag(cross(sub(v,p[0]),sub(p[i+2],p[0])))/2,0);
+function separatedProjection(points,other,footprints){
+ const axes=[[1,0,0],[0,0,1]];
+ for(const ring of footprints)for(const [i,p] of ring.entries()){
+  const v=sub(p,ring[(i+1)%ring.length]);if(mag(v)>eps)axes.push(unit([v[2],0,-v[0]]))
+ }
+ for(const n of axes){
+  const a=points.map(p=>dot(p,n)),b=other.map(p=>dot(p,n));
+  if(Math.min(...a)-Math.max(...b)>eps||Math.min(...b)-Math.max(...a)>eps)return true
+ }
+ return false
+}
 function shell(d){
  const rim=floor(d);
  if(rim.reduce((sum,p,i)=>sum+cross(sub(p,rim[0]),sub(rim[(i+1)%rim.length],rim[0]))[1],0)>0)rim.reverse();
@@ -53,6 +64,18 @@ export function freeExterior(input,contours,{preview=false}={}){
   const parent=parts.find(p=>p.id===d.parent),index=parts.indexOf(parent),childIndex=parts.indexOf(d);
   // Keep the landing of every existing passage and reserve facing modules
   // used by other neighbours, including branches that are built later.
+  // A detached ground dome has no landing to reserve. Any separating
+  // horizontal projection proves even the convex envelope of this pair
+  // misses it; use every shell vertex so an overhanging face stays protected.
+  const detached=new Set();
+  if(d.dir!=='top'&&Math.abs(parent.y)<eps&&Math.abs(d.y)<eps){
+   const envelope=[...solids[index],...solids[childIndex]].flatMap(f=>f.p);
+   for(const third of parts){
+    if(third===parent||third===d||third.dir==='top'||Math.abs(third.y)>eps)continue;
+    const points=solids[parts.indexOf(third)].flatMap(f=>f.p);
+    if(points.length&&separatedProjection(envelope,points,[floor(parent),floor(d),floor(third)]))detached.add(third)
+   }
+  }
   const canCut=(part,n,k)=>{
    const beyond=p=>dot(p,n)>k+eps;
    const body=solids[parts.indexOf(part)];
@@ -61,7 +84,7 @@ export function freeExterior(input,contours,{preview=false}={}){
     if(bridge.some(f=>f.owners?.includes(part.id)&&f.p.some(beyond)))return false
    }
    for(const third of parts){
-    if(third===parent||third===d)continue;
+    if(third===parent||third===d||detached.has(third))continue;
     const link=third.parent===part.id?third.link:part.parent===third.id?part.link:null;
     if(!link)continue;
     const i=third.parent===part.id?link.parentFace:link.childFace;
@@ -77,10 +100,12 @@ export function freeExterior(input,contours,{preview=false}={}){
    return true
   };
   // Exactly coincident domes already have one unchanged exterior.
-  const merged=dist(off(parent),off(d))>eps?planMergedShell(parts,solids,contours):null;
+  const independent=parts.length===2+detached.size;
+  const merged=dist(off(parent),off(d))>eps&&independent
+   ?planMergedShell([parent,d],[solids[index],solids[childIndex]],contours):null;
   if(merged){solids[index]=merged.body;solids[childIndex]=[]}
   const seat=merged?null:planRoofSeat(parent,d,solids[index],solids[childIndex],contours);
-  const blend=merged||seat?null:planSideBlend(parent,d,solids[index],solids[childIndex],contours,canCut);
+  const blend=merged||seat?null:planSideBlend(parent,d,solids[index],solids[childIndex],contours,canCut,{refineFoot:independent});
   const bridge=d.dir==='top'&&!seat?buildFreeBridge(parent,d):null;
   if(blend){solids[index]=blend.parentBody;solids[childIndex]=blend.childBody;solids.push(blend.solid)}
   if(seat){
@@ -105,6 +130,12 @@ export function freeExterior(input,contours,{preview=false}={}){
  }
  const patches=preview?[]:localSeamSolids(parts,solids,contours);
  for(const patch of patches)solids.push(patch.solid);
+ return measureBodies(parts,solids,joints,contours,patches)
+}
+export {shell as sourceBody};
+export function measureBodies(input,solids,links,contours,patches=[]){
+ const joints=links.map(j=>({...j})),parts=input.map(d=>({...d,connection:joints.find(j=>j.a===d.id),
+  template:{hex:0,pent:0,half:0,cut:0,transition:0}}));
  const cells=freeUnionCells(solids),faces=[],seen=new Set(),bounds=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
  let footprint=0,volume=0,surface=0;
  for(const f of cells){

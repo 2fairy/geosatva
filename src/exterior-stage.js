@@ -1,3 +1,4 @@
+import {railProblem} from './joint-focus.js';
 import * as T from 'three';
 import {waterOverlay} from './water-view.js';
 import {Stage} from './scene.js';
@@ -49,7 +50,7 @@ export class ExteriorStage extends Stage{
   }
   this.draw()
  }
- show(m,selected,fit=false){
+ show(m,selected,fit=false,keepView=false){
  this.clearWaterView();
  this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
  const g=this.group=new T.Group();this.scene.add(g);
@@ -60,7 +61,7 @@ export class ExteriorStage extends Stage{
  const batches=new Map(),bad=buffer();
  for(const r of m.rails.rails){
   if(!r.solid.valid){bad.positions.push(...r.a,...r.b);bad.edgeIds.push(r.index);continue}
-  const owners=r.owners,variant=r.index%4,warn=r.clashes.length>0||!r.fit||r.noContact>0,insert=r.signature.split(',').some(k=>middle.has(k)),key=[owners.join('/'),variant,+warn,+insert].join(':');
+  const owners=r.owners,variant=r.index%4,warn=railProblem(r),insert=r.signature.split(',').some(k=>middle.has(k)),key=[owners.join('/'),variant,+warn,+insert].join(':');
   if(!batches.has(key))batches.set(key,{...buffer(),owners,variant,warn,insert});addRail(batches.get(key),r)
  }
  for(const b of batches.values()){const mesh=new T.Mesh(geometry(b),this.wood[b.variant]);mesh.userData={owners:b.owners,variant:b.variant,warn:b.warn,insert:b.insert,edgeIds:b.edgeIds};mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);this.candidates.push(mesh)}
@@ -72,7 +73,7 @@ export class ExteriorStage extends Stage{
   }
   const mesh=new T.Mesh(geometry(b),this.postWood);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
  }
- this.setWaterView(this.waterView);this.selectDome(selected);this.fit(!this.started||fit);this.started=true;
+ this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit)this.fit(!this.started||fit);this.started=true;
  }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.lines)continue;
  if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1||d.insert?this.seamWood:this.activeWood):this.wood)[d.variant]}
@@ -92,6 +93,26 @@ export class ExteriorStage extends Stage{
   }
  }
  this.draw()
+ }
+ capture(model){
+  if(this.model!==model||this.r.getContext().isContextLost()||!this.c.width||!this.c.height)return null;
+  // Copy immediately after drawing, before WebGL releases its drawing buffer.
+  this.draw();
+  const copy=document.createElement('canvas'),s=Math.min(1,1800/Math.max(this.c.width,this.c.height));
+  copy.width=Math.max(1,Math.round(this.c.width*s));copy.height=Math.max(1,Math.round(this.c.height*s));
+  const ctx=copy.getContext('2d');if(!ctx)return null;
+  ctx.fillStyle='#213f39';ctx.fillRect(0,0,copy.width,copy.height);ctx.drawImage(this.c,0,0,copy.width,copy.height);
+  return {data:copy.toDataURL('image/jpeg',.91),width:copy.width,height:copy.height}
+ }
+ focusRail(index){
+  const r=this.model?.rails.rails[index];if(!r)return;
+  const target=v(r.a).lerp(v(r.b),.5),dir=v(r.frame.n);dir.y=0;
+  if(dir.lengthSq()<.01)dir.copy(this.cam.position).sub(this.controls.target).setY(0);
+  dir.normalize().setY(.47).normalize();
+  const field=Math.max(2.2,2*v(r.a).distanceTo(v(r.b)));
+  target.y+=field*.19;this.controls.target.copy(target);
+  this.cam.position.copy(target).addScaledVector(dir,field/(2*Math.tan(this.cam.fov*Math.PI/360)*Math.min(1,this.cam.aspect)));
+  this.controls.update();this.draw()
  }
  endPortPick(){
   const tool=this.portTool;if(!tool)return;

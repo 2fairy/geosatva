@@ -8,6 +8,7 @@ import {buildRails} from './rails.js';
 import {buildRailSolids} from './rail-ends.js';
 import {otherRailIntersections} from './rail-intersections.js';
 import {analyzeDrainage} from './roof-drainage.js';
+import {checkWalkStrip} from './passage-clearance.js';
 const eps=1e-7;
 const key=p=>p.map(x=>Math.round(x/eps)).join('/');
 function cycle(points,n){
@@ -78,17 +79,18 @@ function moduleCount(faces){
  }
  return {full:full.size,cut:cut.size,infill:infill.size}
 }
-function verify(result){
+function verify(result,walk){
  const {rails}=result;for(const r of rails)r.floorY=0;
  const solids=buildRailSolids(rails),pairs=otherRailIntersections(rails,solids);
+ if(walk)result.clearance=checkWalkStrip(walk,result.faces,rails.map((r,i)=>({...r,solid:solids[i]})),.8);
  const misses=p=>p.neighbour!=null&&p.contactArea<=1e-6;
  const cuts=solids.filter(s=>s.valid).flatMap(s=>[...s.endAPlanes,...s.endBPlanes]),affected=new Set(pairs.flat());
- for(const [i,s] of solids.entries())if(!s.valid||rails[i].issues.some(v=>v!=='ends')||
+ for(const [i,s] of solids.entries())if(!s.valid||s.limitedSection||rails[i].issues.some(v=>v!=='ends')||
   [...s.endAPlanes,...s.endBPlanes].some(misses)||
   [s.endAContact,s.endBContact].some(c=>c?.contactArea===0))affected.add(i);
  return [solids.filter(s=>!s.valid).length,pairs.length,
   cuts.filter(misses).length,
-  solids.reduce((n,s)=>n+[s.endAContact,s.endBContact].filter(c=>c?.contactArea===0).length,0),[...affected].filter(i=>rails[i].seam).length]
+  solids.reduce((n,s)=>n+[s.endAContact,s.endBContact].filter(c=>c?.contactArea===0).length,0),[...affected].filter(i=>rails[i].seam).length,solids.filter(s=>s.limitedSection).length]
 }
 // Sort stations on native vertices by the number of uncut roof modules
 // that would stay on the retained side. No corners are inserted in a panel.
@@ -195,7 +197,7 @@ function tileCandidate(c,axis,limit,mode){
  const left=retile(c.left,true),right=retile(c.right,true),solid=retile(c.solid,false);
  return left&&right&&solid?{...c,left,right,solid}:null
 }
-export function planSideBlend(parent,child,body,other,contours,canCut=()=>true){
+export function planSideBlend(parent,child,body,other,contours,canCut=()=>true,{refineFoot=false}={}){
  if(child.dir==='top'||child.link.manual||!(child.depth>eps)||Math.abs(parent.y-child.y)>eps)return null;
  const floorA=body.find(f=>f.bottom)?.p,floorB=other.find(f=>f.bottom)?.p;
  if(!floorA||!floorB||planGap(floorA,floorB)>=-eps)return null;
@@ -267,7 +269,7 @@ export function planSideBlend(parent,child,body,other,contours,canCut=()=>true){
   // fraction is a geometric penalty, not a structural acceptance threshold.
   const rails=buildRails({parts:[parent,child],freePlacement:true,faces,edges},child.designStock).rails;
   const bad=rails.filter(r=>!r.fit).length,loss=rails.reduce((s,r)=>s+Math.max(0,(r.loss??0)/r.depth-.78)*.45,0);
-  return {rails:retainRails?rails:null,modules:moduleCount(faces),score:bad*4+loss*2+water.basins*100+water.flatFaces*8+short*5+triangles*.3+seam.length*.014-Math.min(1,shortest/target),shortest,panels,water}
+  return {rails:retainRails?rails:null,faces:retainRails?faces:null,modules:moduleCount(faces),score:bad*4+loss*2+water.basins*100+water.flatFaces*8+short*5+triangles*.3+seam.length*.014-Math.min(1,shortest/target),shortest,panels,water}
  };
  const initial=evaluate(null);let prior=null;
  const evaluated=candidates.filter(c=>c.legacy).map(c=>({...c,result:evaluate(c)}));
@@ -299,6 +301,49 @@ export function planSideBlend(parent,child,body,other,contours,canCut=()=>true){
     improves(r.modules)&&verify(r).every((v,i)=>v<=limits[i])){best={...c,result:r};break}
   }
  }
+ // A transverse plane can leave a narrow strip at the foot of the arch.
+ // Try the real floor vertex and positions with clearance measured in stock
+ // widths. These distances generate candidates; acceptance uses finished solids.
+ // Keep intact source modules and require a physical improvement.
+ if(refineFoot&&best&&!best.band){
+  const left=best.left.findLast(f=>f.sideCap),right=best.right.findLast(f=>f.sideCap);
+  const n=left?.n;
+  if(n&&right&&dot(n,right.n)<-.9999999){
+   const ka=dot(n,left.p[0]),kb=dot(n,right.p[0]),rev=mul(n,-1);
+   const stock=(child.designStock?.width??95)/1000,near=stock*3;
+   const floors=[floorA,floorB],limits=[ka,kb];
+   const moves=[];for(const [i,ring] of floors.entries()){
+    const portal=i?right:left;
+    for(const p of ring){
+     const x=dot(n,p),delta=Math.abs(x-limits[i]);if(delta<=eps||delta>near)continue;
+     // A short physical ground edge must end on both the contour and the cut.
+     if(!portal.p.some(q=>Math.abs(q[1]-p[1])<eps&&dist(q,p)<=near))continue;
+     for(const target of [x,x+Math.sign(limits[i]-x)*near,x+Math.sign(limits[i]-x)*stock*4.5]){
+      if(!moves.some(m=>m.i===i&&Math.abs(m.x-target)<eps))moves.push({i,x:target,delta:Math.abs(target-limits[i])})
+     }
+    }
+   }
+   if(moves.length){
+    const orig=evaluate(best,true),reference=verify(orig);
+    const intact=c=>new Set([...c.left,...c.right].filter(f=>!f.trimmed&&['hex','pent','half'].includes(f.kind)).map(f=>f.faceKey));
+    const keep=intact(best),floorBounds=extrema([floorA,floorB].map(p=>[{p}]));let bestFit=reference;
+    if(reference[0]||reference[1]||reference[3]||reference[5])for(const {i,x} of moves.sort((a,b)=>a.delta-b.delta).slice(0,6)){
+     const a=i?ka:x,b=i?x:kb;if(b-a<=.05*size||!canCut(parent,n,a)||!canCut(child,rev,-b))continue;
+     const r=section(body,n,a),q=section(other,n,b);
+     if(r.length<3||q.length<3)continue;
+     const c={left:crop(body,n,a,r,parent.id),right:crop(other,rev,-b,q.toReversed(),child.id),solid:loft(r,q,n,child.id,owners,parent.y),half:(b-a)/2};
+     if(extrema([c.left,c.right,c.solid]).some((v,j)=>Math.abs(v-wanted[j])>eps))continue;
+     if(extrema([c.left,c.right,c.solid].map(body=>body.filter(f=>f.bottom))).some((v,j)=>Math.abs(v-floorBounds[j])>eps))continue;
+     const retained=intact(c);if([...keep].some(k=>!retained.has(k)))continue;
+     const result=evaluate(c,true);
+     if(result.water.basins>orig.water.basins||result.water.flatFaces>orig.water.flatFaces)continue;
+     const fit=verify(result);if(fit.every((v,j)=>v<=bestFit[j])&&fit.some((v,j)=>v<bestFit[j])){
+      best={...c,result};bestFit=fit
+     }
+    }
+   }
+  }
+ }
  if(best){
   const native=[...parent.local.faces,...child.local.faces].filter(f=>f.kind==='hex').map(f=>polyArea(f.p));
   if(native.length){
@@ -309,6 +354,43 @@ export function planSideBlend(parent,child,body,other,contours,canCut=()=>true){
     const r=evaluate(revised,true),limits=verify(best.result.rails?best.result:evaluate(best,true));
     if(r.water.basins<=best.result.water.basins&&r.water.flatFaces<=best.result.water.flatFaces&&verify(r).every((v,i)=>v<=limits[i])){
      best={...revised,result:r};break
+    }
+   }
+  }
+ }
+ // Move the two parallel cuts inward. The retained halves can only grow,
+ // so a complete original module remains complete. New hull facets meet on
+ // the real section contours; no rail is inserted into an existing flat panel.
+ if(refineFoot&&best&&!best.band){
+  const lc=best.left.findLast(f=>f.sideCap),rc=best.right.findLast(f=>f.sideCap);
+  if(lc&&rc&&dot(lc.n,rc.n)<-.9999999){
+   const n=lc.n,rev=mul(n,-1),ka=dot(n,lc.p[0]),kb=dot(n,rc.p[0]),span=kb-ka;
+   const lengths=[...body,...other].filter(moduleKind).flatMap(f=>f.p.map((p,i)=>dist(p,f.p[(i+1)%f.p.length]))).sort((a,b)=>a-b);
+   const usual=lengths[Math.floor(lengths.length/2)];
+   if(usual&&span>1.5*usual){
+    const walk={from:[parent.x,parent.y,parent.z],to:[child.x,child.y,child.z]};
+    const baseline=best.result.rails?best.result:evaluate(best,true),fit=verify(baseline,walk);
+    const longest=r=>Math.max(0,...r.rails.filter(r=>r.signature.includes('side-')).map(r=>dist(r.a,r.b)));
+    const originalMax=longest(baseline);let maxLength=originalMax,mostFull=baseline.modules.full;
+    const keepFloor=extrema([floorA,floorB].map(p=>[{p}]));
+    const retained=c=>new Set([...c.left,...c.right].filter(f=>!f.trimmed&&['hex','pent','half'].includes(f.kind)).map(f=>f.faceKey));
+    const intact=retained(best);
+    // Symmetric contraction first, then independent changes on each side.
+    // These are search fractions of the existing span, not fit tolerances.
+    for(const [la,rb] of [[.36,.36],[.42,.42],[.24,.48],[.48,.24],[.24,.36],[.36,.24]]){
+     const a=ka+span*la,b=kb-span*rb;
+     if(!canCut(parent,n,a)||!canCut(child,rev,-b))continue;
+     const r=section(body,n,a),q=section(other,n,b);
+     if(r.length<3||q.length<3)continue;
+     const c={left:crop(body,n,a,r,parent.id),right:crop(other,rev,-b,q.toReversed(),child.id),solid:loft(r,q,n,child.id,owners,parent.y),half:(b-a)/2};
+     const solids=[c.left,c.right,c.solid];
+     if(extrema(solids).some((v,i)=>Math.abs(v-wanted[i])>eps)||extrema(solids.map(s=>s.filter(f=>f.bottom))).some((v,i)=>Math.abs(v-keepFloor[i])>eps))continue;
+     const keep=retained(c);if([...intact].some(k=>!keep.has(k)))continue;
+     const result=evaluate(c,true),long=longest(result);
+     if(long>=originalMax-eps||result.modules.full<mostFull||result.modules.full===mostFull&&long>=maxLength-eps||result.water.basins>baseline.water.basins||result.water.flatFaces>baseline.water.flatFaces)continue;
+     if(verify(result,walk).some((v,i)=>v>fit[i]))continue;
+     if(baseline.clearance.ok?!result.clearance.ok:(result.clearance.height??0)+eps<(baseline.clearance.height??0))continue;
+     best={...c,result};maxLength=long;mostFull=result.modules.full
     }
    }
   }

@@ -137,6 +137,34 @@ test('разные углы могут занимать общий осевой 
  close(volume(solid), .00022);
 });
 
+test('узкая рейка у пола получает два контактных торца при выходе усов на бок', () => {
+ const b = [.18523, 0, 0], n = [0, 0, 1];
+ const section = [[0, -.045], [.095, -.045], [.095, 0], [0, 0]];
+ const rods = [rail(b, {n, section, floorY: 0}), rail([0, 1, 0], {n, floorY: 0}),
+  rail([b[0], 1, 0], {a: b, n, floorY: 0})];
+ const solids = buildRailSolids(rods), [base] = solids;
+ assert.ok(base.valid && base.limitedSection);
+ assert.deepEqual(base.issues, ['trimmed-section']);
+ assert.ok(base.endAContact.contactArea > 0 && base.endBContact.contactArea > 0);
+ close(base.sectionWidthLoss, 2.385);
+ assert.ok(vertices(base).every(p => p[1] <= b[0] / 2 + 1e-8));
+ assert.deepEqual(otherRailIntersections(rods, solids), []);
+ rods[1].issues = ['depth'];
+ const [unsupported] = buildRailSolids(rods);
+ assert.equal(unsupported.valid, false);
+ assert.deepEqual(unsupported.issues, ['ends']);
+});
+
+test('стык куполов 9 × 8 и 6 × 6 м сохраняет посадку реек у пола с сечением 95 × 45 мм', () => {
+ const c = preset('row', 2, true);
+ c.shedCrown = true;
+ c.stock = {width: 95, depth: 45};
+ Object.assign(c.nodes[0], {w: 9, l: 8, h: 4});
+ Object.assign(c.nodes[1], {bearing: 5, depth: 2.8, offset: .4});
+ const {rails} = buildFrame(c);
+ for (const key of ['invalid', 'clashes', 'noContact', 'unsupportedEnds']) assert.equal(rails.validation[key], 0);
+});
+
 test('ряд из трёх сближенных куполов сохраняет тело прежде ошибочно отброшенной рейки', () => {
  const config = preset('row', 3);
  config.stock = {compensate: true};

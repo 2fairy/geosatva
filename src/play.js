@@ -1,5 +1,5 @@
 import {preset, append, resizeCount} from './composition.js';
-import {directDock} from './direct-dock.js';
+import {groundGap} from './joint-focus.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
@@ -15,12 +15,15 @@ const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed'].includes(demo);
+let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
+const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
 if(trial){c=trialConfig(trial);active=c.nodes.find(n=>n.parent)?.id??1}
+c.strictPanels=true;
 let material = {...materialDefaults};
+let exporting=false;
 let m, stage, frame = 0, selectedRail = null;
 let waterView=['rain','catchment'].includes(demo);
 const history = [];
@@ -39,7 +42,7 @@ try {
         && ['w', 'l', 'h'].every(k => Number.isFinite(n[k]) && n[k] >= .1)
         && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
-    c = {...composition,freePlacement:true};
+    c = {...composition,freePlacement:true,strictPanels:true};
     c.serial = Math.max(Number.isInteger(c.serial) ? c.serial : 1, ...c.nodes.map(n => n.id));
     const valid = (value, min, max, fallback) => Number.isFinite(value) && value >= min && value <= max ? value : fallback;
     c.stock = {
@@ -59,8 +62,9 @@ const stamp = () => JSON.stringify({c, active, material});
 function store() {
   try { localStorage.setItem(storageKey, stamp()); } catch {}
 }
-let refitModel=false;
+let refitModel=false, focusedLink=null;
 function remember() {
+  cancelDock();dockNote=null;
   $('#resetNote').hidden=true;
   const s = stamp();
   if (history.at(-1) !== s) {
@@ -82,7 +86,7 @@ $('#undo').onclick = () => {
 // other saved projects in localStorage. Explicit demo URLs still open their preset.
 $('#resetModel').onclick=()=>{
   const base=makeDemo(null);
-  base.c.stock={...defaults};
+  base.c.stock={...defaults};base.c.strictPanels=true;
   const pristine={c:base.c,active:base.active,material:{...materialDefaults}};
   if(stamp()===JSON.stringify(pristine)){stage?.fit(true);return}
   remember();({c,active,material}=pristine);selectedRail=null;openSeam=false;refitModel=true;
@@ -99,7 +103,7 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
-if (['depth','bridge','blend','lantern','rain','catchment','side','close','mixed'].includes(demo) || trial) {
+if (['depth','bridge','blend','lantern','rain','catchment','side','close','mixed','branch','seat'].includes(demo) || trial) {
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
@@ -208,7 +212,7 @@ function slider(id, parent, label, options) {
 
 const writeNode = k => value => { node()[k] = value; };
 const sideNodes = () => c.nodes.filter(n => n.parent);
-const jointNode = () => sideNodes().find(n => n.id === active)
+const jointNode = () => sideNodes().find(n => n.id===focusedLink && (n.parent===active||n.id===active)) ?? sideNodes().find(n => n.id === active)
   ?? sideNodes().find(n => n.parent === active) ?? sideNodes()[0];
 const jointPart = () => m?.parts.find(p => p.id === jointNode()?.id);
 const travelRange = k => Math.max(6, jointNode()?.w??0, jointNode()?.l??0, Math.abs(jointNode()?.[k]??0));
@@ -326,6 +330,7 @@ const stockLabel = (width, depth) => format(width, 1) + ' × ' + format(depth, 1
 const issueLabel = {
   depth: 'скос исчерпал глубину',
   ends: 'зоны торцов встретились',
+  'trimmed-section': 'запилы сошлись на верхней кромке',
   fold: 'крайний угол',
   faces: 'нет надёжной пары граней',
   parallel: 'соседние рейки слишком близки к параллельным'
@@ -355,6 +360,7 @@ function renderRailDetails() {
     row('Потеря глубины', mm(rail.loss)),
     row('Остаток глубины', mm(rail.remaining))
   ];
+  if(rail.solid?.limitedSection)metrics.push(row('Потеря ширины у верхней кромки',mm(rail.solid.sectionWidthLoss)));
   const keys=new Set(rail.signature.split(','));
   const angles=new Map();
   for(const f of m.faces)if(keys.has(f.faceKey))angles.set(f.faceKey,Math.atan2(Math.hypot(f.n[0],f.n[2]),f.n[1])*180/Math.PI);
@@ -366,6 +372,7 @@ function renderRailDetails() {
     if(Number.isFinite(contact?.contactRatio)) metrics.push(row('Контакт · '+label.toLowerCase(),format(contact.contactArea,0)+' мм² · '+format(contact.contactRatio*100,1)+'%'));
   }
   const problems = (rail.issues || []).map(issue => issueLabel[issue]).filter(Boolean);
+  if([rail.solid?.endAContact,rail.solid?.endBContact].some(end=>end?.contactArea===0))problems.push('торец без площади контакта');
   if(rail.noContact)problems.push('граней торца без контакта · '+rail.noContact);
   if (rail.clashes?.length) problems.push('пересечения с рейками № ' + rail.clashes.slice(0, 5).map(i => i + 1).join(', '));
   if (rail.solid?.valid === false && !problems.length) problems.push('не удалось построить тело рейки');
@@ -411,6 +418,19 @@ function rails(part) {
 function render() {
   const part = m?.parts.find(p => p.id === active);
   if (!part) return;
+  exportState();
+  const strict=m.strictPanels,notice=$('#strictResult');
+  const reports=[];
+  if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
+  for(const g of strict?.unified??[]){
+    const delta=g.volumeChange??g.volumeFraction;
+    const err=g.maxDeviation;
+    if(g.kind==='strict-roof'){reports.push('Посадка по общей пятиугольной кромке · верх из 11 пятиугольников. Изменение объёма верхнего купола '+format(delta*100,1)+'%.');continue}
+    reports.push('Общая оболочка '+g.ids.slice().sort((a,b)=>a-b).join('–')+' · '+g.panels+' панелей.'+
+      (Number.isFinite(delta)?' Объём '+(delta>=0?'+':'')+format(delta*100,1)+'%.':'')+
+      (Number.isFinite(err)?' Отклонение по замерам до '+format(err)+' м.':''));
+  }
+  notice.hidden=!reports.length;notice.textContent=reports.join(' ');notice.classList.toggle('notice',!!strict&&!strict.complete);
   const t = part.template, s = hexLengths(part), grid = part.local.meshInfo;
   const inputs = node();
   const partDim = [inputs.w, inputs.l, inputs.h].map(v => format(v));
@@ -421,6 +441,7 @@ function render() {
     lines.push('Габариты в сцене ' + ['w','l','h'].map(k => format(part.assembledDimensions[k])).join(' × ') + ' м');
   if (Number.isFinite(s.min)) lines.push('Стороны шестиугольников ' + format(s.min * 1000, 0) + '–' + format(s.max * 1000, 0) + ' мм'
     + (grid?.target ? ' · ориентир ' + format(grid.target * 1000, 0) + ' мм' : ''));
+  if(part.local.strictLayout?.fallback)lines.push('При этих габаритах выбрана округлая раскладка из пяти- и шестиугольников.');
   const extension=part.local.extension;
   if(extension?.added>1e-5){
     const panels=extension.panelSizes;
@@ -463,13 +484,15 @@ function render() {
     ? 'Обвязка по сечению на '+format(j.roofSeat.raised,2)+' м выше основания · '+j.roofSeat.sides+' сторон.'
     : (j.roofSeat.overhang?'Наклонная обвязка по всему основанию · ':'Обвязка по всему основанию · ')+j.roofSeat.sides+' сторон.';
   else if(j?.roofFallback && j.kind==='bridge')message.textContent='Переход от грани крыши. Обвязка с уклоном наружу здесь не подобрана.';
+  if(j?.strictUnified)message.textContent='Купола объединены общей сеткой из пяти- и шестиугольников.';
+  if(j?.incomplete)message.textContent='Стык не закрыт допустимыми модулями. Измените глубину или смещение.';
   if(j?.passageClearance){
     const v=j.passageClearance,cm=Math.floor((v.height+1e-8)*100);
     message.textContent+=v.ok?' Проход шириной 80 см · высота в свету '+cm+' см.':cm>0?' На ширине 80 см просвет '+cm+' см. Нужно 220 см.':'Проход 80 × 220 см между центрами не подтверждён.';
   }
-  $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.passageClearance?.ok===false);
-  $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':'Подобрать просвет 220 см';
-  if($('#snapJoint').dataset.missed){message.textContent+=' При этом смещении стык не подобран.';delete $('#snapJoint').dataset.missed}
+  $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.incomplete||j?.passageClearance?.ok===false);
+  $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':j?.incomplete?'Подобрать положение':'Подобрать просвет 220 см';
+  if(dockNote?.id===current?.id && dockNote && dockNote.key===JSON.stringify(c))message.textContent+=' '+dockNote.text;
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
   if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
   $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
@@ -488,13 +511,24 @@ function render() {
     }
   }
   $('#jointValue').textContent = m.joints.length ? String(m.joints.length) : '';
-  const conflict=current?.link && jointConflict(m.rails.rails,current.id,current.parent);
+  if(j?.kind==='open'){
+    const gap=groundGap(current,m.parts.find(p=>p.id===current.parent));
+    if(gap!=null)message.textContent='Купола '+j.b+' и '+j.a+' стоят отдельно. Зазор между исходными основаниями '+format(gap)+' м.';
+  }
+  let issueJoint=j,conflict=current?.link&&j?.kind!=='open'&&jointConflict(m.rails.rails,current.id,current.parent);
+  if(!conflict&&j?.kind==='open')for(const other of m.joints){
+    if(other.kind==='open'||other.kind==='contained')continue;
+    const r=jointConflict(m.rails.rails,other.a,other.b);if(r){conflict=r;issueJoint=other;break}
+  }
   const inspect=$('#inspectConflict');inspect.hidden=!conflict;
-  if(conflict){inspect.dataset.index=conflict.index;inspect.textContent='Замечание к рейке № '+(conflict.index+1)+' ↗'}
+  if(conflict){
+    inspect.dataset.index=conflict.index;inspect.dataset.link=issueJoint.a;
+    inspect.textContent='Стык '+issueJoint.b+'–'+issueJoint.a+' · проверить рейку № '+(conflict.index+1)+' ↗';
+  }
   $('#sizeHud').textContent = [m.dim.w, m.dim.l, m.dim.h].map(v => format(v)).join(' × ') + ' м';
-  $('#numbers').innerHTML = row('Основание на земле', format(m.footprint) + ' м²')
+  $('#numbers').innerHTML = row('Основание на земле',Number.isFinite(m.footprint)?format(m.footprint)+' м²':'Оболочка не замкнута')
     + row('Площадь блоков', format(m.area) + ' м²')
-    + row('Объём огибающей', format(m.volume) + ' м³')
+    + row('Объём огибающей', Number.isFinite(m.volume)?format(m.volume)+' м³':'Оболочка не замкнута')
     + row('Длина рёбер', format(m.length) + ' м')
     + row('Общие контуры · ' + m.joints.length,
       format(m.edges.filter(e => e.seam).reduce((sum, e) => sum + dist(e.a, e.b), 0)) + ' м');
@@ -503,6 +537,7 @@ function render() {
   const actual=part.local.crownSlope?.actualPercent??0;
   $('#crownGrade').textContent=c.shedCrown?'Купол '+part.id+' · '+format(actual,actual>0&&actual<.1?3:2)+' %'
     +(part.local.crownSlope?.status==='limited'?' · предел геометрии':part.local.crownSlope?.status==='unavailable'?' · без изменения':''):'';
+  if(!counts){$('#waterValue').textContent='';$('#waterStats').textContent='Для проверки стока нужна замкнутая оболочка.'}
   if(counts){
     $('#waterValue').textContent=counts.flatFaces+counts.basins?'Требует внимания':'';
     const apron=part.connection?.roofSeat?.runoff;
@@ -512,32 +547,48 @@ function render() {
   rails(part);
 }
 
-let valid = defaultState, seamWorker=null;
-function busySeam(label=''){
-  $('#seamStatus').textContent=label;$('#seamStatus').hidden=!label;
-  $('#sheetsPdf').disabled=$('#saveEdges').disabled=!!seamWorker||!!frame;
+let valid = defaultState, seamWorker=null, dockWorker=null, seamMessage='', dockNote=null;
+function cancelDock(){
+ if(dockWorker){dockWorker.terminate();dockWorker=null;busySeam(seamMessage)}
 }
-function showFrame(current){
+
+function busySeam(label=''){
+  seamMessage=label;
+  const text=dockWorker?'Подбираем положение купола…':label;
+  $('#seamStatus').textContent=text;$('#seamStatus').hidden=!text;
+  $('#snapJoint').disabled=!!dockWorker;
+  exportState();
+}
+function showFrame(current,keepView=false){
+  const focusSill=openSill&&(keepView||current.strictPanels?.complete);
   selectedRail=remapRail(m,current,selectedRail);m=current;
+  if(focusSill){
+    openSill=false;
+    const seam=m.edges.filter(e=>[1,2].every(id=>e.owners.includes(id)));
+    const near=p=>seam.some(e=>dist(p,e.a)<1e-6||dist(p,e.b)<1e-6);
+    const r=m.rails.rails.filter(r=>Math.max(Math.abs(r.a[1]),Math.abs(r.b[1]))<1e-6&&(near(r.a)||near(r.b)))
+      .sort((a,b)=>dist(a.a,a.b)-dist(b.a,b.b))[0];
+    if(r){active=r.owners.includes(2)?2:r.owners[0];focusedLink=2;selectedRail=r.index;sync()}
+  }
   if(openSeam){openSeam=false;
     const score=r=>Math.min(...[r.solid.endAContact,r.solid.endBContact].map(end=>end?.contactRatio??1));
     selectedRail=m.rails.rails.filter(r=>r.seam&&r.solid.valid&&r.owners.includes(active))
       .sort((a,b)=>score(a)-score(b))[0]?.index??null;
   }
   render();
-  stage?.show(m,active,refitModel);refitModel=false;
-  stage?.selectRail(selectedRail);
+  stage?.show(m,active,refitModel,keepView);refitModel=false;
+  stage?.selectRail(selectedRail);if(focusSill&&selectedRail!=null)stage?.focusRail(selectedRail);
 }
 function refineSeams(){
   let worker;
   const finish=(message='')=>{worker?.terminate();seamWorker=null;busySeam(message)};
   try{
     worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
-    seamWorker=worker;busySeam('Подбираем перемычки…');
+    seamWorker=worker;busySeam('Подбираем модули…');
     worker.onmessage=({data})=>{
       if(worker!==seamWorker)return;
       finish(data.error?'Подбор недоступен · исходный стык':'');
-      if(data.frame)showFrame(data.frame);
+      if(data.frame)showFrame(data.frame,true);
     };
     worker.onerror=()=>{if(worker===seamWorker)finish('Подбор недоступен · исходный стык')};
     worker.postMessage(c);
@@ -550,6 +601,7 @@ function remapRail(old, current, index){
   return matches.length===1?current.edges.indexOf(matches[0]):null;
 }
 function update() {
+  c.strictPanels=true;cancelDock();
   stage?.endPortPick();
   sync();
   if (frame) cancelAnimationFrame(frame);
@@ -557,11 +609,11 @@ function update() {
   frame = requestAnimationFrame(() => {
     frame = 0;
     try {
-      const preview=c.freePlacement && c.nodes.length>=3 && c.nodes.filter(n=>n.dir!=='top').length>=2;
+      const preview=c.freePlacement && c.nodes.length>=2 && c.nodes.filter(n=>n.dir!=='top').length>=2;
       const current=buildFrame(c,{preview});
       busySeam();showFrame(current);
       if(preview &&
-        (current.rails.validation.invalid || current.rails.validation.clashes))refineSeams();
+        (current.strictPanels?!current.strictPanels.complete:(current.rails.validation.invalid || current.rails.validation.clashes)))refineSeams();
       valid = stamp();
       $('#sizeError').hidden = true;
     } catch (error) {
@@ -578,7 +630,8 @@ function update() {
   });
   busySeam();
 }
-function select(id, edge = null) {
+function select(id, edge = null, link = null) {
+  cancelDock();focusedLink=link;
   stage?.endPortPick();
   if (!c.nodes.some(n => n.id === id)) return;
   active = id;
@@ -592,7 +645,8 @@ function select(id, edge = null) {
 $('#railSelect').onchange = e => select(active, e.target.value === '' ? null : +e.target.value);
 for(const id of ['#inspectConflict','#inspectChord'])$(id).onclick=e=>{
  const r=m.rails.rails[+e.currentTarget.dataset.index];if(!r)return;
- select(r.owners.includes(active)?active:r.owners[0],r.index);
+ const linkId=+e.currentTarget.dataset.link||jointNode()?.id;
+ select(r.owners.includes(linkId)?linkId:r.owners.includes(active)?active:r.owners[0],r.index,linkId);
  $('#railsStage').open=true;$('#railDetails').scrollIntoView({block:'center'});
 };
 $('#worstRail').onclick = () => {
@@ -614,14 +668,35 @@ for(const [id,key] of [['#pickPortA','parentFace'],['#pickPortB','childFace']])
   };
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stage?.endPortPick()});
 $('#manualDock').addEventListener('toggle',()=>{if(!$('#manualDock').open)stage?.endPortPick()});
-// Bring separated ground domes together while keeping both original sizes.
-function snap(n){
- const fit=directDock(c,n.id);if(!fit)return false;
- n.depth=fit.depth;delete n.parentFace;delete n.childFace;return true
+// Keep the camera and sliders interactive. Manual edits invalidate the pending
+// choice even if the worker has already queued its result.
+function snap(n,growing=false){
+ cancelDock();dockNote=null;
+ const id=n.id,key=JSON.stringify(c);let worker;
+ function finish(){worker?.terminate();dockWorker=null;busySeam(seamMessage)}
+ function note(text){dockNote={id,key:JSON.stringify(c),text};render()}
+ try{
+  worker=new Worker(new URL('./dock-worker.js',import.meta.url),{type:'module'});
+  dockWorker=worker;busySeam(seamMessage);
+  const oldPassages=new Set((m?.joints??[]).filter(j=>j.a!==id&&j.passageClearance?.ok).map(j=>j.a));
+  worker.onmessage=({data})=>{
+    if(worker!==dockWorker)return;finish();
+    if(JSON.stringify(c)!==key)return;
+    const fit=data.fit;if(!fit){note(data.error?'Подбор недоступен.':'Подходящее положение не найдено.');return}
+    if(!growing)remember();
+    n.depth=fit.depth;delete n.parentFace;delete n.childFace;
+    const notes=[];
+    if(fit.quality?.issues)notes.push('Рейки с замечаниями в этом стыке · '+fit.quality.issues+'.');
+    for(const j of fit.neighbours??[])if(oldPassages.has(j.a)&&!j.clearance?.ok)
+      notes.push('В стыке '+j.b+'–'+j.a+' больше не подтверждён проход 220 см.');
+    if(notes.length)dockNote={id,key:JSON.stringify(c),text:notes.join(' ')};
+    update();store();
+  };
+  worker.onerror=()=>{if(worker===dockWorker){finish();note('Подбор недоступен.')}};
+  worker.postMessage({config:c,id});
+ }catch{finish();note('Подбор недоступен.')}
 }
-$('#snapJoint').onclick=()=>{const n=jointNode();if(n){
- edit(()=>{if(!snap(n))$('#snapJoint').dataset.missed='true'});
-}};
+$('#snapJoint').onclick=()=>{const n=jointNode();if(n)snap(n)};
 $('#domeSelect').onchange = e => select(+e.target.value);
 $('#jointSelect').onchange = e => select(+e.target.value);
 for (const el of $('#presets').children) el.onclick = () => edit(() => {
@@ -632,17 +707,24 @@ for (const el of $('#presets').children) el.onclick = () => edit(() => {
   selectedRail = null;
 });
 for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop', 'top']])
-  $('#' + id).onclick = () => edit(() => {
-    const added=append(c,dir,active);if(dir!=='top')snap(added);active=added.id;
-    $('#jointSettings').open = true;
-    selectedRail = null;
-  });
+  $('#' + id).onclick = () => {
+    let added;
+    edit(()=>{
+      added=append(c,dir,active);active=added.id;focusedLink=null;
+      $('#jointSettings').open=true;selectedRail=null;
+    });
+    if(dir!=='top')snap(added,true);
+  };
 
+function exportState(){
+  $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||!m||!!frame;
+  $('#saveEdges').disabled=!m||!!frame;
+}
 function download(blob, name) {
   const url = URL.createObjectURL(blob), link = document.createElement('a');
   link.href = url;
   link.download = name;
-  link.click();
+  document.body.append(link);link.click();link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 $('#saveEdges').onclick = () => {
@@ -652,24 +734,33 @@ $('#saveEdges').onclick = () => {
   const csv = '\uFEFF№;Купола;Тип;Длина по контуру, мм\r\n' + lines.join('\r\n');
   download(new Blob([csv], {type:'text/csv;charset=utf-8'}), 'gran-contours.csv');
 };
-$('#sheetsPdf').onclick = async () => {
-  const button = $('#sheetsPdf'), status = $('#pdfStatus');
-  button.disabled = true;
-  status.textContent = 'Готовим листы…';
-  try {
-    const snapshot = m, {makeReport} = await import('./report.js');
-    download(await makeReport(snapshot, {edgeIndex: selectedRail}), 'Грань — чертежи.pdf');
-    status.textContent = '';
-  } catch (error) {
-    console.error(error);
-    status.textContent = 'Не удалось создать PDF. Попробуйте ещё раз.';
-  } finally { button.disabled = false; }
-};
+async function exportFrame(kind){
+  if(!m||frame||exporting)return;
+  // Capture before the first await. Camera, selection and frame may change while fonts load.
+  const snapshot=m,edgeIndex=selectedRail,status=$('#pdfStatus'),pdf=kind==='pdf';
+  exporting=true;exportState();status.textContent=pdf?'Готовим PDF…':'Готовим модель…';
+  try{
+    if(pdf){
+      let sceneImage=null;try{sceneImage=stage?.capture(snapshot)}catch{}
+      const {makeReport}=await import('./report.js');
+      download(await makeReport(snapshot,{edgeIndex,sceneImage}),'Грань — чертежи.pdf');
+    }else{
+      const [{modelSKP},writer]=await Promise.all([import('./model-skp.js'),import('openskp')]);
+      const bytes=await modelSKP(snapshot,writer);
+      download(bytes instanceof Blob?bytes:new Blob([bytes],{type:'application/vnd.sketchup.skp'}),'Грань — модель.skp');
+    }
+    status.textContent='';
+  }catch(error){console.error(error);status.textContent=(pdf?'Ошибка PDF. ':'Ошибка экспорта SKP. ')+(error.message||'Повторите скачивание.')}
+  finally{exporting=false;exportState()}
+}
+$('#sheetsPdf').onclick=()=>exportFrame('pdf');
+$('#saveModel').onclick=()=>exportFrame('skp');
 
 try {
   const {ExteriorStage} = await import('./exterior-stage.js');
   stage = new ExteriorStage($('#canvas'), (id, edge = null) => {
-    select(id, edge);
+    const ownerPair=edge==null?null:m.joints.find(j=>j.kind!=='open'&&[j.a,j.b].every(k=>m.rails.rails[edge]?.owners.includes(k)));
+    select(ownerPair?.a??id,edge,ownerPair?.a);
     if (mobile.matches) panel(true);
     if (edge != null) {
       $('#railsStage').open = true;

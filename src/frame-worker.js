@@ -4,6 +4,6 @@ import {buildFrame} from './model.js';
 self.onmessage=({data})=>{
   try{
     const frame=buildFrame(data);
-    self.postMessage({frame:frame.localSeams?.length?frame:null});
+    self.postMessage({frame:frame.strictPanels||frame.localSeams?.length?frame:null});
   }catch(error){self.postMessage({error:String(error)})}
 };

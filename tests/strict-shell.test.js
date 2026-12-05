@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planStrictShell} from '../src/strict-shell.js';
+import {makeDemo} from '../src/design-state.js';
+import {layout,contours} from '../src/composition.js';
+import {sourceBody} from '../src/free-exterior.js';
+import {sub,cross,dot,mag} from '../src/geometry.js';
+
+const key=p=>p.map(x=>Math.round(x*1e6)).join('/');
+test('strict shell has exact bounds, paired real edges and strictly convex planar pentagons and hexagons',()=>{
+ const {c}=makeDemo('side');const ps=layout(c),shell=planStrictShell(ps,ps.map(sourceBody),contours);
+ assert.ok(shell);assert.ok(shell.info.boundsChange.every(d=>d<1e-6));
+ const count=new Map(),vertices=new Map();
+ for(const f of shell.body){
+  if(!f.bottom)assert.ok(f.p.length===5||f.p.length===6);
+  for(const [i,p] of f.p.entries()){
+   const q=f.p[(i+1)%f.p.length],prev=f.p[(i+f.p.length-1)%f.p.length],e=[key(p),key(q)].sort().join(';');
+   count.set(e,(count.get(e)??0)+1);vertices.set(key(p),p);
+   assert.ok(Math.abs(dot(sub(p,f.p[0]),f.n))<1e-6);
+   if(!f.bottom){const a=sub(p,prev),b=sub(q,p);assert.ok(dot(cross(a,b),f.n)>1e-5*mag(a)*mag(b))}
+  }
+ }
+ assert.ok([...count.values()].every(v=>v===2));assert.equal(vertices.size-count.size+shell.body.length,2);
+ for(const p of vertices.values())for(const f of shell.body)assert.ok(dot(sub(p,f.p[0]),f.n)<1e-6);
+ const info=shell.info;assert.equal(info.containsInput,false);
+ assert.ok(info.inwardDeviation>0&&info.inwardDeviation<=info.limits.inward);
+ assert.ok(info.outwardDeviation>0&&info.outwardDeviation<=info.limits.outward);
+ assert.ok(info.samples>100&&Math.abs(info.volumeChange)<=info.limits.relativeVolume)
+});
+test('a laterally detached branch is never enclosed in a shared strict body',()=>{
+ const {c}=makeDemo('branch');const ps=layout(c);assert.equal(planStrictShell(ps,ps.map(sourceBody),contours),null)
+});
