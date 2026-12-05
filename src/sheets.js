@@ -33,8 +33,8 @@ export function basis(dir){
 // and its supporting plane. All PDF linework is derived from the exported contours.
 export function projection(m,dir){
  const to=basis(dir),n=unit(dir);
- const faces=m.faces.filter(f=>dot(f.n,n)>1e-8).map(f=>({...f,q:f.p.map(to)}));
- function shadow(a,b,A,B,f){let lo=0,hi=1;
+ const faces=m.faces.filter(f=>dot(f.n,n)>1e-8).map(f=>{const q=f.p.map(to),X=q.map(p=>p[0]),Y=q.map(p=>p[1]);return {...f,q,x0:Math.min(...X),x1:Math.max(...X),y0:Math.min(...Y),y1:Math.max(...Y)}});
+ function shadow(a,b,A,B,f){if(Math.max(A[0],B[0])<f.x0-1e-8||Math.min(A[0],B[0])>f.x1+1e-8||Math.max(A[1],B[1])<f.y0-1e-8||Math.min(A[1],B[1])>f.y1+1e-8)return;let lo=0,hi=1;
  const clip=(s,t)=>{if(s<0&&t<0)return false;if(s<0)lo=Math.max(lo,s/(s-t));if(t<0)hi=Math.min(hi,s/(s-t));return lo<=hi};
  if(!clip(-dot(f.n,sub(a,f.p[0]))-1e-7,-dot(f.n,sub(b,f.p[0]))-1e-7))return;
  for(let i=0;i<f.q.length;i++){const p=f.q[i],q=f.q[(i+1)%f.q.length],dx=q[0]-p[0],dy=q[1]-p[1],side=v=>dx*(v[1]-p[1])-dy*(v[0]-p[0]);if(!clip(side(A)+1e-9,side(B)+1e-9))return}

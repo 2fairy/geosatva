@@ -29,15 +29,32 @@ export async function makeReport(m){
  const v=projection(model,dir),map=fit(model.faces.flatMap(f=>f.p.map(v.to)),rect);
  for(const f of v.faces){const k=Math.max(0,dot(f.n,unit([-.4,1,.65])));poly(f.q.map(map),[202+Math.round(k*32),216+Math.round(k*22),202+Math.round(k*26)])}
  for(const [a,b] of v.lines)line(map(a),map(b),ink,.43);
+ const marked=new Set(),dense=labels.length>350;
  for(const p of labels){if(dot(p.n,unit(dir))<.16)continue;
  const polys=[...p.fragments].sort((a,b)=>area(b)-area(a));
- const pt=polys.map(mean).find(v.visible);if(!pt)continue;seen?.add(p);const [x,y]=map(v.to(pt));doc.setFillColor(...paper);doc.roundedRect(x-4.1,y-2.2,8.2,4.4,1,1,'F');text(p.group,x,y+.9,7,green,'center')}
+ const pt=polys.map(mean).find(v.visible);if(!pt)continue;seen?.add(p);if(dense&&marked.has(p.group))continue;marked.add(p.group);const [x,y]=map(v.to(pt));doc.setFillColor(...paper);doc.roundedRect(x-4.1,y-2.2,8.2,4.4,1,1,'F');text(p.group,x,y+.9,7,green,'center')}
  }
  const area=p=>p.slice(1,-1).reduce((a,v,i)=>a+mag(cross(sub(v,p[0]),sub(p[i+2],p[0])))/2,0);
  head('Купольная композиция','ОБЩИЙ ВИД');
  view(m,[.84,.68,1],[16,45,177,116]);text('Аксонометрия',16,176,9,muted);
  const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Ширина × длина × высота',[m.dim.w,m.dim.l,m.dim.h].map(x=>fmt(x,2)).join(' × ')+' м'],['Основание на земле',fmt(m.footprint,2)+' м²'],['Наружная поверхность',fmt(m.area,2)+' м²'],['Объём оболочки',fmt(m.volume,2)+' м³'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=45+i*16;text(k,200,y,8,muted);text(v,200,y+7,13);line([200,y+10],[282,y+10])});
+ if(m.parts.some(p=>p.template)){
+ head('Повторяемые секции','МОДУЛЬНЫЙ РАЗМЕР');text('В комплекте целых секций каждая секция ×1 повторяется четыре раза при ×2 и девять раз при ×3.',14,45,11);
+ text('При соединении разных куполов их общая граница может потребовать подрезок.',14,54,10,muted);
+ const xs=[14,51,78,152,199,242];['Купол','Размер','Комплект','Панели целые','Подрезки','Всего'].forEach((t,i)=>text(t,xs[i],72,10,muted));
+ m.parts.filter(p=>p.template).forEach((p,j)=>{const t=p.template,y=84+j*11;[p.id,'×'+p.size,t.strict?t.carriers+' секций':'Один шестиугольник',t.whole,t.cut,t.whole+t.cut].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
+ text('Количество секций относится к исходной оболочке до соединений. Размеры деталей приведены на листах модулей.',14,182,9,muted)}
+ const kit=m.parts.find(p=>p.local.stock?.sample);
+ if(kit){const pts=kit.local.stock.sample,n=unit(cross(sub(pts[1],pts[0]),sub(pts[2],pts[0]))),to=basis(n),point=fit(pts.map(to),[18,52,153,112]),q=pts.map(p=>point(to(p)));
+ head('Одна повторяемая секция','СРАВНЕНИЕ РАЗМЕРОВ');let hex=[];
+ for(let i=0;i<3;i++){const a=q[i],b=q[(i+1)%3];hex.push(a.map((x,j)=>x+(b[j]-x)/3),a.map((x,j)=>x+2*(b[j]-x)/3))}
+ poly(hex,paper);for(let i=0;i<6;i++)line(hex[i],hex[(i+1)%6],green,.5);
+ for(let i=0;i<3;i++){const a=q[i],b=q[(i+1)%3];line(a,b,ink,.55);text(i+1,(a[0]+b[0])/2,(a[1]+b[1])/2-2,10,green,'center')}
+ text('Сторона',187,54,10,muted);text('×1, мм',231,54,10,muted,'right');text('×'+(kit.size||1)+', мм',277,54,10,muted,'right');
+ for(let i=0;i<3;i++){const y=69+i*14,s=fmt(dist(pts[i],pts[(i+1)%3])*1000);text(i+1,187,y,12);text(s,231,y,12,ink,'right');text(s,277,y,12,ink,'right');line([187,y+3],[277,y+3])}
+ text('Пример одной секции из комплекта. По три угловые детали и один шестиугольник на секцию.',14,180,9,muted);
+ }
  head('План и вид с торца','ГАБАРИТЫ');
  for(const [i,[dir,title,dim]] of [[[0,1,0],'План сверху',m.dim.l],[[0,0,1],'Вид с торца',m.dim.h]].entries()){
  const x=14+i*140;text(title,x,45,13);view(m,dir,[x+7,53,112,107]);text('Ширина '+fmt(m.dim.w*1000)+' мм',x,172,10);text((i?'Высота ':'Длина ')+fmt(dim*1000)+' мм',x,179,10,muted)}

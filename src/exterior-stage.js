@@ -20,16 +20,18 @@ export class ExteriorStage extends Stage{
  }
  setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
  show(m,selected,fit=false){
- this.model=m;this.selected=selected;this.candidates=[];if(this.group){this.scene.remove(this.group);this.group.traverse(o=>{if(o.geometry&&o.geometry!==this.unitBox)o.geometry.dispose()})}
+ this.model=m;this.selected=selected;this.candidates=[];if(this.group){this.scene.remove(this.group);this.group.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry&&o.geometry!==this.unitBox)o.geometry.dispose()})}
  const g=this.group=new T.Group();this.scene.add(g);let ix=0;
  // The same exposed surfaces support picking in either display mode.
  const buffers=new Map();for(const f of m.faces){const arr=buffers.get(f.id)||[];for(let i=1;i<f.p.length-1;i++)arr.push(...f.p[0],...f.p[i],...f.p[i+1]);buffers.set(f.id,arr)}
  for(const [id,arr] of buffers){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();const obj=new T.Mesh(geom,this.fills[+(id===selected)]);obj.userData.id=id;obj.receiveShadow=true;obj.castShadow=false;g.add(obj);this.candidates.push(obj)}
- for(const e of m.edges){
- const a=v(e.a),b=v(e.b),x=b.clone().sub(a).normalize(),n=v(e.n);const z=new T.Vector3().crossVectors(x,n).normalize(),y=new T.Vector3().crossVectors(z,x).normalize();
- const isActive=e.owners.includes(selected);const owner=isActive?selected:e.owners[0];const mesh=new T.Mesh(this.unitBox,(isActive?this.activeWood:this.wood)[(ix++)%4]);
- mesh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));mesh.scale.set(a.distanceTo(b),.045,.095);
- mesh.position.copy(a).lerp(b,.5).addScaledVector(y,.023);mesh.castShadow=mesh.receiveShadow=true;mesh.userData={id:owner,owners:e.owners,variant:(ix-1)%4};g.add(mesh);this.candidates.push(mesh)}
+ const batches=new Map(),tmp=new T.Object3D();
+ for(const e of m.edges){const a=v(e.a),b=v(e.b),x=b.clone().sub(a).normalize(),n=v(e.n);const z=new T.Vector3().crossVectors(x,n).normalize(),y=new T.Vector3().crossVectors(z,x).normalize();
+ const variant=(ix++)%4,key=e.owners.join('/')+'-'+variant;if(!batches.has(key))batches.set(key,{owners:e.owners,variant,matrices:[]});
+ tmp.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));tmp.scale.set(a.distanceTo(b),.045,.095);
+ tmp.position.copy(a).lerp(b,.5).addScaledVector(y,.023);tmp.updateMatrix();batches.get(key).matrices.push(tmp.matrix.clone())}
+ for(const {owners,variant,matrices} of batches.values()){const active=owners.includes(selected),mesh=new T.InstancedMesh(this.unitBox,(active?this.activeWood:this.wood)[variant],matrices.length);
+ matrices.forEach((v,i)=>mesh.setMatrixAt(i,v));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.castShadow=mesh.receiveShadow=true;mesh.userData={id:active?selected:owners[0],owners,variant};g.add(mesh);this.candidates.push(mesh)}
  this.fit(!this.started||fit);this.started=true;
  }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.owners){const active=d.owners.includes(id);d.id=active?id:d.owners[0];obj.material=(active?this.activeWood:this.wood)[d.variant]}else obj.material=this.fills[+(d.id===id)]}this.draw()}
