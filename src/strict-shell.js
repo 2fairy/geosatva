@@ -126,6 +126,10 @@ function stocks(parts,faces,edges){
  [...s.endAPlanes,...s.endBPlanes].some(p=>p.neighbour!=null&&p.contactArea<=1e-6))&&!otherRailIntersections(rs,ss).length
 }
 export function planStrictShell(parts,solids,contours){
+ // Retain the tighter fit whenever it already closes the seam.
+ return solveShell(parts,solids,contours,false)??(parts.length===2?solveShell(parts,solids,contours,true):null)
+}
+function solveShell(parts,solids,contours,retry){
  if(parts.length<2||parts.length>5||solids.length!==parts.length||parts.some(d=>d.dir==='top'||d.link?.manual||Math.abs(d.y)>eps))return null;
  const floors=solids.map(b=>b.find(f=>f.bottom)?.p);if(floors.some(p=>!p?.length))return null;
  const connected=new Set([0]);for(const i of connected)for(let j=0;j<parts.length;j++)if(!connected.has(j)&&planGap(floors[i],floors[j])< -eps)connected.add(j);
@@ -140,12 +144,17 @@ export function planStrictShell(parts,solids,contours){
  // can use up to four fifths of a side, bounded by the overall footprint.
  // With middle extension enabled, a pair can fill its saddle by up to
  // one module. Keep the same global volume, footprint and panel limits.
- // An aligned pair can trade some local silhouette for a continuous roof.
- // Keep the original area, volume, drainage and fabrication checks.
- const twin=parts.length===2&&Math.abs(parts[0].z-parts[1].z)<eps&&Math.abs(parts[0].x-parts[1].x)>eps&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<eps);
+ // A small offset or height edit should not disable the pair search.
+ // Only impose exact reflection when both hosts are actually aligned.
+ const span=Math.min(dims[0],dims[2]);
+ const closePair=parts.length===2&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<=.15*Math.max(parts[0][k],parts[1][k]));
+ const twin=closePair&&Math.abs(parts[0].z-parts[1].z)<eps&&Math.abs(parts[0].x-parts[1].x)>eps&&['w','l','h'].every(k=>Math.abs(parts[0][k]-parts[1][k])<eps);
+ if(retry&&!closePair)return null;
+ const relaxed=retry&&closePair;
  const pair=parts.length===2&&parts.some(p=>p.extendMiddle);
- const maxIn=twin?Math.min(.7*moduleEdge,.12*Math.min(dims[0],dims[2])):pair?Math.min(.4*moduleEdge,.06*Math.min(dims[0],dims[2])):Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=twin?Math.min(moduleEdge,.17*Math.min(dims[0],dims[2])):pair?Math.min(moduleEdge,.14*Math.min(dims[0],dims[2])):Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
- const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2',...(twin?['5/3','6/3']:[])])];
+ const maxIn=relaxed?Math.min(.8*moduleEdge,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
+ const maxOut=relaxed?Math.min(1.3*moduleEdge,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);
+ const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2',...(twin||relaxed?['5/3','6/3']:[])])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
  const addCandidate=(body,t,style)=>{
@@ -161,7 +170,7 @@ export function planStrictShell(parts,solids,contours){
    for(let i=0;i<p.length;i++)longest=Math.max(longest,dist(p[i],p[(i+1)%p.length]));
    largest=Math.max(largest,p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0));
   }
-  if(twin&&body.some(f=>f.p.some((p,i)=>dist(p,f.p[(i+1)%f.p.length])<.14)))return;
+  if((twin||relaxed)&&body.some(f=>f.p.some((p,i)=>dist(p,f.p[(i+1)%f.p.length])<.14)))return;
   if(longest>2.1||largest>3.3)return;
   const penalty=2*Math.max(0,longest-2.05)+Math.max(0,largest-3.15)+.13*longest;
   candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
@@ -195,7 +204,7 @@ export function planStrictShell(parts,solids,contours){
   const outside=Math.max(...c.body.filter(f=>!f.bottom).map(f=>Math.min(...distances.map(fn=>fn(mean(f.p))))));
   return {...c,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
  }).filter(Boolean);
- const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,twin?80:16),eligible=[];
+ const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,twin||relaxed?80:16),eligible=[];
  for(const c of shortlist){
   const deviation=sampleDeviation(c.body,pts,distances);
   if(deviation.inwardDeviation>maxIn||deviation.outwardDeviation>maxOut)continue;

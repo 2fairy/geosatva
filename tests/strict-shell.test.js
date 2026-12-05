@@ -75,3 +75,17 @@ test('aligned 6 × 6 × 3 pair remains closed and mirrored at intermediate slide
   for(const e of m.edges)assert.ok(mag(sub(e.a,e.b))>=.14);
  }
 });
+
+test('shallow overlap, shifted centres and small height differences keep a joined roof',()=>{
+ const {c}=makeDemo('side');c.strictPanels=true;c.stock={width:95,depth:45};
+ for(const [depth,shiftZ,h] of [[.05,0,3.2],[.5,0,3.2],[1.05,.1,3.2],[1.85,-.1,3.2],[1.85,0,3]]){
+  Object.assign(c.nodes[1],{depth,shiftZ,h});
+  const m=buildFrame(c),v=m.rails.validation;
+  assert.ok(m.strictPanels.complete&&m.strictPanels.unified.length===1,JSON.stringify({depth,shiftZ,h}));
+  assert.deepEqual([v.invalid,v.clashes,v.noContact,v.unsupportedEnds,m.drainage.counts.basins],[0,0,0,0,0]);
+  assert.ok(m.faces.every(f=>[5,6].includes(f.p.length)));
+  assert.ok(m.strictPanels.unified[0].boundsChange.every(d=>d<1e-6))
+ }
+ c.nodes[1].depth=-.2;
+ assert.equal(buildFrame(c).strictPanels.unified.length,0)
+});
