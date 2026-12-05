@@ -1,4 +1,4 @@
-import {preset, append, resizeCount} from './composition.js';
+import {preset, append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
@@ -225,14 +225,14 @@ function slider(id, parent, label, options) {
   controls.set(id, sync);
 }
 
-const writeNode = k => value => { node()[k] = value; delete node().fitGrid;if(k!=='h')delete node().fitSeat; };
+const writeNode = k => value => { node()[k] = value; delete node().fitGrid;if(k!=='h')delete node().fitSeat;syncWings(c,node()); };
 const sideNodes = () => c.nodes.filter(n => n.parent);
 const jointNode = () => sideNodes().find(n => n.id===focusedLink && (n.parent===active||n.id===active)) ?? sideNodes().find(n => n.id === active)
   ?? sideNodes().find(n => n.parent === active) ?? sideNodes()[0];
 const jointPart = () => m?.parts.find(p => p.id === jointNode()?.id);
 const travelRange = k => Math.max(6, jointNode()?.w??0, jointNode()?.l??0, Math.abs(jointNode()?.[k]??0));
 const bearing = () => jointNode()?.bearing ?? defaultBearing[jointNode()?.dir] ?? 0;
-const writeJoint = k => value => { const n = jointNode(); if (n) n[k] = value; };
+const writeJoint = k => value => { const n = jointNode(); if (n){n[k] = value;syncWings(c,n)} };
 
 slider('count', '#compositionControls', 'Количество куполов', {
   min: 1, max: 8, unit: 'шт.', exact: false, read: () => c.nodes.length,
@@ -259,9 +259,18 @@ slider('summit', '#jointVertical', 'Вверх / вниз · высота баш
   min:.1,max:12,step:.05,unit:'м',read:()=>jointNode()?.h??1,
   write:value=>{const n=jointNode();if(n?.dir==='top')n.h=value},live:true
 });
-slider('offset', '#jointOffset', 'Вперёд / назад', {
-  min: () => -travelRange('offset'), max: () => travelRange('offset'), openRange:true,
-  step: .05, unit: 'м', read: () => jointNode()?.offset ?? 0, write: writeJoint('offset'), live: true
+for(const [axis,label] of [['shiftX','Влево / вправо'],['shiftZ','Вперёд / назад']]){
+ slider(axis,'#jointOffset',label,{
+  min:()=>-travelRange(axis),max:()=>travelRange(axis),openRange:true,step:.05,unit:'м',
+  read:()=>jointNode()?.[axis]??0,write:writeJoint(axis),live:true
+ })
+}
+$('#centerShift').onclick=()=>edit(()=>{
+ const n=jointNode();n.shiftX=n.shiftZ=n.offset=0;syncWings(c,n)
+});
+$('#wings').onclick=()=>edit(()=>{
+ const wing=addWings(c,active);if(!wing)return;
+ active=wing.id;focusedLink=null;selectedRail=null;refitModel=true;$('#jointSettings').open=true
 });
 for (const [k, label, min] of [['width', 'Ширина поперёк шва', 20], ['depth', 'Глубина по нормали', 10]]) {
   slider(k, '#stockControls', label, {
@@ -298,7 +307,7 @@ $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
   edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
 };
-$('#extendMiddle').onchange=e=>edit(()=>{node().extendMiddle=e.target.checked});
+$('#extendMiddle').onchange=e=>edit(()=>{node().extendMiddle=e.target.checked;syncWings(c,node())});
 $('#quarterPosts').onchange=e=>edit(()=>{node().quarterPosts=e.target.checked});
 $('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked;for(const n of c.nodes)delete n.roofSlope});
 function syncWaterView(){
@@ -324,9 +333,11 @@ function sync() {
   for (const refresh of controls.values()) refresh();
   const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
   for (const id of ['jointPicker', 'jointAngle', 'jointDepth', 'jointOffset']) $('#' + id).hidden = !link;
+  $('#centerShift').hidden=!link||!(link.shiftX||link.shiftZ||link.offset);
+  $('#wings').disabled=c.nodes.length>6;
   const vertical=link?.dir==='top';
   $('#jointVertical').hidden=!vertical;
-  if(vertical)for(const id of ['jointAngle','jointDepth','jointOffset'])$('#'+id).hidden=true;
+  if(vertical)for(const id of ['jointAngle','jointDepth'])$('#'+id).hidden=true;
   for(const k of ['w','l'])for(const prefix of ['r-','n-'])$('#'+prefix+k).disabled=!!node().fitSeat;
   const links = side.map(n => [String(n.id), 'Купола ' + n.parent + ' и ' + n.id]);
   if (links.length !== pickerForJoint.options.length || links.some(([id, label], i) =>
@@ -453,7 +464,7 @@ function render() {
   const strict=m.strictPanels,notice=$('#strictResult');
   $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
   const reports=[];
-  if(c.nodes[1]?.fitSeat&&strict?.complete)reports.push('Основание башни '+format(c.nodes[1].w)+' × '+format(c.nodes[1].l)+' м · глубина рейки '+format(m.rails.effectiveDepth,1)+' мм.');
+  if(c.nodes[1]?.fitSeat&&strict?.unified?.some(g=>g.kind==='strict-roof'))reports.push('Основание башни '+format(c.nodes[1].w)+' × '+format(c.nodes[1].l)+' м · глубина рейки '+format(m.rails.effectiveDepth,1)+' мм.');
   if(c.change)reports.push('После сборки из исходного основания выбыло ≈ '+format(c.change.lost,1)+' м², добавилось ≈ '+format(c.change.gained,1)+' м².');
   if(!$('#rebuild').hidden)reports.push('Каждая группа получит свой свод. Очертания основания изменятся. Верхний ярус сохранится, если подойдёт посадка.');
   if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
@@ -533,6 +544,7 @@ function render() {
   if(current?.role==='top')message.textContent=(j?.strictUnified?'Башня по центру грани.':'Стык не замкнут. Измените высоту башни.')+' Опоры не рассчитаны.';
   $('#travelHint').textContent='Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
   $('#manualDock').hidden=true;$('#travelHint').hidden=!link||current?.dir==='top';
+  if(link&&(link.reflectFrom||c.nodes.some(n=>n.reflectFrom===link.id)))message.textContent+=' Оба крыла меняются зеркально.';
   if(link&&current?.link){
     const selectOptions=(id,data,value)=>{
       const el=$(id);
@@ -722,7 +734,7 @@ function snap(n,growing=false){
     if(JSON.stringify(c)!==key)return;
     const fit=data.fit;if(!fit){note(data.error?'Подбор недоступен.':'Подходящее положение не найдено.');return}
     if(!growing)remember();
-    n.depth=fit.depth;delete n.parentFace;delete n.childFace;
+    n.depth=fit.depth;syncWings(c,n);delete n.parentFace;delete n.childFace;
     const notes=[];
     if(fit.quality?.issues)notes.push('Рейки с замечаниями в этом стыке · '+fit.quality.issues+'.');
     for(const j of fit.neighbours??[])if(oldPassages.has(j.a)&&!j.clearance?.ok)

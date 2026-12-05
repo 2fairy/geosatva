@@ -56,6 +56,8 @@ export function layout(c){
  const below=out.filter(o=>planGap(floor,o.local.floor.map(p=>add(p,[o.x,0,o.z])))<1e-7);
  out.push({...part,x:parent.x,z:parent.z,y:Math.max(...below.map(p=>p.y+p.h))+.15,joint:'top-preview'});continue}
  if(c.freePlacement){
+  const source=out.find(p=>p.id===node.reflectFrom&&p.parent===node.parent);
+  if(source){out.push(reflectWing(parent,source,part));continue}
   const d=(node.dir==='top'?placeFreeTop:placeFreeSide)(parent,part,node.bearing??defaultBearing[node.dir]??0);
   for(const [key,p] of [['parentFace',parent],['childFace',d]])if(Number.isInteger(node[key])&&p.local.faces[node[key]]){
     d.link[key]=node[key];d.link.manual=true
@@ -128,4 +130,31 @@ export function exterior(input,options){
  }}
  const edges=contours(faces),bounds=[0,1,2].map(i=>points.reduce(([a,b],p)=>[Math.min(a,p[i]),Math.max(b,p[i])],[Infinity,-Infinity]));
  return {parts,faces,edges,bounds,volume,footprint,area,joints,seams:edges.filter(e=>e.seam).length,length:edges.reduce((s,e)=>s+dist(e.a,e.b),0),dim:Object.fromEntries(['w','h','l'].map((k,i)=>[k,bounds[i][1]-bounds[i][0]]))};
+}
+
+// The first wing supplies the actual planes. Reflect the complete placed mesh,
+// including the crown slope, so even an asymmetric port selection is paired.
+export function addWings(c,parent){
+ if(c.nodes.length>6)return;
+ const right=append(c,'right',parent),left=append(c,'left',parent);
+ right.depth=left.depth=Math.round(right.w*2/3*20)/20;
+ left.reflectFrom=right.id;
+ return right
+}
+export function syncWings(c,n){
+ const peer=c.nodes.find(p=>p.id===n.reflectFrom||p.reflectFrom===n.id);
+ if(!peer)return;
+ for(const key of ['w','l','h','extendMiddle','depth','shiftZ','fitGrid'])peer[key]=n[key];
+ peer.shiftX=-(n.shiftX??0);
+ const a=n.bearing??defaultBearing[n.dir];
+ peer.bearing=a<0?-180-a:180-a;
+}
+function reflectWing(parent,source,part){
+ const flip=([x,y,z])=>[-x,y,z],point=([x,y,z])=>[2*parent.x-x,y,z];
+ const s=source.local,l=source.link;
+ const local={...s,faces:s.faces.map(f=>({...f,p:f.p.map(flip).reverse(),n:flip(f.n)})),floor:s.floor.map(flip).reverse(),
+  intrinsicAxes:s.intrinsicAxes?.map(flip),topAnchor:s.topAnchor&&flip(s.topAnchor)};
+ return {...part,local,x:2*parent.x-source.x,y:source.y,z:source.z,joint:'free',mirror:!source.mirror,
+  link:{...l,child:part.id,bearing:part.bearing??180,normal:flip(l.normal),portalNormal:flip(l.portalNormal),
+   tangent:mul(flip(l.tangent),-1),anchor:point(l.anchor),nominal:point(l.nominal),offset:-l.offset}}
 }

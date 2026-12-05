@@ -23,7 +23,7 @@ const positiveRing=(p,n)=>p.every((q,i)=>{
  const a=sub(q,p[(i+p.length-1)%p.length]),b=sub(p[(i+1)%p.length],q);
  return mag(a)>eps&&dot(cross(a,b),n)>1e-5*mag(a)*mag(b)
 });
-function fitTemplate(template,pts,bb,minimum,slack,cap=0){
+function fitTemplate(template,pts,bb,minimum,slack,cap=0,symmetric=false){
  const fs=[...template.faces,{p:template.floor,n:[0,-1,0],bottom:true}],floor=fs.length-1;
  const h=fs.map(f=>Math.max(...pts.map(q=>dot(q,f.n)))),lo=h.map((v,i)=>cap&&i!==floor?v-.19:v);
  const nodes=new Map();
@@ -63,6 +63,16 @@ function fitTemplate(template,pts,bb,minimum,slack,cap=0){
   }
   for(let j=0;j<floor;j++){error=Math.max(error,lo[j]-h[j]);h[j]=Math.max(h[j],lo[j])}
  }
+ // Reflection preserves each linear constraint. Average paired plane
+ // distances before intersecting them to remove projection-order bias.
+ if(symmetric){
+  const ids=new Map(fs.map((f,i)=>[key(f.n),i]));
+  for(const [i,{n:[x,y,z]}] of fs.entries()){
+   const j=ids.get(key([-x,y,z]));if(j==null)return;
+   h[i]=h[j]=(h[i]+h[j])/2
+  }
+ }
+
  if(error>eps)return;
  for(const v of nodes.values()){
   v.p=v.coeff.reduce((p,c,i)=>add(p,mul(c,h[v.ids[i]])),[0,0,0]);
@@ -150,7 +160,8 @@ export function planStrictShell(parts,solids,contours){
   const penalty=2*Math.max(0,longest-2.05)+Math.max(0,largest-3.15)+.13*longest;
   candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
  };
- const angles=[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
+ const symmetric=parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
+ const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10].map(v=>Math.round(v*1e8)/1e8))];
  for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
   const co=Math.cos(angle),si=Math.sin(angle),turn=p=>[co*p[0]-si*p[2],p[1],si*p[0]+co*p[2]];
   const inv=p=>[co*p[0]+si*p[2],p[1],-si*p[0]+co*p[2]];
@@ -164,7 +175,7 @@ export function planStrictShell(parts,solids,contours){
   const original=[...s.faces,{p:s.floor,n:[0,-1,0],bottom:true}];
   if(!fraction)addCandidate(exactBounds(original,bb),t,'affine');
   for(const cap of [0,1.85]){
-   const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap);
+   const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap,symmetric);
    if(!body)continue;
    for(const a of [0,.16,.32,.5,.7,.85]){
     const blended=body.map((f,i)=>({...f,p:f.p.map((p,j)=>add(mul(p,1-a),mul(original[i].p[j],a)))}));

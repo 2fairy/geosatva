@@ -29,7 +29,7 @@ export function placeFreeSide(parent,part,bearing=0){
  const anchor=add([parent.x,parent.y,parent.z],groundCenter(parentPort));
  const nominal=sub(anchor,turn(groundCenter(childPort)));
  const depth=travel(part.depth),offset=travel(part.offset);
- const [x,y,z]=add(nominal,add(mul(normal,-depth),mul(tangent,offset)));
+ const [x,y,z]=add([travel(part.shiftX),0,travel(part.shiftZ)],add(nominal,add(mul(normal,-depth),mul(tangent,offset))));
  return {...part,local:rotate(part.local,turn),x,y,z,joint:'free',actualBearing:heading(portalNormal)/rad,
   link:{parent:parent.id,child:part.id,parentFace:parentPort.i,childFace:childPort.i,
    bearing,normal,tangent,portalNormal,anchor,nominal,depth,offset}}
@@ -43,7 +43,7 @@ export function placeFreeTop(parent,part,bearing=0){
  const topY=Math.max(...parent.local.faces.flatMap(f=>f.p.map(p=>p[1])));
  const nominal=[anchor[0],parent.y+topY+.15,anchor[2]];
  const requestedDepth=travel(part.depth),depth=Math.min(requestedDepth,nominal[1]),offset=travel(part.offset);
- const [x,y,z]=add(nominal,add(mul(normal,-depth),mul(tangent,offset)));
+ const [x,y,z]=add([travel(part.shiftX),0,travel(part.shiftZ)],add(nominal,add(mul(normal,-depth),mul(tangent,offset))));
  return {...part,local:rotate(part.local,turn),x,y,z,joint:'free',actualBearing:bearing,
   link:{parent:parent.id,child:part.id,parentFace:roof,childFace:childPort.i,
    bearing,normal,tangent,portalNormal:face.n,anchor,nominal,depth,requestedDepth,offset,floorLimited:depth<requestedDepth}}
