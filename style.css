@@ -209,3 +209,5 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 
 #strictResult { margin:0; padding:9px 16px; border-bottom:1px solid var(--line); font-size:12px; line-height:1.45; color:var(--ink); background:var(--paper) }
 #strictResult.notice { border-left:3px solid #aa502e }
+
+#rebuild { padding: 10px 16px; text-align:left }

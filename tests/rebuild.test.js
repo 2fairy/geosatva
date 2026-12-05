@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeDemo} from '../src/design-state.js';
+import {rebuild} from '../src/rebuild.js';
+import {buildFrame} from '../src/model.js';
+for(const name of ['mixed','close','low-crown'])test('rebuild a closed frame '+name,()=>{
+ const c=makeDemo(name==='low-crown'?'mixed':name).c;c.strictPanels=true;
+ if(name==='low-crown'){c.nodes[0].h=3.2;c.nodes[1].depth=1;c.nodes[1].h=1.45;c.nodes[2].h=2.5}
+ const old=structuredClone(c),m=buildFrame(c,{preview:true}),next=rebuild(c);
+ assert.deepEqual(c,old);assert.ok(next);
+ const out=buildFrame(next);assert.ok(out.strictPanels.complete);
+ assert.equal(out.rails.validation.invalid+out.rails.validation.clashes,0);
+ for(const k of ['w','l','h'])assert.ok(Math.abs(m.dim[k]-out.dim[k])<1e-6,k);
+ if(name==='mixed')assert.equal(out.seams,5)
+});

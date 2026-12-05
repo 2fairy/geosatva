@@ -66,14 +66,14 @@ export function planStrictRoof(parts,bodies,contours){
  const sizeError=Math.max(...[0,2].map(k=>Math.abs(span(a,k)/span(b,k)-1)));
  const centerError=Math.hypot(centerA[0]-centerB[0],centerA[2]-centerB[2]),seatError=Math.abs(centerA[1]-child.y);
  const areaChange=areaXZ(a)/areaXZ(b)-1,tol=Math.min(span(b,0),span(b,2));
- if(sizeError>.05+eps||centerError>Math.max(.003,.025*tol)||seatError>.035||Math.abs(areaChange)>.20)return null;
+ if(sizeError>.05+eps||centerError>Math.max(.003,.025*tol)||seatError>.035||(!child.fitSeat&&Math.abs(areaChange)>.20))return null;
  if(Math.max(...a.map(p=>Math.abs(p[1]-child.y)))>Math.max(.035,.045*tol))return null;
  const top=Math.max(...bodies[ci].flatMap(f=>f.p.map(p=>p[1])));
  const sourceVolume=volume(bodies[ci]),candidates=[];
  for(const [rb,rt,factor] of [[.82,.38,.47],[.84,.39,.47],[.86,.47,.35],[.88,.5,.28],[.82,.45,.4],[.88,.4,.32],[.80,.4,.55]]){
   const upper=cap(seat,child,top,rb,rt,factor);if(!upper)continue;
   const volumeChange=volume(upper)/sourceVolume-1;
-  if(Math.abs(volumeChange)<=.25)candidates.push({upper,volumeChange})
+  if(child.fitSeat||Math.abs(volumeChange)<=.25)candidates.push({upper,volumeChange})
  }
  for(const {upper,volumeChange} of candidates.sort((a,b)=>Math.abs(a.volumeChange)-Math.abs(b.volumeChange))){
   const faces=[...body.filter(f=>f!==seat&&!f.bottom),...upper.filter(f=>!f.bottom)];

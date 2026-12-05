@@ -6,6 +6,7 @@ import {dist, season} from './geometry.js';
 import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
+import {rebuild} from './rebuild.js';
 
 const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
@@ -28,6 +29,11 @@ let m, stage, frame = 0, selectedRail = null;
 let waterView=['rain','catchment'].includes(demo);
 const history = [];
 c.stock = {...defaults, compensate: ['joints','depth','bridge','blend'].includes(demo), ...c.stock};
+if(demo==='mixed'&&new URLSearchParams(location.search).get('roof')==='1'){
+  c.nodes[0].h=3.2;c.nodes[1].depth=1;c.nodes[1].h=1.45;c.nodes[2].h=2.5;
+  const next=rebuild(c);
+  if(next){history.push(JSON.stringify({c,active,material}));c=next;active=1;$('#undo').disabled=false}
+}
 const defaultState = JSON.stringify({c, active, material});
 
 try {
@@ -210,7 +216,7 @@ function slider(id, parent, label, options) {
   controls.set(id, sync);
 }
 
-const writeNode = k => value => { node()[k] = value; };
+const writeNode = k => value => { node()[k] = value; delete node().fitGrid;delete node().fitSeat; };
 const sideNodes = () => c.nodes.filter(n => n.parent);
 const jointNode = () => sideNodes().find(n => n.id===focusedLink && (n.parent===active||n.id===active)) ?? sideNodes().find(n => n.id === active)
   ?? sideNodes().find(n => n.parent === active) ?? sideNodes()[0];
@@ -267,6 +273,12 @@ function edit(action) {
   update();
   store();
 }
+$('#rebuild').onclick=()=>{
+  const next=rebuild(c);
+  if(!next){$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
+  edit(()=>{c=next;active=1;selectedRail=null;focusedLink=null;refitModel=true});
+  $('#scrollPanel').scrollTop=0;
+};
 $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
   edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
@@ -420,7 +432,9 @@ function render() {
   if (!part) return;
   exportState();
   const strict=m.strictPanels,notice=$('#strictResult');
+  $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
   const reports=[];
+  if(!$('#rebuild').hidden)reports.push('Общая крыша заменит боковые купола одним сводом. Верхний ярус сохранится, если подойдёт посадка.');
   if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
   for(const g of strict?.unified??[]){
     const delta=g.volumeChange??g.volumeFraction;
@@ -721,6 +735,7 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
+  $('#rebuild').disabled=pending;
   $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
 }

@@ -35,8 +35,8 @@ function base(node,mirror,shedCrown,stock,strict=false){
  // Browser state is migrated to plain physical dimensions before layout.
  const args=[node.w*size,totalLength(node)*size,node.h*size],legacy=node.size!=null;
  const section=node.extendMiddle?[stock?.width??95,stock?.depth??45,!!stock?.proportional,!!stock?.compensate]:[];
- const key=args.concat(legacy?density:'auto',!!strict,mirror,!!shedCrown,!!node.extendMiddle,section).join('/');
- if(!cache.has(key)){if(cache.size>80)cache.clear();let r=strict?strictSingleShell(...args,{extendMiddle:!!node.extendMiddle,shedCrown,stock}):node.extendMiddle?extendedShell(...args,undefined,shedCrown,stock):legacy?modularShell(...args,density):adaptiveShell(...args);
+ const key=args.concat(node.fitGrid,legacy?density:'auto',!!strict,mirror,!!shedCrown,!!node.extendMiddle,section).join('/');
+ if(!cache.has(key)){if(cache.size>80)cache.clear();let r=strict?strictSingleShell(...args,{preferredTemplate:node.fitGrid,extendMiddle:!!node.extendMiddle,shedCrown,stock}):node.extendMiddle?extendedShell(...args,undefined,shedCrown,stock):legacy?modularShell(...args,density):adaptiveShell(...args);
  if(shedCrown&&!r.strictLayout&&!r.extension?.handlesCrown){
   const original=r;r=applyCrownSlope(r,5);
   const i=r.crownSlope.faceIndex;if(i!=null)r.topAnchor=mean(original.faces[i].p);
