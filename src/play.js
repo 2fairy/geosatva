@@ -1,10 +1,11 @@
-import {preset,layout,exterior,append,resizeCount} from './composition.js';
+import {preset,layout,exterior,append,resizeCount,fitNeighbour} from './composition.js';
 import {MAX_BAYS,lengthControl,stepLength,totalLength} from './section-shell.js';
+import {defaultBearing} from './docking.js';
 import {dist} from './geometry.js';
-const $=q=>document.querySelector(q),f=(n,d=2)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d}),stamp=()=>JSON.stringify({c,active}),demo=new URLSearchParams(location.search).get('demo')==='triple',key=demo?'gran-triple-demo-v1':'gran-composition-v1';
-let c=preset('row',1),active=1,m,stage,frame=0,history=[];let filled=false;try{filled=localStorage.getItem('gran-play-faces')==='1'}catch{}
-Object.assign(c.nodes[0],{size:demo?3:1});
-try{const old=demo?null:JSON.parse(localStorage.getItem(key));if(old&&['row','court','temple'].includes(old.c.type)&&old.c.nodes.length>=1&&old.c.nodes.length<=8&&old.c.nodes.every((n,i)=>Number.isInteger(n.id)&&(n.size==null||[1,2,3].includes(n.size))&&[n.bays,n.savedBays].every(b=>b==null||Number.isInteger(b)&&b>=1&&b<=MAX_BAYS)&&['w','l','h'].every(k=>Number.isFinite(n[k])&&n[k]>=.1&&n[k]<=1000)&&(i===0||old.c.nodes.slice(0,i).some(p=>p.id===n.parent)))&&Number.isFinite(old.c.join)){c=old.c;active=c.nodes.some(n=>n.id===old.active)?old.active:c.nodes[0].id}}catch{}
+const $=q=>document.querySelector(q),f=(n,d=2)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d}),stamp=()=>JSON.stringify({c,active}),demo=new URLSearchParams(location.search).get('demo'),sample=['triple','joints'].includes(demo),key=sample?'gran-demo-'+demo:'gran-composition-v1';
+let c=demo==='joints'?preset('court',4):preset('row',1),active=demo==='joints'?4:1,m,stage,frame=0,history=[];let filled=false;try{filled=localStorage.getItem('gran-play-faces')==='1'}catch{}
+c.nodes[0].size=demo==='triple'?3:1;
+try{const old=sample?null:JSON.parse(localStorage.getItem(key));if(old&&['row','court','temple'].includes(old.c.type)&&old.c.nodes.length>=1&&old.c.nodes.length<=8&&old.c.nodes.every((n,i)=>Number.isInteger(n.id)&&(n.size==null||[1,2,3].includes(n.size))&&[n.bays,n.savedBays].every(b=>b==null||Number.isInteger(b)&&b>=1&&b<=MAX_BAYS)&&['w','l','h'].every(k=>Number.isFinite(n[k])&&n[k]>=.1&&n[k]<=1000)&&(i===0||old.c.nodes.slice(0,i).some(p=>p.id===n.parent)))&&Number.isFinite(old.c.join)){c=old.c;active=c.nodes.some(n=>n.id===old.active)?old.active:c.nodes[0].id}}catch{}
 const node=()=>c.nodes.find(n=>n.id===active),store=()=>{try{localStorage.setItem(key,stamp())}catch{}};
 function remember(){const s=stamp();if(history.at(-1)!==s){history.push(s);if(history.length>50)history.shift()}$('#undo').disabled=!history.length}
 function undo(){if(!history.length)return;({c,active}=JSON.parse(history.pop()));update();store()}
@@ -20,7 +21,7 @@ function slider(k,parent,label,min,max,step,unit){
  input.onchange=()=>{const v=input.valueAsNumber;if(!Number.isFinite(v)||!input.validity.valid){input.reportValidity();sync();return}remember();change(k,v);store()};
  if(parent==='#dimensions'){input.step='any'}
 }
-slider('count','#compositionControls','Куполов в композиции',1,8,1,'шт.');slider('join','#compositionControls','Глубина стыка',0,3,.05,'м');
+slider('count','#compositionControls','Куполов в композиции',1,8,1,'шт.');slider('bearing','#jointAngle','Направление стыка',-180,180,5,'°');
 for(const [k,l,max] of [['w','Ширина',12],['l','Длина основы',16],['h','Высота',9]])slider(k,'#dimensions',l,.1,max,.05,'м');
 for(const [id,delta] of [['shortenDome',-1],['extendDome',1]])$('#'+id).onclick=()=>{const n=node(),s=lengthControl(n);if(delta<0?!s.canShorten:!s.canExtend)return;remember();stepLength(n,delta);update();store()};
 document.querySelectorAll('#houseSize button').forEach(el=>el.onclick=()=>{const size=+el.dataset.size;if(node().size===size)return;remember();node().size=size;update();store()});
@@ -30,12 +31,10 @@ $('#matchReference').onclick=()=>{const p=layout(c).find(p=>p.id===active),ratio
  remember();for(const k of ['w','h','l'])n[k]*=ratio;update();store()};
 function hexLengths(part){const a=part.local.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((p,i)=>dist(p,f.p[(i+1)%6]))).sort((a,b)=>a-b);
  return {min:a[0],max:a.at(-1),median:(a[(a.length-1)>>1]+a[a.length>>1])/2}}
-function joinMax(){const limits=c.nodes.slice(1).filter(n=>n.dir!=='top').map(n=>{const p=c.nodes.find(a=>a.id===n.parent),k=['left','right'].includes(n.dir)?'w':'l';return .75*Math.min((k==='l'?totalLength(p):p.w)*(p.size||1),(k==='l'?totalLength(n):n.w)*(n.size||1))});
- return Math.min(3,Math.max(.05,Math.floor(Math.min(3,...limits)*20)/20))}
-function sync(){const jmax=joinMax();c.join=Math.min(c.join,jmax);
+function sync(){
+ $('#jointSettings').hidden=c.nodes.length===1;$('#jointAngle').hidden=!node().parent||node().dir==='top';
  for(const [k,ct] of Object.entries(controls)){
- const v=k==='count'?c.nodes.length:k==='join'?c.join:node()[k],max=k==='join'?jmax:Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;if(k==='join')ct.input.max=max;
- ct.range.disabled=ct.input.disabled=k==='join'&&c.nodes.length===1;
+ const v=k==='count'?c.nodes.length:k==='bearing'?(node().bearing??defaultBearing[node().dir]??0):node()[k],max=Math.max(ct.max,v);ct.range.max=max;ct.range.value=v;ct.input.value=v;
  ct.range.style.setProperty('--fill',100*(v-ct.min)/(max-ct.min)+'%');ct.range.setAttribute('aria-valuetext',f(v,3)+' '+ct.unit)}
  const n=node(),size=n.size||1;
  $('#growthMode').value=n.growth==='scale'?'scale':'blocks';$('#houseDimensions').textContent=[n.w,totalLength(n),n.h].map(v=>f(v*size)).join(' × ')+' м';
@@ -50,23 +49,26 @@ function sync(){const jmax=joinMax();c.join=Math.min(c.join,jmax);
  document.querySelectorAll('#presets button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.form===c.type)));
  const pick=$('#domeSelect');pick.replaceChildren(...c.nodes.map(n=>new Option((n.dir==='top'?'Верхний':'Купол')+' '+n.id,n.id)));pick.value=active;
 }
-function change(k,v){if(k==='count'){const len=c.nodes.length;resizeCount(c,v);for(const n of c.nodes.slice(len))Object.assign(n,{size:1});if(!node())active=c.nodes.at(-1).id}else if(k==='join')c.join=v;else node()[k]=v;update()}
+function change(k,v){if(k==='count'){resizeCount(c,v);if(!node())active=c.nodes.at(-1).id}else node()[k]=v;update()}
 function spec(){const p=m?.parts.find(p=>p.id===active);if(!p)return;const t=p.template,s=hexLengths(p);
  $('#templateInfo').textContent='Шестиугольники · '+t.hex+'  Пятиугольники · '+t.pent+'  Половинки · '+t.half;
  $('#templateInfo').append(document.createElement('br'),'Стороны исходных шестиугольников '+f(s.min*1000,0)+'–'+f(s.max*1000,0)+' мм');
  const target=.837/s.median;$('#matchReference').disabled=['w','h','l'].some(k=>node()[k]*target<.1||node()[k]*target>1000);
- const note=$('#openings');note.hidden=!m.omitted;note.textContent='Открытый стык. Пропущено пересечённых блоков: '+m.omitted+'. Заполнение проёма требует отдельного решения.';
+ const joints=m.joints.filter(j=>j.a===p.id||j.b===p.id),parentJoint=joints.find(j=>j.a===p.parent||j.b===p.parent),msg=$('#jointInfo');
+ msg.textContent=p.joint==='top-preview'?'Верхний ярус отдельно. Переход к основанию не рассчитан.':p.joint==='blocked'?'Место занято. Поверните направление стыка.':p.joint==='mismatch'?'Контуры различаются. Оба купола оставлены целыми.':parentJoint?'Стык с куполом '+p.parent+' · контур '+f(parentJoint.width)+' × '+f(parentJoint.height)+' м':'Стыков у купола · '+joints.length;
+ if(parentJoint&&Math.abs(Math.sin(((node().bearing??defaultBearing[node().dir])-p.actualBearing)*Math.PI/360))>.01)msg.textContent+=' · грань '+f(p.actualBearing,0)+'°';
+ $('#fitJoint').hidden=p.joint!=='mismatch';msg.classList.toggle('notice',p.joint!=='joined'&&p.joint!=='root');
 }
-function select(id){if(!c.nodes.some(n=>n.id===id))return;active=id;sync();spec();stage?.selectDome(active);$('#seatWarning').hidden=!m?.parts.find(p=>p.id===active)?.overhang;store()}
+function select(id){if(!c.nodes.some(n=>n.id===id))return;active=id;sync();spec();stage?.selectDome(active);store()}
 let valid=stamp();
 function update(){sync();if(frame)cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=0;try{m=exterior(layout(c));valid=stamp();$('#sizeError').hidden=true}catch(e){if(!(e instanceof RangeError))throw e;({c,active}=JSON.parse(valid));if(!m){for(const n of c.nodes){delete n.size;delete n.kit}m=exterior(layout(c));valid=stamp()}sync();store();$('#sizeError').textContent=e.message+'. Сохранён предыдущий размер.';$('#sizeError').hidden=false}spec();stage?.show(m,active);
  const dim=[m.dim.w,m.dim.l,m.dim.h].map(v=>f(v)).join(' × ')+' м';$('#sizeHud').textContent=dim;
- $('#seatWarning').hidden=!m.parts.find(p=>p.id===active)?.overhang;
  const line=(l,v)=>'<div class="row"><span>'+l+'</span><b>'+v+'</b></div>';
- $('#numbers').innerHTML=line('Основание на земле',f(m.footprint)+' м²')+line('Площадь блоков',f(m.area)+' м²')+line('Объём огибающей',f(m.volume)+' м³')+line('Длина рёбер',f(m.length)+' м')+line('В том числе стыки',f(m.edges.filter(e=>e.seam).reduce((s,e)=>s+dist(e.a,e.b),0))+' м')})}
+ $('#numbers').innerHTML=line('Основание на земле',f(m.footprint)+' м²')+line('Площадь блоков',f(m.area)+' м²')+line('Объём огибающей',f(m.volume)+' м³')+line('Длина рёбер',f(m.length)+' м')+line('Общие контуры · '+m.joints.length,f(m.edges.filter(e=>e.seam).reduce((s,e)=>s+dist(e.a,e.b),0))+' м')})}
+$('#fitJoint').onclick=()=>{const fitted=fitNeighbour(c,active);if(!fitted){$('#jointInfo').textContent='Подобрать размеры здесь не удалось. Измените направление стыка.';return}remember();Object.assign(node(),fitted);update();store()};
 $('#domeSelect').onchange=e=>select(+e.target.value);
 document.querySelectorAll('#presets button').forEach(el=>el.onclick=()=>{remember();c=preset(el.dataset.form);for(const n of c.nodes)Object.assign(n,{size:1});active=c.type==='temple'?c.nodes[1].id:c.nodes[0].id;update();store()});
-for(const [id,d] of [['growLeft','left'],['growRight','right'],['growTop','top']])$('#'+id).onclick=()=>{if(c.nodes.length>=8)return;remember();const added=append(c,d,active);Object.assign(added,{size:1});active=added.id;update();store()};
+for(const [id,d] of [['growLeft','left'],['growRight','right'],['growTop','top']])$('#'+id).onclick=()=>{if(c.nodes.length>=8)return;remember();const added=append(c,d,active);active=added.id;update();store()};
 function surface(){if(stage)stage.setFilled(filled);$('#surfaceView').setAttribute('aria-pressed',String(filled))}
 $('#surfaceView').onclick=()=>{filled=!filled;surface();try{localStorage.setItem('gran-play-faces',filled?'1':'0')}catch{}};
 $('#fit').onclick=()=>stage?.fit(true);

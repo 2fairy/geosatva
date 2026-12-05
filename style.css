@@ -24,3 +24,4 @@
 .house-title{font-size:12px;margin:10px 0 6px}#houseDimensions,#templateInfo{display:block}#houseDimensions{font-variant-numeric:tabular-nums;font-weight:600;margin:9px 0 2px}#templateInfo,#baseSettings>summary{font-size:12px;color:var(--muted)}#baseSettings{margin-top:12px}#baseSettings>summary{cursor:pointer}#baseSettings[open]>summary{margin-bottom:10px}
 
 .stock-choice{display:flex;align-items:center;justify-content:space-between;font-size:12px;margin:12px 0}.stock-choice select{font:inherit;max-width:70%}#sizeError{color:#8e431d}
+#jointSettings{margin:12px 0;padding:0 0 10px;border-bottom:1px solid var(--line)}#jointInfo{display:block;color:var(--muted);line-height:1.4}#jointInfo.notice{color:#874223}

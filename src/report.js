@@ -42,7 +42,8 @@ export async function makeReport(m){
  head('Состав куполов','БЛОКИ');const xs=[14,51,100,158,213];
  ['Купол','Масштаб','Шестиугольники','Пятиугольники','Половинки'].forEach((t,i)=>text(t,xs[i],50,11,muted));
  m.parts.forEach((p,j)=>{const y=65+j*12;[p.id,'×'+(p.size||1),p.template.hex,p.template.pent,p.template.half].forEach((v,i)=>text(v,xs[i],y,11));line([14,y+3],[280,y+3])});
- text(m.omitted?'Открытые стыки. Пересечённые блоки исключены из комплекта: '+m.omitted+'.':'Половинки получены делением шестиугольника плоскостью основания.',14,175,10,muted);
+ const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
+ text('Совмещено контуров: '+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
  text('Размеры относятся к модели. Соединения между куполами требуют отдельного проекта.',14,182,9,muted);
  head('План и вид с торца','ГАБАРИТЫ');
  for(const [i,[dir,title,dim]] of [[[0,1,0],'План сверху',m.dim.l],[[0,0,1],'Вид с торца',m.dim.h]].entries()){

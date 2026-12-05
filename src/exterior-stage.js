@@ -4,12 +4,13 @@ const v=p=>new T.Vector3(...p);
 export class ExteriorStage extends Stage{
  constructor(canvas,onSelect){super(canvas,onSelect);this.unitBox=new T.BoxGeometry(1,1,1);
  this.activeWood=this.wood.map(m=>{const c=m.clone();c.color.multiply(new T.Color(0xffdfaa));return c});
+ this.seamWood=this.wood.map(m=>{const c=m.clone();c.color.setHex(0x4bbcaf);return c});
  this.fills=[0x47675c,0x557064].map(color=>new T.MeshStandardMaterial({color,roughness:.96,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
  }
  setCutaway(on){
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [...this.fills,...this.wood,...this.activeWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.draw()
  }
  updateSection(){
@@ -30,11 +31,11 @@ export class ExteriorStage extends Stage{
  const variant=(ix++)%4,key=e.owners.join('/')+'-'+variant;if(!batches.has(key))batches.set(key,{owners:e.owners,variant,matrices:[]});
  tmp.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));tmp.scale.set(a.distanceTo(b),.045,.095);
  tmp.position.copy(a).lerp(b,.5).addScaledVector(y,.023);tmp.updateMatrix();batches.get(key).matrices.push(tmp.matrix.clone())}
- for(const {owners,variant,matrices} of batches.values()){const active=owners.includes(selected),mesh=new T.InstancedMesh(this.unitBox,(active?this.activeWood:this.wood)[variant],matrices.length);
+ for(const {owners,variant,matrices} of batches.values()){const active=owners.includes(selected),mesh=new T.InstancedMesh(this.unitBox,(active?(owners.length>1?this.seamWood:this.activeWood):this.wood)[variant],matrices.length);
  matrices.forEach((v,i)=>mesh.setMatrixAt(i,v));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.castShadow=mesh.receiveShadow=true;mesh.userData={id:active?selected:owners[0],owners,variant};g.add(mesh);this.candidates.push(mesh)}
  this.fit(!this.started||fit);this.started=true;
  }
- selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.owners){const active=d.owners.includes(id);d.id=active?id:d.owners[0];obj.material=(active?this.activeWood:this.wood)[d.variant]}else obj.material=this.fills[+(d.id===id)]}this.draw()}
+ selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.owners){const active=d.owners.includes(id);d.id=active?id:d.owners[0];obj.material=(active?(d.owners.length>1?this.seamWood:this.activeWood):this.wood)[d.variant]}else obj.material=this.fills[+(d.id===id)]}this.draw()}
  pick(x,y){if(!this.candidates)return;this.ray.setFromCamera({x,y},this.cam);return this.ray.intersectObjects(this.candidates,false).find(hit=>!this.cutaway||this.sectionPlane.distanceToPoint(hit.point)>=-1e-7)?.object.userData.id}
  draw(){if(!this.model)return;this.updateSection();this.r.render(this.scene,this.cam)}
  fit(reset){
