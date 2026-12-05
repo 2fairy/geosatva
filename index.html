@@ -1,45 +1,117 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#153935"><title>Грань — конструктор деревянных оболочек</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css"><script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script></head><body>
-<main class="workspace play" id="workspace">
-<section class="viewer" aria-label="Композиция куполов"><canvas id="canvas" aria-label="Поверните композицию перетаскиванием. Нажмите на купол, чтобы изменить его размеры."></canvas>
-<button class="grow left" id="growLeft" title="Добавить купол слева" aria-label="Добавить купол слева">+</button><button class="grow right" id="growRight" title="Добавить купол справа" aria-label="Добавить купол справа">+</button>
-<button class="grow top" id="growTop" title="Добавить сверху на выбранный купол" aria-label="Добавить сверху на выбранный купол">+ Сверху</button><div class="play-hud"><button id="undo" aria-label="Отменить последнее изменение" title="Отменить">↶</button><button id="fit" aria-label="Уместить в кадр" title="Уместить в кадр">⛶</button><button id="cutawayView" class="view-switch" type="button" aria-pressed="false" title="Открыть разрез через выбранный купол">Разрез</button><button id="surfaceView" class="view-switch" aria-label="Показать заполненные грани" aria-pressed="false">Грани</button><span id="sizeHud"></span></div></section>
-<button id="showPanel" type="button" class="reopen" aria-controls="panel" hidden>Форма</button>
-<aside id="panel" aria-label="Редактор композиции"><header class="panel-head"><img src="./icon.svg" alt=""><h1>Грань</h1><button id="hidePanel" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель">›</button></header>
-<div id="scrollPanel"><section class="play-section"><h2>Композиция</h2><div class="seg" id="presets"><button data-form="row">Ряд</button><button data-form="court">Двор</button><button data-form="temple">Храм</button></div><div id="compositionControls"></div></section>
-<section class="play-section"><div class="pick-title"><label for="domeSelect">Купол</label><select id="domeSelect"></select></div><div id="jointSettings" hidden><div id="jointAngle"></div><small id="jointInfo" role="status"></small><button class="linkbtn" id="fitJoint" hidden>Подогнать размеры к стыку</button></div><label class="stock-choice">Увеличить <select id="growthMode"><option value="blocks">Число блоков</option><option value="scale">Размер блоков</option></select></label><div class="seg" id="houseSize" role="group" aria-label="Размер купола"><button data-size="1" aria-pressed="true">×1</button><button data-size="2" aria-pressed="false">×2</button><button data-size="3" aria-pressed="false">×3</button></div><output id="houseDimensions"></output><div class="dome-length" role="group" aria-labelledby="domeLengthTitle"><div class="fieldline"><span id="domeLengthTitle">Растянуть по длине</span><output id="bayLength" aria-live="polite"></output></div><div class="length-actions"><button type="button" id="shortenDome"></button><button type="button" id="extendDome"></button></div><small id="bayNote" hidden></small></div><small id="sizeError" role="status" hidden></small><details id="baseSettings"><summary>Исходная форма</summary><div id="dimensions"></div><button id="matchReference" class="linkbtn">Подогнать под модуль В · HD6</button><small>Ориентир по медиане сторон шестиугольников — 837 мм.</small></details><small id="templateInfo"></small></section>
-<details class="group" id="measurements"><summary>Замеры композиции</summary><div class="content"><div id="numbers"></div><small>По наружному контуру, без толщины реек. Сечение и узлы требуют отдельного расчёта.</small><button class="linkbtn" id="saveEdges">Скачать длины рёбер · CSV</button></div></details>
-</div><div class="play-footer"><button id="sheetsPdf" class="linkbtn" type="button">Скачать чертежи · PDF</button><small id="pdfStatus" role="status"></small><a href="?view=workshop">Прежняя мастерская ↗</a></div></aside></main>
-<template id="previous"><main class="workspace" id="workspace">
-<section class="viewer" aria-label="Трёхмерная модель"><div id="space"><canvas id="canvas" aria-label="Тяните, чтобы вращать каркас. Нажмите на доску для расчёта. Выбор из списка также доступен в панели."></canvas><div id="tags" aria-hidden="true"></div></div></section>
-<button id="showPanel" type="button" class="reopen" data-icon="sliders" aria-controls="panel" aria-expanded="false" hidden>Расчёт</button>
-<aside id="panel" aria-label="Панель расчёта">
-<header class="panel-head"><img src="./icon.svg" alt=""><h1>Грань</h1><button id="hidePanel" class="iconbtn" data-icon="collapse" aria-label="Скрыть панель расчёта" title="Скрыть панель" aria-controls="panel" aria-expanded="true"></button></header>
-<div id="scrollPanel" tabindex="0" aria-label="Параметры и результаты">
-<button id="warning" hidden></button>
-<details class="group" id="domes"><summary><span data-icon="box"></span>Купола <span id="domeCount"></span></summary><div class="content">
-<div class="cell-picker"><label for="domePick">Активный</label><select id="domePick"></select></div>
-<div class="cell-picker"><label for="copySide">Сторона</label><select id="copySide"><option value="1">Справа →</option><option value="-1">← Слева</option></select></div><div class="pair-actions"><button id="copyDome" data-icon="plus">Копия</button><button id="mirrorCopy" data-icon="mirror">Зеркальная копия</button></div><button id="fourDomes" class="linkbtn" title="Добавить три копии от активного купола">Раскладка 2 × 2 · ещё три купола</button><small id="layoutNote" role="status"></small>
-<details class="minor"><summary>Положение</summary><div class="pair-actions"><button id="dragPlan" aria-pressed="false">Двигать на плане</button></div><div class="threecol" id="poseFields"></div><label class="stock-link"><input id="mirror" type="checkbox">Отразить по локальной X</label><button id="removeDome" class="linkbtn">Убрать купол</button></details>
-<details class="minor" id="jointGroup"><summary>Стык двух реек</summary>
-<small id="pairHint"></small><div class="pair-actions"><button id="pinBoard">Запомнить рейку</button><button id="snapDome">Подвести купол</button></div>
-<button id="basePair" class="linkbtn">Выбрать ближайшие рейки основания</button><div id="jointStatus" role="status"></div><div id="jointList"></div></details>
-<details class="minor" id="postGroup"><summary><i class="post-key" aria-hidden="true"></i>Пробная стойка</summary><label class="cell-picker">Положение<select id="postMode"><option value="">Не показывать</option><option value="center">У центра купола</option><option value="joint">Под узлом стыка</option></select></label>
-<div id="postStatus"></div><small>Фиолетовый пунктир — ось опоры. Сечение и фундамент не рассчитаны.</small></details>
-<div id="complexStats"></div></div></details>
-<details id="piece" class="group" open><summary><span data-icon="ruler"></span>Рёбра</summary><div class="content">
-<div class="cell-picker"><label for="edgeCell">Ячейка</label><select id="edgeCell"></select></div>
-<div id="edgeList"></div></div></details>
-<details class="group" open><summary><span data-icon="sliders"></span>Сборка купола</summary><div class="content">
-<div id="dims"></div><div class="kit-result" id="assemblySize"></div><small id="assemblyCount"></small><div class="axis-sizes" id="axisSizes"></div>
-<details class="minor" id="scaleGroup"><summary>Размер блоков <span id="experiment" hidden>Эксперимент</span></summary><div id="kitScale"></div><small>Размеры ячеек меняются вместе с основой.</small><button id="resetScale" class="linkbtn" data-icon="reset">Вернуть исходный размер</button></details>
-<details class="minor"><summary>Сечение рейки</summary><div class="cell-picker"><label for="stockPreset">Шаблон, мм</label><select id="stockPreset"><option value="45,95">45 × 95 · исходный</option><option value="40,60">40 × 60 · HD6</option><option value="45,145">45 × 145</option><option value="50,100">50 × 100</option><option value="custom">Свой размер</option></select></div><div class="twocol" id="stock"></div><label class="stock-link"><input type="checkbox" id="linkStock"> Связать с масштабом</label><div id="stockResult"></div><small>Для подбора по прочности нужны нагрузки, сорт древесины, опоры и узлы.</small></details>
-</div></details>
-<details class="group" id="totals"><summary><span data-icon="timber"></span>Итоги купола</summary><div class="content"><div id="envelope"></div><div id="metrics"></div><small>Объём готовых досок пригодных рам. Без припусков и отходов.</small></div></details>
-<details class="group" id="fitCheck"><summary><span data-icon="check"></span>Стыкуемость</summary><div class="content" id="checks"></div></details>
-<details class="group"><summary><span data-icon="moisture"></span>Сезонное движение</summary><div class="content">
-<div class="twocol" id="moist"></div><div id="season"></div><small>Свободное изменение размеров выбранной доски.</small><details class="minor"><summary>Коэффициенты древесины</summary><div class="threecol" id="coef"></div><small>Условные значения в % размера на процентный пункт влажности. Модель линейная, ниже насыщения волокон. Зазор в закреплённом узле и коробление по ней определить нельзя.</small></details></div></details>
-<details class="group reference"><summary><span data-icon="book"></span>О расчёте</summary><div class="content"><p>Демонстрационная геометрия без расчёта прочности. Размеры не учитывают припуски раскроя.</p><details class="minor"><summary>Что уточнить в мастерской</summary><ul><li>Порода, распил, ориентация годичных слоёв.</li><li>Влажность при сборке и в эксплуатации, сечение и допуски.</li><li>Чертежи шва, крепежа и опоры, база станка и припуски.</li><li>Нагрузки и расчёт конструктора.</li></ul></details><details class="minor"><summary>Метод и источники</summary><h3>Референс</h3><p><a href="https://geosatva.com/" target="_blank" rel="noreferrer">GeoSatva</a> показывает серии «Гекса», «Зом», «Триа» и описывает шестиугольную оболочку «Гексы 6». Здесь исследуется собственная геометрия и условный узел.</p><h3>Модули</h3><p>Целые пятиугольники и шестиугольники образуют купол. На земле стоят половины шестиугольников. Изменение длины в мастерской растягивает контуры.</p><h3>Размер рейки</h3><p>Базовая рейка исходной модели имеет толщину 45 мм и ширину 95 мм. В <a href="https://www.youtube.com/watch?v=ry-t94fosAw" target="_blank" rel="noreferrer">описании HD6</a> указана двойная рама 60 × 40 мм. Вариант HD6 меняет только сечение одной рейки, ориентация в модели условна. Пропорциональное масштабирование сохраняет геометрические пропорции. Несущая способность не рассчитывается.</p><h3>Соединение</h3><p>Каждая ячейка — отдельная плоская рама с углами на ус. Ширина доски направлена внутрь ячейки, толщина — по внешней нормали. Соседние рамы имеют две доски на общей линии. Из-за угла между рамами их наружные кромки расходятся. Решение этого шва и опирания на землю требует чертежей мастерской.</p><h3>Материал</h3><p>Направления усушки и ограничение по влажности описаны в <a href="https://research.fs.usda.gov/treesearch/37428" target="_blank" rel="noreferrer">Wood Handbook, глава 4</a>. Числа сценария иллюстративны. Редактор не учитывает крепёж, покрытия, нагрузки, деформацию всей оболочки и припуски раскроя.</p></details></div></details>
-</div>
-<div class="camera"><label class="mode"><span data-icon="box"></span><select id="mode" aria-label="Вид сцены"><option value="frame">Каркас</option><option value="section">Разрез</option><option value="inside">Изнутри</option><option value="plan">План</option></select></label><div class="tools"><button id="turn" title="Повернуть на 30°" aria-label="Повернуть на 30°" data-icon="rotate"></button><button id="out" title="Отдалить" aria-label="Отдалить" data-icon="minus"></button><button id="in" title="Приблизить" aria-label="Приблизить" data-icon="plus"></button><button id="home" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button></div></div>
-</aside></main></template>
-<script type="module" src="./src/entry.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153935">
+  <title>Грань — конструктор деревянных оболочек</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+  <main class="workspace play" id="workspace">
+    <section class="viewer" aria-label="Композиция куполов">
+      <canvas id="canvas" aria-label="Поверните композицию перетаскиванием. Выберите рейку в сцене или в панели."></canvas>
+      <button class="grow left" id="growLeft" type="button" title="Добавить купол слева" aria-label="Добавить купол слева" data-icon="plus"></button>
+      <button class="grow right" id="growRight" type="button" title="Добавить купол справа" aria-label="Добавить купол справа" data-icon="plus"></button>
+      <button class="grow top" id="growTop" type="button" title="Добавить купол сверху" aria-label="Добавить купол сверху" data-icon="up"></button>
+      <div class="play-hud" aria-label="Вид модели">
+        <button id="undo" type="button" title="Отменить последнее изменение" aria-label="Отменить последнее изменение" data-icon="undo"></button>
+        <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
+        <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
+        <button id="surfaceView" type="button" title="Показать заполненные грани" aria-label="Показать заполненные грани" aria-pressed="false" data-icon="faces"></button>
+        <span id="sizeHud"></span>
+      </div>
+    </section>
+    <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
+    <aside id="panel" aria-label="Редактор композиции">
+      <header class="panel-head">
+        <img src="./icon.svg" alt="">
+        <h1>Грань</h1>
+        <button id="allStages" type="button" class="iconbtn" aria-label="Развернуть все разделы" title="Развернуть все разделы" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"></button>
+        <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
+      </header>
+      <div id="scrollPanel">
+        <details class="stage" id="compositionStage" open>
+          <summary><span data-icon="layers" aria-hidden="true"></span>Композиция</summary>
+          <div class="stage-content">
+            <div class="presets" id="presets" role="group" aria-label="Раскладка">
+              <button type="button" data-form="row" data-icon="row" title="Ряд" aria-label="Ряд"></button>
+              <button type="button" data-form="court" data-icon="court" title="Двор" aria-label="Двор"></button>
+              <button type="button" data-form="temple" data-icon="temple" title="Храм" aria-label="Храм"></button>
+            </div>
+            <div id="compositionControls"></div>
+            <label class="inline-field">Выбранный купол <select id="domeSelect"></select></label>
+          </div>
+        </details>
+        <details class="stage" id="formStage">
+          <summary><span data-icon="shape" aria-hidden="true"></span>Форма <span class="stage-value" id="formValue"></span></summary>
+          <div class="stage-content">
+            <label class="inline-field">При увеличении
+              <select id="growthMode"><option value="blocks">Больше блоков</option><option value="scale">Крупнее блоки</option></select>
+            </label>
+            <div id="dimensions"></div>
+            <small id="sizeError" role="status" hidden></small>
+            <small id="templateInfo"></small>
+            <button id="matchReference" type="button" class="linkbtn">Подогнать под модуль В · HD6</button>
+            <small>Ориентир по медиане сторон шестиугольников — 837 мм.</small>
+          </div>
+        </details>
+        <details class="stage" id="jointSettings">
+          <summary><span data-icon="joint" aria-hidden="true"></span>Соединения <span class="stage-value" id="jointValue"></span></summary>
+          <div class="stage-content">
+            <div id="jointAngle"></div>
+            <small id="jointInfo" role="status"></small>
+            <button class="linkbtn" type="button" id="fitJoint" hidden>Подогнать размеры к стыку</button>
+          </div>
+        </details>
+        <details class="stage" id="railsStage">
+          <summary><span data-icon="rail" aria-hidden="true"></span>Рейки <span class="stage-value" id="stockValue"></span></summary>
+          <div class="stage-content">
+            <label class="inline-field">Сечение, мм
+              <select id="stockPreset">
+                <option value="95,45">95 × 45</option><option value="60,40">60 × 40</option>
+                <option value="145,45">145 × 45</option><option value="100,50">100 × 50</option><option value="custom">Своё</option>
+              </select>
+            </label>
+            <div id="stockControls"></div>
+            <label class="check"><input id="stockScale" type="checkbox"> Масштабировать с ребром</label>
+            <label class="check"><input id="stockCompensate" type="checkbox"> Компенсировать скос</label>
+            <div id="railChecks"></div>
+            <div class="inspection">
+              <label class="inline-field">Рейка <select id="railSelect"></select></label>
+              <button id="worstRail" class="linkbtn" type="button">К самому сильному скосу</button>
+              <div id="railDetails"></div>
+            </div>
+            <small>Красный контур в сцене отмечает рейку с ошибкой геометрии.</small>
+            <small>Геометрия сечения. Крепёж, нагрузки и прочность не рассчитаны.</small>
+          </div>
+        </details>
+        <details class="stage" id="seasonStage">
+          <summary><span data-icon="drop" aria-hidden="true"></span>Сезонное движение</summary>
+          <div class="stage-content">
+            <div id="moistureControls"></div>
+            <small>Коэффициенты в процентах размера на 1 п. п. влажности.</small>
+            <div id="coefficientControls"></div>
+            <div id="seasonStats"></div>
+            <small>Свободное изменение размеров выбранной рейки. Для закреплённого узла нужна отдельная проверка.</small>
+          </div>
+        </details>
+        <details class="stage" id="measurements">
+          <summary><span data-icon="ruler" aria-hidden="true"></span>Замеры</summary>
+          <div class="stage-content">
+            <div id="numbers"></div>
+            <button class="linkbtn" id="saveEdges" type="button">Скачать длины рёбер · CSV</button>
+          </div>
+        </details>
+      </div>
+      <footer class="play-footer">
+        <button id="sheetsPdf" type="button" data-icon="download">Скачать PDF</button>
+        <small id="pdfStatus" role="status"></small>
+      </footer>
+    </aside>
+  </main>
+  <script type="module" src="./src/entry.js"></script>
+</body>
+</html>

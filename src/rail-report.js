@@ -1,0 +1,41 @@
+// Dimensions in this sheet belong to the same instance the user can pick in 3D.
+export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,muted,green,paper}){
+ const study=m.rails;if(!study?.rails.length)return;
+ const s=study.settings,v=study.validation,all=study.summaries.all;
+ const num=(x,d=1)=>Number.isFinite(x)?fmt(x,d):'—';
+ head('Сечение и стыки','ПРОВЕРКА РЕЕК');
+ text('Исходная ширина '+num(s.width)+' мм     /     '+(s.compensate?'Заданный остаток ':'Исходная глубина ')+num(s.depth)+' мм',14,45,11);
+ text('Масштаб по рёбрам '+(s.proportional?'включён':'выключен')+'     /     Компенсация скоса '+(s.compensate?'включена':'выключена'),14,53,10,muted);
+ const xs=[14,48,105,159,221];
+ ['Купол','Ширина × глубина, мм','Макс. скос, °','Мин. остаток, мм','Рёбер с замечаниями'].forEach((a,i)=>text(a,xs[i],66,9,muted));
+ for(const [i,p] of m.parts.entries()){
+  const a=study.summaries.byOwner[p.id],y=76+8*i;
+  const count=study.rails.filter(r=>r.owners.includes(p.id)&&(!r.fit||!r.solid.valid||r.clashes.length>0||r.noContact>0)).length;
+  [p.id,num(a.width)+' × '+num(a.depth),num(a.maxBevel),num(a.minRemaining),count].forEach((t,j)=>text(t,xs[j],y,10));line([14,y+2],[280,y+2])
+ }
+ text('Без готового тела: '+v.invalid+' из '+all.count+'    /    Пересечений несоседних реек: '+v.clashes+' пар',14,147,11);
+ text('С замечаниями на межкупольных рёбрах: '+v.affectedSeams+'    /    Граней торцов без контакта: '+v.noContact,14,156,10,muted);
+ text('Ширина измеряется поперёк шва, глубина — по биссектрисе нормалей панелей.',14,168,10);
+ text('На общей рейке применяется большее из сечений соседних куполов. Геометрия не определяет несущую способность.',14,178,9,muted);
+ const chosen=Number.isInteger(edgeIndex)&&study.rails[edgeIndex];
+ const r=chosen||study.rails.reduce((best,next)=>(next.remaining??Infinity)<(best.remaining??Infinity)?next:best);
+ head('Рейка '+(r.index+1)+(r.seam?' · стык куполов':''),'ПОПЕРЕЧНЫЙ ПРОФИЛЬ');
+ text(chosen?'Выбрана в редакторе':'Наименьший остаток в композиции',14,43,10,muted);
+ const w=r.width,D=r.depth,loss=r.loss??0,shoulder=r.fold<0?loss:-loss,hi=Math.max(0,shoulder),lo=hi-D;
+ let ring=r.section.map(([x,y])=>[x*1000,y*1000]);
+ const box=(r.fold===0&&ring.length===4)?ring:[[-w/2,lo],[w/2,lo],[w/2,hi],[-w/2,hi]];
+ const roof=[[-w/2,shoulder],[0,0],[w/2,shoulder]],map=fit([...box,...roof,...ring],[20,59,107,65]);
+ poly(box.map(map),paper);if(r.solid.valid)poly(ring.map(map),[194,214,199]);
+ for(const [i,q] of box.entries())line(map(q),map(box[(i+1)%box.length]),muted,.25);
+ if(r.solid.valid){for(const [i,q] of ring.entries())line(map(q),map(ring[(i+1)%ring.length]),green,.65)}
+ else if(r.fold){for(let i=1;i<roof.length;i++)line(map(roof[i-1]),map(roof[i]),[170,65,41],.65)}
+ const desc=[['Сечение заготовки',num(w)+' × '+num(D)+' мм'],['Скос каждой стороны',num(r.bevel)+'°'],['Снято по глубине',num(r.loss)+' мм'],['Остаток',num(r.remaining)+' мм'],['Длина контура',num(Math.hypot(...r.a.map((x,i)=>x-r.b[i]))*1000)+' мм'],['Габарит детали вдоль ребра',r.stockLength==null?'—':num(r.stockLength)+' мм']];
+ desc.forEach(([a,b],i)=>{const y=55+i*12;text(a,147,y,10,muted);text(b,280,y,11,ink,'right');line([147,y+3],[280,y+3])});
+ text(r.solid.valid?'Поперечное сечение до обработки торцов':'Готовое тело отсутствует. Показана заготовка.',14,134,9,muted);
+ for(const [i,key] of ['endAPlanes','endBPlanes'].entries()){
+  const x=14+i*140; text('Торец '+(i?'B':'A')+' · поворот / наклон нормали',x,148,10);
+  const planes=r.solid.valid?r.solid[key]:[];text(planes.length?planes.map(q=>num(q.miter)+'° / '+num(q.tilt)+'°').join('     '):'—',x,157,9,green)
+ }
+ text('Углы заданы в осях рейки относительно прямого торца. Нужны привязка станка и припуски.',14,170,9,muted);
+ text('Сечение проверено только по форме. Крепёж, допустимый остаток под нагрузкой и опоры требуют расчёта.',14,179,9,muted);
+}

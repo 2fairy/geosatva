@@ -1,4 +1,5 @@
 import {dist,sub,dot,cross,unit,mean,mag} from './geometry.js';
+import {railSheets} from './rail-report.js';
 import {catalogue,projection,basis} from './sheets.js';
 const fmt=(x,d=1)=>x.toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:d});
 const ink=[30,54,49],muted=[84,103,94],rule=[195,206,194],paper=[245,247,241],green=[11,98,78];
@@ -16,7 +17,7 @@ function fit(points,[x,y,w,h]){
  const s=Math.min(w/Math.max(hi[0]-lo[0],1e-8),h/Math.max(hi[1]-lo[1],1e-8));
  return p=>[x+w/2+(p[0]-(lo[0]+hi[0])/2)*s,y+h/2-(p[1]-(lo[1]+hi[1])/2)*s]
 }
-export async function makeReport(m){
+export async function makeReport(m,{edgeIndex=null}={}){
  const [PDF,font]=await load(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Грань. Геометрия купольной композиции',subject:'Общие виды, маркировка и размеры модулей',author:'Грань'});
  const cat=catalogue(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
@@ -45,6 +46,7 @@ export async function makeReport(m){
  const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
  text('Совмещено контуров: '+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
  text('Размеры относятся к модели. Соединения между куполами требуют отдельного проекта.',14,182,9,muted);
+ railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,muted,green,paper});
  head('План и вид с торца','ГАБАРИТЫ');
  for(const [i,[dir,title,dim]] of [[[0,1,0],'План сверху',m.dim.l],[[0,0,1],'Вид с торца',m.dim.h]].entries()){
  const x=14+i*140;text(title,x,45,13);view(m,dir,[x+7,53,112,107]);text('Ширина '+fmt(m.dim.w*1000)+' мм',x,172,10);text((i?'Высота ':'Длина ')+fmt(dim*1000)+' мм',x,179,10,muted)}
@@ -71,6 +73,6 @@ export async function makeReport(m){
  p.edges.slice(start,start+16).forEach((e,i)=>{const y=62+i*7.2;line([192,y+2],[277,y+2]);text(start+i+1,192,y,10);text(fmt(dist(e.a,e.b)*1000),244,y,10,ink,'right');text(e.angle==null?'—':fmt(e.angle),277,y,10,ink,'right')});
  text('Вид по нормали к модулю. Угол измерен внутри контура между указанной стороной и предыдущей.',14,181,9,muted)
  }}
- for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text('Геометрическая схема · размеры по контуру · без запилов, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
+ for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text('Геометрическая схема · без припусков, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
  return doc.output('blob')
 }
