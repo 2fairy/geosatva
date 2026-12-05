@@ -16,6 +16,16 @@ function checkVertices(def,points){
  for(const [a,b] of [[points,saved],[saved,points]])for(const p of a)
   assert.ok(b.some(q=>dist(p,q)<1e-7),def.name+' '+p)
 }
+function checkSolid(d){
+ assert.equal(d.vertices.length-d.edges.length+d.faces.length,2,d.name);
+ const uses=new Map();
+ for(const f of d.faces)for(const loop of f.loops)for(const {edgeId,orientation} of loop){
+  const dirs=uses.get(edgeId)??[];dirs.push(orientation);uses.set(edgeId,dirs)
+ }
+ for(const e of d.edges){
+  const pair=uses.get(e.id);assert.equal(pair?.length,2,d.name);assert.notEqual(pair[0],pair[1],d.name)
+ }
+}
 function roundTrip(m){
  const bytes=modelSKP(m,writer);
  assert.ok(bytes instanceof Uint8Array);assert.ok(writer.checkIntegrity(bytes));
@@ -39,7 +49,7 @@ function roundTrip(m){
    assert.ok(Math.abs(a.axisLengthMM-dist(r.a,r.b)*1000)<1e-6);
    if(s.valid){
     assert.equal(inst.name,'Рейка '+a.number);assert.equal(inst.layer,'Рейки');
-    assert.equal(d.faces.length,s.surfaces.length);checkVertices(d,s.surfaces.flat());
+    assert.equal(d.faces.length,s.surfaces.length);checkVertices(d,s.surfaces.flat());checkSolid(d);
     for(const end of ['A','B'])assert.deepEqual(JSON.parse(a['end'+end]).map(e=>e.miter),s['end'+end+'Planes'].map(p=>p.miter||0))
    }else{
     absent++;assert.equal(inst.layer,'Оси непостроенных реек');assert.equal(d.faces.length,0);
@@ -51,7 +61,7 @@ function roundTrip(m){
    assert.equal(d.faces.length,1);assert.equal(d.edges.length,outline.length);checkVertices(d,outline)
   }else{
    assert.equal(a.type,'post');assert.equal(inst.layer,'Стойки');const p=posts[i];
-   assert.equal(a.rail,p.railIndex+1);assert.equal(d.faces.length,p.surfaces.length);checkVertices(d,p.surfaces.flat())
+   assert.equal(a.rail,p.railIndex+1);assert.equal(d.faces.length,p.surfaces.length);checkVertices(d,p.surfaces.flat());checkSolid(d)
   }
  }
  assert.equal(absent,m.rails.validation.invalid)
