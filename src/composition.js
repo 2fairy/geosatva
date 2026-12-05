@@ -3,6 +3,7 @@ import {add,sub,mul,dot,cross,mag,unit,dist,mean} from './geometry.js';
 import {applyJointDepths,placeSide,defaultBearing,facePairs,planGap} from './docking.js';
 import {totalLength} from './section-shell.js';
 import {applyJointOffsets} from './joint-offset.js';
+import {extendedShell} from './extended-shell.js';
 import {modularShell,adaptiveShell} from './modular-shell.js';
 import {placeFreeSide,placeFreeTop} from './free-placement.js';
 import {applyCrownSlope} from './crown-slope.js';
@@ -21,7 +22,7 @@ export function append(c,side,selected){
  const p=layout(c).filter(p=>p.role!=='top');p.sort((a,b)=>dir==='left'?a.x-b.x:b.x-a.x);parent=p[0].id}
  const id=++c.serial;const node=dir==='top'?pal(id,parent,dir,2.4,2.4,3.8):c.type==='temple'?pal(id,parent,dir,4.4,4.4,2.6):pal(id,parent,dir);
  if(dir!=='top'&&(side||c.type!=='temple')){
- const anchor=c.nodes.find(n=>n.id===parent);for(const k of ['w','l','h','size','growth','bays'])if(anchor?.[k]!=null)node[k]=anchor[k]}
+ const anchor=c.nodes.find(n=>n.id===parent);for(const k of ['w','l','h','size','growth','bays','extendMiddle'])if(anchor?.[k]!=null)node[k]=anchor[k]}
  c.nodes.push(node);
  if(!c.freePlacement&&!side&&c.type==='temple'&&dir!=='top'){const fitted=fitNeighbour(c,id);if(fitted)Object.assign(node,fitted)}
  return node
@@ -32,9 +33,9 @@ function base(node,mirror,shedCrown){
  // Explicit old recipes remain reproducible for archived geometry fixtures.
  // Browser state is migrated to plain physical dimensions before layout.
  const args=[node.w*size,totalLength(node)*size,node.h*size],legacy=node.size!=null;
- const key=args.concat(legacy?density:'auto',mirror,!!shedCrown).join('/');
- if(!cache.has(key)){if(cache.size>80)cache.clear();let r=legacy?modularShell(...args,density):adaptiveShell(...args);
- if(shedCrown){
+ const key=args.concat(legacy?density:'auto',mirror,!!shedCrown,!!node.extendMiddle).join('/');
+ if(!cache.has(key)){if(cache.size>80)cache.clear();let r=node.extendMiddle?extendedShell(...args,undefined,shedCrown):legacy?modularShell(...args,density):adaptiveShell(...args);
+ if(shedCrown&&!r.extension?.handlesCrown){
   const original=r;r=applyCrownSlope(r,5);
   const i=r.crownSlope.faceIndex;if(i!=null)r.topAnchor=mean(original.faces[i].p);
  }
@@ -45,6 +46,7 @@ export function layout(c){
  const out=[];for(const node of c.nodes){
  const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=parent&&node.dir!=='top'?!parent.mirror:false;
  const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',local:base(node,mirror,c.shedCrown===true)};
+ if(c.freePlacement&&c.stock)part.designStock=c.stock;
  if(!parent){out.push({...part,joint:'root'});continue}
  if(node.dir==='top'&&!c.freePlacement){
  // Incompatible roof/base rims are previews only. Keep both roofs intact.
@@ -76,7 +78,7 @@ export function fitNeighbour(c,id){
 }
 const polygonArea=p=>p.length<3?0:mag(p.slice(1,-1).reduce((sum,v,i)=>add(sum,cross(sub(v,p[0]),sub(p[i+2],p[0]))),[0,0,0]))/2;
 const key=v=>v.map(x=>Math.round(x*1e6)).join('/');
-function contours(faces){
+export function contours(faces){
  const lines=new Map();
  for(const f of faces)for(let i=0;i<f.p.length;i++){
  const a=f.p[i],b=f.p[(i+1)%f.p.length],len=dist(a,b);if(len<1e-7)continue;
@@ -120,7 +122,7 @@ export function exterior(input){
  points.push(...p);
  // Signed tetrahedra in the dome's local frame. The floor is at y=0.
  for(let i=1;i<f.p.length-1;i++)volume+=dot(f.p[0],cross(f.p[i],f.p[i+1]))/6;
- if(removed.has(faceKey))continue;d.template[f.kind]++;area+=ar;faces.push({...f,id:d.id,p,faceKey})
+ if(removed.has(faceKey))continue;d.template[f.kind]=(d.template[f.kind]??0)+1;area+=ar;faces.push({...f,id:d.id,p,faceKey})
  }}
  const edges=contours(faces),bounds=[0,1,2].map(i=>points.reduce(([a,b],p)=>[Math.min(a,p[i]),Math.max(b,p[i])],[Infinity,-Infinity]));
  return {parts,faces,edges,bounds,volume,footprint,area,joints,seams:edges.filter(e=>e.seam).length,length:edges.reduce((s,e)=>s+dist(e.a,e.b),0),dim:Object.fromEntries(['w','h','l'].map((k,i)=>[k,bounds[i][1]-bounds[i][0]]))};

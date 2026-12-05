@@ -1,6 +1,8 @@
 import {add,sub,cross,dot,mag,dist,unit} from './geometry.js';
 import {planGap} from './docking.js';
 import {freeUnionCells} from './free-union.js';
+import {planMergedShell} from './merged-shell.js';
+import {planSideBlend} from './side-blend.js';
 import {planRoofSeat} from './roof-seat.js';
 import {buildFreeBridge,elevatedOverlap} from './free-bridge.js';
 const eps=1e-7;
@@ -48,13 +50,43 @@ export function freeExterior(input,contours){
  for(const d of parts){
   if(!d.link)continue;
   const parent=parts.find(p=>p.id===d.parent),index=parts.indexOf(parent),childIndex=parts.indexOf(d);
-  const seat=planRoofSeat(parent,d,solids[index],solids[childIndex],contours);
-  const bridge=seat?null:buildFreeBridge(parent,d);
+  // Keep the landing of every existing passage and reserve facing modules
+  // used by other neighbours, including branches that are built later.
+  const canCut=(part,n,k)=>{
+   const beyond=p=>dot(p,n)>k+eps;
+   const body=solids[parts.indexOf(part)];
+   if(body.some(f=>f.sideCap&&f.p.some(beyond)))return false;
+   for(const bridge of solids.slice(parts.length)){
+    if(bridge.some(f=>f.owners?.includes(part.id)&&f.p.some(beyond)))return false
+   }
+   for(const third of parts){
+    if(third===parent||third===d)continue;
+    const link=third.parent===part.id?third.link:part.parent===third.id?part.link:null;
+    if(!link)continue;
+    const i=third.parent===part.id?link.parentFace:link.childFace;
+    if(part.local.faces[i]?.p.some(p=>beyond(add(p,off(part)))))return false;
+    const other=solids[parts.indexOf(third)];
+    if(!other.some(f=>f.p.some(beyond)))continue;
+    const values=(body,ax)=>body.flatMap(f=>f.p.map(p=>p[ax]));
+    if([0,1,2].every(ax=>{
+     const a=values(body,ax),b=values(other,ax);
+     return Math.max(...a)>=Math.min(...b)-eps&&Math.max(...b)>=Math.min(...a)-eps
+    }))return false
+   }
+   return true
+  };
+  // Exactly coincident domes already have one unchanged exterior.
+  const merged=dist(off(parent),off(d))>eps?planMergedShell(parts,solids,contours):null;
+  if(merged){solids[index]=merged.body;solids[childIndex]=[]}
+  const seat=merged?null:planRoofSeat(parent,d,solids[index],solids[childIndex],contours);
+  const blend=merged||seat?null:planSideBlend(parent,d,solids[index],solids[childIndex],contours,canCut);
+  const bridge=d.dir==='top'&&!seat?buildFreeBridge(parent,d):null;
+  if(blend){solids[index]=blend.parentBody;solids[childIndex]=blend.childBody;solids.push(blend.solid)}
   if(seat){
    if(seat.upper)solids[childIndex]=seat.upper;
    solids.push(seat.collar)
   }
-  if(bridge)solids.push(bridge.faces.map(f=>({...f,id:d.id,owners:[parent.id,d.id]})));
+  if(bridge)for(const piece of bridge.pieces??[bridge.faces])solids.push(piece.map(f=>({...f,id:d.id,owners:[parent.id,d.id]})));
   let kind='bridge';
   if(!seat&&!bridge){
    const a=floor(parent),b=floor(d);
@@ -64,6 +96,8 @@ export function freeExterior(input,contours){
   const wholeFoot=seat||bridge?.roofModule!=null;
   const j={a:d.id,b:parent.id,fa:wholeFoot?null:d.link.childFace,
    fb:seat?null:bridge?.roofModule??d.link.parentFace,kind,depth:d.depth??0,offset:d.offset??0};
+  if(merged)j.mergedShell=merged.info;
+  if(blend)j.sideBlend=blend.info;
   if(seat)j.roofSeat=seat.info;
   else if(bridge?.roofModule!=null)j.roofFallback=true;
   joints.push(j);d.connection=j
@@ -85,6 +119,7 @@ export function freeExterior(input,contours){
   else if(d.connection.kind==='bridge'&&!d.template.transition)d.connection.kind='overlap'
  }
  const edges=contours(faces);
- return {freePlacement:true,parts,faces,edges,bounds,volume,footprint,area:surface,joints,seams:edges.filter(e=>e.seam).length,
+ const m={freePlacement:true,parts,faces,edges,bounds,volume,footprint,area:surface,joints,seams:edges.filter(e=>e.seam).length,
   length:edges.reduce((s,e)=>s+dist(e.a,e.b),0),dim:Object.fromEntries(['w','h','l'].map((k,i)=>[k,bounds[i][1]-bounds[i][0]]))}
+ return m
 }

@@ -1,4 +1,8 @@
 // Shared by scene, inspector and PDF. All use the same set of exterior contours.
+import {checkWalkStrip,minPassageHeight} from './passage-clearance.js';
+import {planQuarterPosts} from './quarter-posts.js';
+import {transitionInventory} from './panel-outline.js';
+import {analyzeDrainage} from './roof-drainage.js';
 import {layout,exterior} from './composition.js';
 import {buildRails} from './rails.js';
 import {buildRailSolids} from './rail-ends.js';
@@ -37,7 +41,16 @@ export function buildFrame(config){
  unsupportedEnds:rails.reduce((s,r)=>s+[r.solid.endAContact,r.solid.endBContact].filter(e=>e?.contactArea===0).length,0),
  affectedSeams:rails.filter(r=>r.seam&&(!r.fit||!r.solid.valid||r.clashes.length||r.noContact||
  [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))).length};
- m.rails=study;return m
+ m.rails=study;
+ for(const j of m.joints){
+  const child=m.parts.find(p=>p.id===j.a),parent=m.parts.find(p=>p.id===j.b);
+  if(!child?.link||child.dir==='top'||!parent||!['overlap','touch'].includes(j.kind)||Math.abs(child.y-parent.y)>1e-7)continue;
+  const from=[parent.x,parent.y,parent.z],to=[child.x,child.y,child.z];
+  if(Math.hypot(to[0]-from[0],to[2]-from[2])<1e-6)continue;
+  j.passageClearance={...checkWalkStrip({from,to},m.faces,rails,.8),width:.8,min:minPassageHeight}
+ }
+ m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):null;
+ m.transitions=transitionInventory(m);m.drainage=analyzeDrainage(m);return m
 }
 
 // Scope the joint inspector to the selected pair and rails entering its nodes.

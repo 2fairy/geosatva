@@ -49,6 +49,9 @@
           <summary><span data-icon="shape" aria-hidden="true"></span>Форма <span class="stage-value" id="formValue"></span></summary>
           <div class="stage-content">
             <div id="dimensions"></div>
+            <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять середину</label>
+            <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре деревянные стойки</label>
+            <small id="postInfo" hidden></small>
             <small id="sizeError" role="status" hidden></small>
             <small id="templateInfo"></small>
           </div>
@@ -60,6 +63,7 @@
             <div id="jointAngle"></div>
             <div id="jointDepth"></div>
             <div id="jointOffset"></div>
+            <button type="button" class="linkbtn" id="snapJoint" hidden>Состыковать купола</button>
             <small id="jointInfo" role="status"></small>
             <button type="button" class="linkbtn notice" id="inspectConflict" hidden></button>
             <small id="travelHint">Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.</small>

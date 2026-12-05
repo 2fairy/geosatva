@@ -18,13 +18,14 @@ export class ExteriorStage extends Stage{
  this.activeWood=this.wood.map(m=>{const c=m.clone();c.color.multiply(new T.Color(0xffdfaa));return c});
  this.selectedAxis=new T.LineBasicMaterial({color:0xffe366,depthTest:false});
  this.contactMaterial=new T.MeshBasicMaterial({color:0x59deff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
+ this.postWood=this.wood[0].clone();this.postWood.color.setHex(0xb28762);this.postWood.side=T.DoubleSide;
  this.seamWood=this.wood.map(m=>{const c=m.clone();c.color.setHex(0x4bbcaf);return c});
  this.fills=[0x47675c,0x557064].map(color=>new T.MeshStandardMaterial({color,roughness:.96,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
  }
  setCutaway(on){
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.contactMaterial]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
  }
@@ -55,19 +56,26 @@ export class ExteriorStage extends Stage{
  // The same exposed surfaces support picking in either display mode.
  const buffers=new Map();for(const f of m.faces){const arr=buffers.get(f.id)||[];for(let i=1;i<f.p.length-1;i++)arr.push(...f.p[0],...f.p[i],...f.p[i+1]);buffers.set(f.id,arr)}
  for(const [id,arr] of buffers){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();const obj=new T.Mesh(geom,this.fills[+(id===selected)]);obj.userData.id=id;obj.receiveShadow=true;obj.castShadow=false;g.add(obj);this.candidates.push(obj)}
+ const middle=new Set(m.faces.filter(f=>f.middle).map(f=>f.faceKey));
  const batches=new Map(),bad=buffer();
  for(const r of m.rails.rails){
   if(!r.solid.valid){bad.positions.push(...r.a,...r.b);bad.edgeIds.push(r.index);continue}
-  const owners=r.owners,variant=r.index%4,warn=r.clashes.length>0||!r.fit||r.noContact>0,key=[owners.join('/'),variant,+warn].join(':');
-  if(!batches.has(key))batches.set(key,{...buffer(),owners,variant,warn});addRail(batches.get(key),r)
+  const owners=r.owners,variant=r.index%4,warn=r.clashes.length>0||!r.fit||r.noContact>0,insert=r.signature.split(',').some(k=>middle.has(k)),key=[owners.join('/'),variant,+warn,+insert].join(':');
+  if(!batches.has(key))batches.set(key,{...buffer(),owners,variant,warn,insert});addRail(batches.get(key),r)
  }
- for(const b of batches.values()){const mesh=new T.Mesh(geometry(b),this.wood[b.variant]);mesh.userData={owners:b.owners,variant:b.variant,warn:b.warn,edgeIds:b.edgeIds};mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);this.candidates.push(mesh)}
+ for(const b of batches.values()){const mesh=new T.Mesh(geometry(b),this.wood[b.variant]);mesh.userData={owners:b.owners,variant:b.variant,warn:b.warn,insert:b.insert,edgeIds:b.edgeIds};mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);this.candidates.push(mesh)}
  if(bad.edgeIds.length){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(bad.positions,3));
   const line=new T.LineSegments(geom,this.badAxis);line.userData={lines:bad.edgeIds};g.add(line);this.candidates.push(line)}
+ for(const post of m.postStudy?.posts??[]){
+  const b=buffer();for(const f of post.surfaces)for(let i=1;i<f.length-1;i++)for(const p of [f[0],f[i],f[i+1]]){
+   b.positions.push(...p);b.uv.push(p[1],(p[0]+p[2])*4)
+  }
+  const mesh=new T.Mesh(geometry(b),this.postWood);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
+ }
  this.setWaterView(this.waterView);this.selectDome(selected);this.fit(!this.started||fit);this.started=true;
  }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.lines)continue;
- if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1?this.seamWood:this.activeWood):this.wood)[d.variant]}
+ if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1||d.insert?this.seamWood:this.activeWood):this.wood)[d.variant]}
  else obj.material=this.fills[+(d.id===id)]}this.draw()}
  selectRail(index){
  if(this.contacts){this.group.remove(this.contacts);this.contacts.geometry.dispose();this.contacts=null}

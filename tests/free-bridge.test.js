@@ -107,14 +107,14 @@ test('соосный торцевой контакт не добавляет о�
  assert.ok(dist(mean(solid.rings[0]),mean(solid.rings[1]))>0);
 });
 
-test('разные купола при нулевом зазоре выставляют наружу панели перехода',()=>{
+test('нулевой зазор у разноразмерных куполов не порождает отдельный тоннель',()=>{
  const config=preset('row',2,true);
  Object.assign(config.nodes[1],{w:4.5,h:2.7,l:5.2});
  const parts=layout(config),solid=buildFreeBridge(...parts);
  assert.equal(solid.kind,'inset');
  const model=exterior(parts);
- assert.ok(model.faces.some(f=>f.kind==='transition'));
- assert.ok(model.edges.some(e=>e.signature.includes(solid.id)));
+ assert.equal(model.joints[0].kind,'touch');
+ assert.ok(!model.edges.some(e=>e.signature.includes(solid.id)));
 });
 
 test('объёмное наложение использует оболочки, ручная пара граней сохраняет запрос',()=>{

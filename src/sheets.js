@@ -1,21 +1,13 @@
 // Planar panel outlines for the report. The member list uses exactly the edges drawn in 3D.
 import {sub,dot,cross,unit,dist,mean} from './geometry.js';
-const key=p=>p.map(x=>Math.round(x*1e6)).join('/');
-function singleLoop(edges,n){
- const graph=new Map();for(const e of edges)for(const [a,b] of [[e.a,e.b],[e.b,e.a]]){const k=key(a);if(!graph.has(k))graph.set(k,[]);graph.get(k).push(b)}
- if(!edges.length||[...graph.values()].some(list=>list.length!==2))return;
- const pts=[edges[0].a];let prev=null,next=edges[0].a;
- do{const k=key(next),choices=graph.get(k);next=choices.find(p=>key(p)!==prev);prev=k;if(!next||pts.length>edges.length)return;if(key(next)!==key(pts[0]))pts.push(next)}while(key(next)!==key(pts[0]));
- if(pts.length!==edges.length)return;
- const sum=pts.reduce((a,p,i)=>a+dot(cross(sub(p,pts[0]),sub(pts[(i+1)%pts.length],pts[0])),n),0);
- if(sum<0)pts.reverse();return pts
-}
+import {singleLoop,cornerFamily} from './panel-outline.js';
 export function catalogue(m){
  const items=new Map();for(const f of m.faces){if(f.bottom)continue;let p=items.get(f.faceKey);if(!p){p={owner:f.id,kind:f.kind,n:f.n,fragments:[],edges:[]};items.set(f.faceKey,p)}p.fragments.push(f.p)}
  for(const e of m.edges)for(const id of e.signature.split(','))items.get(id)?.edges.push(e);
  const groups=new Map();
  for(const [id,p] of items){
  const ring=p.fragments.length===1?p.fragments[0]:singleLoop(p.edges,p.n);let sig='unique/'+id;
+ if(p.kind==='transition')p.family=cornerFamily(ring,p.n);
  if(ring){const tokens=ring.map((v,i)=>{const a=sub(ring[(i+ring.length-1)%ring.length],v),b=sub(ring[(i+1)%ring.length],v);
  return Math.round(dist(v,ring[(i+1)%ring.length])*1e6)+':'+Math.round(Math.atan2(dot(cross(a,b),p.n),dot(a,b))*1e7)});
  const cycle=tokens.map((_,i)=>tokens.slice(i).concat(tokens.slice(0,i)).join('|'));sig=p.kind+'/'+cycle.sort()[0];

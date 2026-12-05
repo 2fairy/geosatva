@@ -1,8 +1,8 @@
 import {preset, append, resizeCount} from './composition.js';
+import {directDock} from './direct-dock.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
-import {analyzeDrainage} from './roof-drainage.js';
 import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
@@ -15,7 +15,7 @@ const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side'].includes(demo);
+const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
@@ -252,6 +252,8 @@ $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
   edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
 };
+$('#extendMiddle').onchange=e=>edit(()=>{node().extendMiddle=e.target.checked});
+$('#quarterPosts').onchange=e=>edit(()=>{node().quarterPosts=e.target.checked});
 $('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked});
 function syncWaterView(){
   $('#waterView').checked=waterView;
@@ -263,7 +265,7 @@ $('#stockScale').onchange = e => edit(() => { c.stock.proportional = e.target.ch
 $('#stockCompensate').onchange = e => edit(() => { c.stock.compensate = e.target.checked; });
 function hexLengths(part) {
   let min = Infinity, max = 0;
-  for (const {kind, p} of part.local.faces) if (kind === 'hex') {
+  for (const {kind, p, id} of m.faces) if (id===part.id && kind === 'hex') {
     for (const [i, a] of p.entries()) {
       const length = dist(a, p[(i + 1) % p.length]);
       min = Math.min(min, length);
@@ -281,6 +283,8 @@ function sync() {
     pickerForJoint.options[i]?.value !== id || pickerForJoint.options[i]?.textContent !== label))
     pickerForJoint.replaceChildren(...links.map(([id, label]) => new Option(label, id)));
   if (link) pickerForJoint.value = link.id;
+  $('#extendMiddle').checked=node().extendMiddle===true;
+  $('#quarterPosts').checked=node().quarterPosts===true;$('#postOption').hidden=c.nodes.length!==1;
   const crossSection = c.stock.width + ',' + c.stock.depth;
   $('#stockPreset').value = [...$('#stockPreset').options].some(opt => opt.value === crossSection) ? crossSection : 'custom';
   $('#stockScale').checked = c.stock.proportional;
@@ -402,25 +406,45 @@ function render() {
     lines.push('Габариты в сцене ' + ['w','l','h'].map(k => format(part.assembledDimensions[k])).join(' × ') + ' м');
   if (Number.isFinite(s.min)) lines.push('Стороны шестиугольников ' + format(s.min * 1000, 0) + '–' + format(s.max * 1000, 0) + ' мм'
     + (grid?.target ? ' · ориентир ' + format(grid.target * 1000, 0) + ' мм' : ''));
-  if(t.cut||t.transition)lines.push('Подрезанные модули '+(t.cut||0)+' · Грани перехода '+(t.transition||0));
+  const extension=part.local.extension;
+  if(extension?.added>1e-5){
+    const panels=extension.panelSizes;
+    lines.push('Вставка '+format(extension.added)+' м'+(panels?' · крупнейшая панель вставки '+format(panels.middle.maxArea)+' м²':''));
+    if(panels&&!panels.within)lines.push('Размеры панели выходят за ориентир исходного купола.');
+  }
+  $('#postInfo').hidden=!m.postStudy;
+  if(m.postStudy)$('#postInfo').textContent=m.postStudy.posts.length?'Четыре стойки у четвертей плана. Сдвиг до реек · '+format(m.postStudy.posts[0].displacement*100,0)+' см. Необходимость и сечение требуют расчёта.':'Для этой формы четыре подходящих места опирания не найдены.';
+  if(t.cut||t.transition)lines.push('Подрезанные модули '+(t.cut||0)+' · Доборные панели '+(t.transition||0));
   if (grid?.atLimit) lines.push('Достигнут предел числа блоков. Диапазон сторон может вырасти.');
   $('#templateInfo').replaceChildren(...lines.flatMap((line, i) => i ? [document.createElement('br'), line] : [line]));
 
   const link = jointNode();
   const current = link ? jointPart() : part;
   const message = $('#jointInfo'), j=current?.connection;
-  message.textContent=({bridge:'Построен переход между выбранными гранями.',contained:'Купол целиком внутри другого. Видна общая наружная оболочка.',overlap:'Общий объём. Внутренние грани убраны.',touch:'Купола соприкасаются.',open:'Проёмы разнесены. Не удалось построить объёмный переход.'})[j?.kind]
+  message.textContent=({bridge:'Построен переход между выбранными гранями.',contained:'Купол целиком внутри другого. Видна общая наружная оболочка.',overlap:'Общий объём. Внутренние грани убраны.',touch:'Купола соприкасаются.',open:'Купола стоят отдельно.'})[j?.kind]
     ?? 'Добавьте соседний купол, чтобы настроить стык.';
-  if(j?.sideBlend)message.textContent='Общий объём. Свод соединяет два поперечных сечения куполов.';
-  if(j?.sidePassage)message.textContent='Проход между куполами. Кромки проёмов отнесены внутрь по скатам.';
+  if(j?.sideBlend?.kind==='module-band')message.textContent='Общий объём с поясом из целых модулей и доборных панелей.';
+  else if(j?.sideBlend)message.textContent='Общий объём. Свод между сечениями · '+format(j.sideBlend.span)+' м.';
+  if(j?.mergedShell)message.textContent='Единый купол по общим габаритам. Сетка перестроена. Отклонение от двух исходных поверхностей по лучам до '+format(j.mergedShell.shape.maxRay*1000,0)+' мм.';
+  const forms=j&&m.transitions.byJoint.get([j.a,j.b].sort((a,b)=>a-b).join('/'));
+  if(forms&&current?.dir!=='top')message.textContent+=forms.hex||forms.pent
+    ? ' В стыке · шестиугольных '+forms.hex+', пятиугольных '+forms.pent+', других '+forms.other+'.'
+    : ' Доборных панелей · '+forms.other+'.';
   if(j?.kind==='bridge' && j.roofSeat)message.textContent=j.roofSeat.raised
     ? 'Обвязка по сечению на '+format(j.roofSeat.raised,2)+' м выше основания · '+j.roofSeat.sides+' сторон.'
     : (j.roofSeat.overhang?'Наклонная обвязка по всему основанию · ':'Обвязка по всему основанию · ')+j.roofSeat.sides+' сторон.';
   else if(j?.roofFallback && j.kind==='bridge')message.textContent='Переход от грани крыши. Обвязка с уклоном наружу здесь не подобрана.';
+  if(j?.passageClearance){
+    const v=j.passageClearance,cm=Math.floor((v.height+1e-8)*100);
+    message.textContent+=v.ok?' Проход шириной 80 см · высота в свету '+cm+' см.':cm>0?' На ширине 80 см просвет '+cm+' см. Нужно 220 см.':'Проход 80 × 220 см между центрами не подтверждён.';
+  }
+  $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.passageClearance?.ok===false);
+  $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':'Подобрать просвет 220 см';
+  if($('#snapJoint').dataset.missed){message.textContent+=' При этом смещении стык не подобран.';delete $('#snapJoint').dataset.missed}
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
   if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
   $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
-  $('#manualDock').hidden=!link;$('#travelHint').hidden=!link;
+  $('#manualDock').hidden=!link||current?.dir!=='top';$('#travelHint').hidden=!link;
   if(link&&current?.link){
     const selectOptions=(id,data,value)=>{
       const el=$(id);
@@ -474,7 +498,6 @@ function update() {
     frame = 0;
     try {
       const current=buildFrame(c);
-      current.drainage=analyzeDrainage(current);
       selectedRail=remapRail(m,current,selectedRail);m=current;
       if(openSeam){openSeam=false;
         const score=r=>Math.min(...[r.solid.endAContact,r.solid.endBContact].map(end=>end?.contactRatio??1));
@@ -534,6 +557,14 @@ for(const [id,key] of [['#pickPortA','parentFace'],['#pickPortB','childFace']])
   };
 window.addEventListener('keydown',e=>{if(e.key==='Escape')stage?.endPortPick()});
 $('#manualDock').addEventListener('toggle',()=>{if(!$('#manualDock').open)stage?.endPortPick()});
+// Bring separated ground domes together while keeping both original sizes.
+function snap(n){
+ const fit=directDock(c,n.id);if(!fit)return false;
+ n.depth=fit.depth;delete n.parentFace;delete n.childFace;return true
+}
+$('#snapJoint').onclick=()=>{const n=jointNode();if(n){
+ edit(()=>{if(!snap(n))$('#snapJoint').dataset.missed='true'});
+}};
 $('#domeSelect').onchange = e => select(+e.target.value);
 $('#jointSelect').onchange = e => select(+e.target.value);
 for (const el of $('#presets').children) el.onclick = () => edit(() => {
@@ -545,7 +576,7 @@ for (const el of $('#presets').children) el.onclick = () => edit(() => {
 });
 for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop', 'top']])
   $('#' + id).onclick = () => edit(() => {
-    active = append(c, dir, active).id;
+    const added=append(c,dir,active);if(dir!=='top')snap(added);active=added.id;
     $('#jointSettings').open = true;
     selectedRail = null;
   });

@@ -41,19 +41,47 @@ export async function makeReport(m,{edgeIndex=null}={}){
  const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Ширина × длина × высота',[m.dim.w,m.dim.l,m.dim.h].map(x=>fmt(x,2)).join(' × ')+' м'],['Основание на земле',fmt(m.footprint,2)+' м²'],['Площадь блоков',fmt(m.area,2)+' м²'],['Объём огибающей',fmt(m.volume,2)+' м³'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=45+i*16;text(k,200,y,8,muted);text(v,200,y+7,13);line([200,y+10],[282,y+10])});
  head('Состав куполов','БЛОКИ');const xs=[14,35,102,142,177,208,248];
- ['Купол','Габарит в сборке, м','6 углов','5 углов','Половины','Сближ., м','Сдвиг, м'].forEach((t,i)=>text(t,xs[i],50,10,muted));
+ const merged=m.joints.find(j=>j.mergedShell)?.mergedShell;
+ ['Купол',merged?'Исходный габарит, м':'Габарит в сборке, м','6 углов','5 углов','Половины','Сближ., м','Сдвиг, м'].forEach((t,i)=>text(t,xs[i],50,10,muted));
  m.parts.forEach((p,j)=>{const y=65+j*12,d=p.assembledDimensions||p;
   [p.id,[d.w,d.l,d.h].map(v=>fmt(v,2)).join(' × '),p.template.hex,p.template.pent,p.template.half,
    p.link?fmt(p.link.depth,2):p.joint==='joined'?fmt(p.jointDepth?.applied??0,2):'—',
    p.link?fmt(p.link.offset,2):p.joint==='joined'?fmt(p.jointOffset?.applied??0,2):'—'].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
+ if(merged)text('Единая сетка по наружным габаритам. Максимальное измеренное по лучам отклонение от исходной оболочки '+fmt(merged.shape.maxRay*1000,0)+' мм.',14,151,9,muted);
  if(m.drainage){
   const {flatFaces,basins}=m.drainage.counts;
   text('Сток по плоскостям · горизонтальных граней '+flatFaces+'  /  низин без выхода '+basins+'. Покрытие и водоотвод не рассчитаны.',14,158,9,muted);
  }
  const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
  if(m.freePlacement)text('Подрезанных модулей '+cat.items.filter(p=>p.kind==='cut').length+'     /     Панелей переходов и верхнего основания '+cat.items.filter(p=>p.kind==='transition').length,14,166,10,muted);
+ if(m.transitions){const t=m.transitions.total;if(t.hex+t.pent+t.other)text('Контуры перехода · 6 углов '+t.hex+'   /   5 углов '+t.pent+'   /   другие '+t.other,14,171,9,muted)}
  text((m.freePlacement?'Связей между куполами: ':'Совмещено контуров: ')+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
  text('Размеры относятся к модели. Соединения между куполами требуют отдельного проекта.',14,182,9,muted);
+ const routes=m.joints.filter(j=>j.passageClearance);
+ if(routes.length){
+  head('Просвет в прямом стыке','ПРОХОДЫ');
+  text('Проверка полосы 80 см между центрами. Требуемая высота от пола до оболочки и реек 220 см.',14,45,10,muted);
+  text('Ширина 80 см принята для эскиза. Отделка и чистый пол не учтены.',14,52,9,muted);
+  for(const [i,j] of routes.entries()){
+   const c=j.passageClearance,y=66+i*13;text('Купола '+j.b+' и '+j.a,14,y,11);
+   text(Number.isFinite(c.height)&&c.height>0?'Просвет '+Math.floor((c.height+1e-8)*100)+' см'+(c.ok?'':' · ниже 220 см'):'Проход по полосе не подтверждён',100,y,11);line([14,y+3],[280,y+3])
+  }
+ }
+ if(m.postStudy){
+  head('Деревянные стойки','ЭСКИЗ РАСПОЛОЖЕНИЯ');
+  text('Места опирания вблизи четвертей плана. Необходимость, сечение и крепления требуют отдельного расчёта.',14,45,10,muted);
+  if(!m.postStudy.posts.length)text('Четыре подходящих места опирания не найдены.',14,65,11);
+  else {
+   const project=p=>[p[0],p[2]],plan=fit(m.faces.flatMap(f=>f.p.map(project)),[18,58,118,110]);
+   for(const e of m.edges)line(plan(project(e.a)),plan(project(e.b)),rule,.24);
+   for(const [i,p] of m.postStudy.posts.entries()){
+    const [x,y]=plan(project(p.base));doc.setFillColor(...green);doc.circle(x,y,1.8,'F');text(i+1,x+3,y,9,green);
+    text('Стойка '+(i+1)+'   /   '+fmt(p.width)+' × '+fmt(p.depth)+' мм',151,66+i*21,11);
+    text('Высота по оси '+fmt(p.height*1000,0)+' мм · рейка '+(p.railIndex+1),151,73+i*21,9,muted)
+   }
+  }
+  text('Стойки показаны отдельно от ведомости реек оболочки. Отметки измерены от плоскости земли.',14,180,9,muted);
+ }
  railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,muted,green,paper});
  head('План и вид с торца','ГАБАРИТЫ');
  for(const [i,[dir,title,dim]] of [[[0,1,0],'План сверху',m.dim.l],[[0,0,1],'Вид с торца',m.dim.h]].entries()){
@@ -73,7 +101,7 @@ export async function makeReport(m,{edgeIndex=null}={}){
  for(const g of cat.groups){const p=g.sample,project=basis(p.n),map=fit(p.fragments.flatMap(f=>f.map(project)),[24,55,142,107]);
  const owners=[...new Set(g.items.map(p=>p.owner))].join(', ');
  for(let start=0;start<Math.max(1,p.edges.length);start+=16){
- head(({hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина шестиугольника',cut:'Подрезанный модуль',transition:'Панель перехода'}[p.kind])+' '+g.label,'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
+ head(({hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина шестиугольника',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind])+' '+g.label,'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
  for(const f of p.fragments)poly(f.map(q=>map(project(q))),paper);
  for(const [i,e] of p.edges.entries()){const a=map(project(e.a)),b=map(project(e.b));line(a,b,green,.55);
  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;doc.setFillColor(255,255,255);doc.circle(x,y,2.4,'F');text(i+1,x,y+.9,7,green,'center')}
