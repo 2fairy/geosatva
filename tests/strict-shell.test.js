@@ -43,3 +43,20 @@ test('a three-metre overlap keeps both the roof cells and ground rails compact',
   assert.ok(area<=3.3)
  }
 });
+
+import {buildFrame} from '../src/model.js';
+test('extended pair closes at 1.35 m and adjacent depths, retaining both controls',()=>{
+ const {c}=makeDemo('pair');c.strictPanels=true;c.stock={width:95,depth:45};
+ c.nodes[1].id=4;c.serial=4;
+ for(const depth of [1.25,1.35,1.45]){
+  c.nodes[1].depth=depth;
+  const m=buildFrame(c),v=m.rails.validation;
+  assert.ok(m.strictPanels.complete);assert.equal(m.strictPanels.openEdges,0);
+  assert.deepEqual([v.invalid,v.clashes,v.noContact,v.unsupportedEnds],[0,0,0,0]);
+  assert.deepEqual(m.parts.map(p=>p.id),[1,4]);
+  const [fit]=m.strictPanels.unified;
+  assert.ok(fit.boundsChange.every(d=>d<1e-6)&&Math.abs(fit.footprintChange)<=.10&&Math.abs(fit.volumeChange)<=.13);
+  assert.ok(m.faces.every(f=>[5,6].includes(f.p.length)));
+  if(depth===1.35)assert.deepEqual([m.dim.w,m.dim.l,m.dim.h].map(x=>+x.toFixed(2)),[10.08,7.85,3.2]);
+ }
+});

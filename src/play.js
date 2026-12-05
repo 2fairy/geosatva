@@ -21,7 +21,7 @@ let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='s
 let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
-const sample = experiment || !!trial || ['long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
+const sample = experiment || !!trial || ['pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);

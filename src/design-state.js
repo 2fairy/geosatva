@@ -14,9 +14,10 @@ export function migrateComposition(source){
 }
 
 export function makeDemo(name){
- const c=name==='branch'?preset('row',3,true):name==='mixed'?preset('temple',4,true):['rain','lantern','seat'].includes(name)?preset('temple',2,true):['joints','catchment','close'].includes(name)?preset('court',4,true):preset('row',name==='blend'?3:['depth','bridge','side'].includes(name)?2:1,true);
+ const c=name==='branch'?preset('row',3,true):name==='mixed'?preset('temple',4,true):['rain','lantern','seat'].includes(name)?preset('temple',2,true):['joints','catchment','close'].includes(name)?preset('court',4,true):preset('row',name==='blend'?3:['depth','bridge','side','pair'].includes(name)?2:1,true);
  if(['rain','catchment','side'].includes(name)||name==null)c.shedCrown=true;
  if(['extend','rounded'].includes(name)){Object.assign(c.nodes[0],{w:8,l:6,h:3.2,extendMiddle:name==='extend'});c.shedCrown=true}
+ if(name==='pair'){c.shedCrown=true;for(const n of c.nodes)n.extendMiddle=true;Object.assign(c.nodes[1],{depth:1.35,bearing:0,offset:0})}
  if(name==='long'){Object.assign(c.nodes[0],{w:12.2,l:5.75,h:3.2,extendMiddle:true});c.shedCrown=true}
  if(name==='low'){Object.assign(c.nodes[0],{w:9.95,l:7.2,h:2.25,extendMiddle:true});c.shedCrown=true}
  if(name==='close'){c.shedCrown=true;for(const n of c.nodes){n.w=8;n.l=6;if(n.parent)n.depth=n.id===3?2.37:2.52}}

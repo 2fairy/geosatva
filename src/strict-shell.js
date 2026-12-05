@@ -126,7 +126,10 @@ export function planStrictShell(parts,solids,contours){
  // Design limits, not workshop tolerances. An inward change is limited to
  // three tenths of one native hex side. Filling the saddle between two caps
  // can use up to four fifths of a side, bounded by the overall footprint.
- const maxIn=Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
+ // With middle extension enabled, a pair can fill its saddle by up to
+ // one module. Keep the same global volume, footprint and panel limits.
+ const pair=parts.length===2&&parts.some(p=>p.extendMiddle);
+ const maxIn=pair?Math.min(.4*moduleEdge,.06*Math.min(dims[0],dims[2])):Math.min(.30*moduleEdge,.055*Math.min(dims[0],dims[2])),maxOut=pair?Math.min(moduleEdge,.14*Math.min(dims[0],dims[2])):Math.min(.80*moduleEdge,.11*Math.min(dims[0],dims[2]));
  const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2'])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
