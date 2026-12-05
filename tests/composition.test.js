@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {preset,layout,exterior,append,resizeCount,strictInside} from '../src/composition.js';
 const near=(a,b,t=1e-6)=>assert.ok(Math.abs(a-b)<t,a+' != '+b);
-test('один купол сохраняет исходные контуры без секционных перемычек',()=>{const c=preset('row',1),m=exterior(layout(c));assert.equal(m.faces.length,26);assert.equal(m.edges.length,75);assert.equal(m.seams,0)});
+test('один купол сохраняет исходные контуры без секционных перемычек',()=>{const c=preset('row',1),m=exterior(layout(c));assert.equal(m.faces.length,25);assert.equal(m.edges.length,72);assert.equal(m.seams,0)});
 test('при разведении площади складываются, при соединении внутри нет открытых полигонов, есть единый шов',()=>{
  const c=preset('row',2),parts=layout(c);parts[1].x+=20;const apart=exterior(parts);
  c.join=1.1;const joined=exterior(layout(c));assert.ok(joined.area<apart.area);assert.ok(joined.seams>0);
@@ -32,7 +32,7 @@ test('секции одного купола: неизменные торцы и
  for(const e of m.edges)if(Math.max(e.a[1],e.b[1])>1e-6)assert.equal(e.signature.split(',').length,2,'открытая или кратная кромка');
  }
  near(two.dim.l,11);near(five.dim.l,21.5);near(five.dim.w,5.7);near(five.dim.h,4.1);
- assert.equal(two.faces.length-one.faces.length,16);
+ assert.equal(two.faces.length-one.faces.length,17);
  for(const k of ['volume','area','footprint','length'])near(five[k]-one[k],4*(two[k]-one[k]))
 });
 test('сочетание секционного и свободного куполов: стык без внутренних рёбер и лишнего объёма',()=>{
@@ -40,4 +40,15 @@ test('сочетание секционного и свободного купо
  assert.ok(m.seams>0);assert.ok(m.volume<parts.reduce((s,d)=>s+exterior([d]).volume,0));
  for(const e of m.edges){const mid=e.a.map((v,i)=>(v+e.b[i])/2);assert.ok(!m.parts.some(d=>strictInside(d,mid)))}
  const duplicate=exterior([parts[0],{...parts[0],id:99}]),single=exterior([parts[0]]);for(const k of ['volume','area','length','footprint'])near(duplicate[k],single[k]);
+});
+test('каждому ребру отдельного купола соответствует зеркальное по ширине и длине',()=>{
+ const c=preset('row',1),key=p=>p.map(x=>Math.round(x*1e6)).join('/'),edge=(a,b)=>[key(a),key(b)].sort().join('|');
+ Object.assign(c.nodes[0],{w:5.7,h:4.1,l:7.5});
+ for(const bays of [undefined,1,2,3,4,5]){c.nodes[0].bays=bays;const m=exterior(layout(c)),edges=new Set(m.edges.map(e=>edge(e.a,e.b)));
+ for(const axis of [0,2]){const flip=p=>p.map((x,i)=>i===axis?-x:x);for(const {a,b} of m.edges)assert.ok(edges.has(edge(flip(a),flip(b))),'нет зеркального ребра, режим '+bays+' ось '+axis)}
+ }
+});
+test('при переходе в первую секцию в цельных ячейках не появляются балки',()=>{
+ const c=preset('row',1),free=exterior(layout(c));c.nodes[0].bays=1;const one=exterior(layout(c));
+ near(one.length,free.length);assert.equal(one.edges.length,free.edges.length);near(one.area,free.area);near(one.volume,free.volume);
 });

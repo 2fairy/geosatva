@@ -1,6 +1,6 @@
 // Exterior study in metres. Only original cell boundaries and real surface intersections survive.
 import {build,defaults,add,sub,mul,dot,cross,mag,unit,mean,dist} from './geometry.js';
-import {sectionShell,totalLength} from './section-shell.js';
+import {sectionShell,totalLength,symmetricShape} from './section-shell.js';
 const E=1e-8,cache=new Map(),pal=(id,parent,dir,w=6,l=6,h=3.2)=>({id,parent,dir,w,l,h});
 export function preset(type,n=type==='temple'?6:type==='court'?4:2){
  const c={type,join:.9,nodes:[pal(1,0,'root')],serial:1};resizeCount(c,n);return c;
@@ -20,7 +20,7 @@ export function resizeCount(c,n){while(c.nodes.length<n)append(c);if(c.nodes.len
 function base(w,l,h,bays){
  const key=[w,l,h,bays||0].join('/');if(cache.has(key))return cache.get(key);
  if(cache.size>80)cache.clear();if(bays){const r=sectionShell(w,l,h,bays);cache.set(key,r);return r}
- const m=build({...defaults,w,l,h}),faces=m.panels.map(f=>({p:f.p.map(v=>mul(v,.001)),n:f.n})),floor=m.floor.map(v=>mul(v,.001));
+ const m=build({...defaults,w,l,h},symmetricShape),faces=m.panels.map(f=>({p:f.p.map(v=>mul(v,.001)),n:f.n})),floor=m.floor.map(v=>mul(v,.001));
  const r={faces,floor};if(cache.size>80)cache.clear();cache.set(key,r);return r;
 }
 const cells=local=>local.cells||[local];
@@ -94,7 +94,7 @@ function contours(faces){
 }
 export function exterior(input){
  const parts=input.map(d=>{const off=[d.x,d.y,d.z];const solids=cells(d.local).map((cell,j)=>{
- const floor=cell.floor.map(p=>add(p,off)),faces=cell.faces.map((f,i)=>({faceKey:[d.id,j,i].join('/'),id:d.id,n:f.n,p:f.p.map(p=>add(p,off))}));
+ const floor=cell.floor.map(p=>add(p,off)),faces=cell.faces.map((f,i)=>({faceKey:f.panelId?d.id+'/'+f.panelId:[d.id,j,i].join('/'),id:d.id,n:f.n,p:f.p.map(p=>add(p,off))}));
  const bottom={id:d.id,faceKey:[d.id,j,'base'].join('/'),n:[0,-1,0],p:floor,bottom:true};
  if(dot(cross(sub(floor[1],floor[0]),sub(floor[2],floor[0])),bottom.n)<0)bottom.p=[...floor].reverse();
  const planes=[...faces,bottom,...(cell.caps||[]).map(pl=>({...pl,p:[add(pl.p[0],off)]}))];

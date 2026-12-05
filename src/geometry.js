@@ -37,15 +37,15 @@ export function frame(p,w,t){
  const valid=flat<0.01&&gap<0.01&&boards.every(b=>b.short>0.01&&inward.every((d,i)=>dot(sub(b.verts[3],p[i]),d)>=w-.01));
  return {boards,n,p,flat,gap,valid};
 }
-export function build(s){
+export function build(s,source=shape){
  const y=s.cut/100;
- const clipped=shape.map(p=>clip(p,y));
+ const clipped=source.map(p=>clip(p,y));
  const all=clipped.flat(),ext=[0,1,2].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]);
  const map=p=>p.map((x,i)=>(x-(i===1?y:(ext[i][1]+ext[i][0])/2))*1000*[s.w,s.h,s.l][i]/(ext[i][1]-ext[i][0]));
  const panels=[],boards=[],edges=new Map(),floorMap=new Map();
  clipped.forEach((poly,ix)=>{
  if(poly.length<3)return;const f=frame(poly.map(map),s.breadth,s.thick);
- f.id='М'+String(ix+1).padStart(2,'0');f.clipped=shape[ix].some(p=>p[1]<y);f.origin=shape[ix].length;f.center=mean(f.p);panels.push(f);
+ f.id='М'+String(ix+1).padStart(2,'0');f.clipped=source[ix].some(p=>p[1]<y);f.origin=source[ix].length;f.center=mean(f.p);panels.push(f);
  f.boards.forEach((b,i)=>{const j=(i+1)%poly.length,k=edgeKey(poly[i],poly[j]);
  b.id=f.id+'·'+String(i+1).padStart(2,'0');b.index=i;b.face=f;b.ground=poly[i][1]===y&&poly[j][1]===y;
  b.center=mean(b.verts);if(f.valid)boards.push(b);

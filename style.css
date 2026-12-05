@@ -18,3 +18,5 @@
 @media(max-width:650px){.play-hud{right:12px;left:12px;flex-wrap:wrap}}
 
 #sectionDimensions .row{margin-top:10px}#bayNote{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+
+.play-footer #sheetsPdf{display:block;width:100%;margin:0 0 7px}.play-footer #pdfStatus:not(:empty){display:block;font-size:11px;margin:4px 0}

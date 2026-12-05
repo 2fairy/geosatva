@@ -33,7 +33,7 @@ function sync(){const jmax=joinMax();c.join=Math.min(c.join,jmax);
  ct.range.style.setProperty('--fill',100*(v-ct.min)/(max-ct.min)+'%');ct.range.setAttribute('aria-valuetext',f(v,3)+' '+ct.unit)}
  const n=node(),locked=!!n.bays;$('#dimensions').hidden=locked;$('#sectionDimensions').hidden=!locked;
  for(const btn of $('#lengthMode').children)btn.setAttribute('aria-pressed',String((btn.dataset.bays==='on')===locked));
- if(locked){$('#bayLength').textContent=f(totalLength(n),3)+' м';$('#bayNote').textContent='Шаг '+f(bayStep(n),3)+' м · 16 ячеек на секцию';controls.bays.range.setAttribute('aria-valuetext',n.bays+' шт., длина '+f(totalLength(n),3)+' м')}
+ if(locked){$('#bayLength').textContent=f(totalLength(n),3)+' м';$('#bayNote').textContent='Шаг '+f(bayStep(n),3)+' м';controls.bays.range.setAttribute('aria-valuetext',n.bays+' шт., длина '+f(totalLength(n),3)+' м')}
  $('#growLeft').disabled=$('#growRight').disabled=c.nodes.length>=8;const occupied=c.nodes.some(n=>n.parent===active&&n.dir==='top');$('#growTop').disabled=occupied||c.nodes.length>=8;$('#growTop').title=occupied?'Здесь уже есть верхний купол':'Добавить сверху на выбранный купол';$('#undo').disabled=!history.length;
  document.querySelectorAll('#presets button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.form===c.type)));
  const pick=$('#domeSelect');pick.replaceChildren(...c.nodes.map(n=>new Option((n.dir==='top'?'Верхний':'Купол')+' '+n.id,n.id)));pick.value=active;
@@ -58,3 +58,9 @@ let cutaway=false;try{cutaway=localStorage.getItem('gran-play-cutaway')==='1'}ca
 function applyCutaway(){stage?.setCutaway(cutaway);$('#cutawayView').setAttribute('aria-pressed',String(cutaway))}
 $('#cutawayView').onclick=()=>{cutaway=!cutaway;applyCutaway();try{localStorage.setItem('gran-play-cutaway',cutaway?'1':'0')}catch{}};
 surface();applyCutaway();update();
+
+$('#sheetsPdf').onclick=async()=>{const btn=$('#sheetsPdf'),msg=$('#pdfStatus');btn.disabled=true;msg.textContent='Готовим листы…';
+ try{const snapshot=exterior(layout(c)),{makeReport}=await import('./report.js'),file=await makeReport(snapshot);
+ const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='Грань — чертежи.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=''}
+ catch(e){console.error(e);msg.textContent='Не удалось создать PDF. Попробуйте ещё раз.'}finally{btn.disabled=false}
+};

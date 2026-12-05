@@ -20,7 +20,8 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir -p site
-          cp -r index.html style.css icon.svg src site/
+          cp -r index.html style.css icon.svg src assets examples site/
+          cp --parents node_modules/jspdf/{LICENSE,dist/jspdf.umd.min.js} site/
           cp --parents node_modules/three/{LICENSE,build/three.module.js,build/three.core.js,examples/jsm/controls/OrbitControls.js} site/
       - uses: actions/upload-pages-artifact@v3
         with:

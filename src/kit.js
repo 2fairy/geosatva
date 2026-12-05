@@ -2,7 +2,7 @@
 import {build,defaults,frame,mean,dist,sub,dot} from './geometry.js';
 export const kitDefaults={count:1,scale:100,breadth:95,thick:45,linkStock:false,cut:0,widthM:null,heightM:null};
 const HALF=1400,EPS=1e-6,key=p=>p.map(x=>Math.round(x/EPS)).join('/');
-function clipZ(poly,z,sign){
+export function clipZ(poly,z,sign){
  const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],ina=(a[2]-z)*sign>=0,inb=(b[2]-z)*sign>=0;
  if(ina)out.push(a);if(ina!==inb){const t=(z-a[2])/(b[2]-a[2]);out.push(a.map((x,j)=>j===2?z:x+t*(b[j]-x)))}}
  return out.filter((p,i)=>dist(p,out[(i+1)%out.length])>EPS);

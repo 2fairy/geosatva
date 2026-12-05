@@ -1,10 +1,14 @@
 // Adapt the workshop's fixed templates to the selected dome. All output is in metres.
-import {assemble,kitDefaults} from './kit.js';
-import {sub,cross,unit,add} from './geometry.js';
+import {clipZ} from './kit.js';
+import {build,defaults,shape,sub,cross,unit,add} from './geometry.js';
 export const MAX_BAYS=5;
 const BASE=6, STEP=2.8;
 export const bayStep=node=>node.l*STEP/BASE;
 export const totalLength=node=>node.l+(node.bays?node.bays-1:0)*bayStep(node);
+// Put the midpoint of two adjacent icosahedral vertices at the crown. X and Z
+// are then both reflection axes of the same original, uncut planar mesh.
+const a=Math.atan2(2,Math.sqrt(5)+1),cs=Math.cos(a),sn=Math.sin(a);
+export const symmetricShape=shape.map(face=>face.map(([x,y,z])=>[cs*x-sn*y,sn*x+cs*y,z]));
 let master;
 function hull(points){
  const pts=[...new Map(points.map(p=>[p.map(x=>Math.round(x*1e8)).join('/'),p])).values()].sort((a,b)=>a[0]-b[0]||a[2]-b[2]);
@@ -13,11 +17,15 @@ function hull(points){
 }
 export function sectionShell(w,l,h,bays){
  if(!Number.isInteger(bays)||bays<1||bays>MAX_BAYS)throw RangeError('Количество секций вне диапазона');
- if(!master){const panels=assemble(kitDefaults).panels;master=['Л','С','П'].map(prefix=>panels.filter(f=>f.id.startsWith(prefix)))}
+ if(!master){master=[[],[],[]];const half=STEP*500;
+ for(const f of build(defaults,symmetricShape).panels){
+ const slabs=[clipZ(f.p,-half,-1),clipZ(clipZ(f.p,-half,1),half,-1),clipZ(f.p,half,1)];
+ slabs.forEach((p,i)=>{if(p.length>=3)master[i].push({p,source:f.id})})
+ }}
  const span=(bays-1)*STEP, zones=[[0,-span/2],...Array.from({length:bays},(_,i)=>[1,i*STEP-span/2]),[2,span/2]];
- const cells=zones.map(([zone,dz])=>{
+ const cells=zones.map(([zone,dz],j)=>{
  const faces=master[zone].map(f=>{const p=f.p.map(([x,y,z])=>[x*w/6000,y*h/3200,(z/1000+dz)*l/BASE]);
- return {p,n:unit(p.reduce((a,v,i)=>add(a,cross(sub(v,p[0]),sub(p[(i+1)%p.length],p[0]))),[0,0,0]))}});
+ return {p,panelId:Math.max(1,Math.min(j,bays))+'/'+f.source,n:unit(p.reduce((a,v,i)=>add(a,cross(sub(v,p[0]),sub(p[(i+1)%p.length],p[0]))),[0,0,0]))}});
  const floor=hull(faces.flatMap(f=>f.p.filter(p=>Math.abs(p[1])<1e-9)));
  // Virtual slab ends close the clipping solid only. They are never emitted as panels.
  const caps=[];for(const side of [-1,1])if((side<0&&zone!==0)||(side>0&&zone!==2)){
