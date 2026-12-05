@@ -1,5 +1,5 @@
-import {preset, layout, append, resizeCount, fitNeighbour} from './composition.js';
-import {MAX_BAYS, totalLength} from './section-shell.js';
+import {preset, append, resizeCount, fitNeighbour} from './composition.js';
+import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
 import {buildFrame} from './model.js';
@@ -11,28 +11,26 @@ const format = (n, digits = 2) => Number.isFinite(n)
 const defaults = {width: 95, depth: 45, proportional: false, compensate: false};
 const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
-const sample = ['triple', 'joints'].includes(demo);
+const sample = ['triple', 'joints', 'depth'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
-let c = demo === 'joints' ? preset('court', 4) : preset('row', 1);
-let active = demo === 'joints' ? 4 : 1;
+let {c, active} = makeDemo(demo);
 let material = {...materialDefaults};
 let m, stage, frame = 0, selectedRail = null;
 const history = [];
-c.nodes[0].size = demo === 'triple' ? 3 : 1;
-c.stock = {...defaults, compensate: demo === 'joints'};
+c.stock = {...defaults, compensate: demo === 'joints' || demo === 'depth', ...c.stock};
 const defaultState = JSON.stringify({c, active, material});
 
 try {
   const saved = sample ? null : JSON.parse(localStorage.getItem(storageKey));
-  const composition = saved?.c;
+  const composition = saved?.c && migrateComposition(saved.c);
   if (composition && ['row', 'court', 'temple'].includes(composition.type)
       && composition.nodes?.length >= 1 && composition.nodes.length <= 8
       && composition.nodes.every((n, i) => Number.isInteger(n.id)
-        && (n.size == null || [1, 2, 3].includes(n.size))
-        && (n.bays == null || Number.isInteger(n.bays) && n.bays >= 1 && n.bays <= MAX_BAYS)
         && (n.bearing == null || Number.isFinite(n.bearing) && Math.abs(n.bearing) <= 180)
-        && ['w', 'l', 'h'].every(k => Number.isFinite(n[k]) && n[k] >= .1 && n[k] <= 1000)
+        && (n.depth == null || Number.isFinite(n.depth) && n.depth >= 0)
+        && (n.offset == null || Number.isFinite(n.offset))
+        && ['w', 'l', 'h'].every(k => Number.isFinite(n[k]) && n[k] >= .1)
         && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
     c = composition;
@@ -80,6 +78,10 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
+if (demo === 'depth') {
+  $('#formStage').open = false;
+  $('#jointSettings').open = true;
+}
 mobile.addEventListener('change', () => panel(!mobile.matches));
 $('#showPanel').onclick = () => panel(true, true);
 $('#hidePanel').onclick = () => panel(false, true);
@@ -99,7 +101,7 @@ const controls = new Map();
 // The native range owns pointer and keyboard interaction. Exact input is for
 // dimensions and other continuous values, while discrete controls show an output.
 function slider(id, parent, label, options) {
-  const {min, max, step = 1, unit = '', exact = true, read, write, describe, quick} = options;
+  const {min, max, step = 1, unit = '', exact = true, read, write, describe, quick, live = false} = options;
   const wrap = document.createElement('div');
   wrap.className = 'slider';
   wrap.innerHTML = '<div class="fieldline"><label for="r-' + id + '">' + label + '</label><span class="val">'
@@ -110,7 +112,7 @@ function slider(id, parent, label, options) {
   const number = wrap.querySelector('#n-' + id), range = wrap.querySelector('input[type=range]');
   const name = wrap.querySelector('label');
   range.step = step;
-  let dragging = false, deferred = false;
+  let dragging = false, deferred = false, lastPreview = 0;
 
   function sync() {
     const value = read(), low = Math.round((typeof min === 'function' ? min() : min) * 1e9) / 1e9;
@@ -128,14 +130,22 @@ function slider(id, parent, label, options) {
     if (exact) {
       number.min = low;
       number.max = options.exactMax?.() ?? high;
-      number.setAttribute('aria-label', currentLabel + ', точное значение');
+      number.setAttribute('aria-label', currentLabel + ', точное значение' + (unit ? ', ' + unit : ''));
       number.value = Math.round(value * 1e6) / 1e6;
     } else number.textContent = caption;
   }
   function apply(value) {
     write(value);
     if (quick) { sync(); renderRailDetails(); }
-    else if (dragging && (m?.edges.length > 450 || c.nodes.length > 3)) {
+    else if (dragging && live) {
+      const now = performance.now();
+      deferred = true;
+      sync();
+      if (now - lastPreview > 100) {
+        lastPreview = now;
+        update();
+      }
+    } else if (dragging && (m?.edges.length > 450 || c.nodes.length > 3)) {
       deferred = true;
       sync();
     } else update();
@@ -174,33 +184,47 @@ function slider(id, parent, label, options) {
   controls.set(id, sync);
 }
 
-const size = () => node().size || 1;
-const bearing = () => node().bearing ?? defaultBearing[node().dir] ?? 0;
-const bayFactor = () => totalLength(node()) / node().l;
 const writeNode = k => value => { node()[k] = value; };
+const sideNodes = () => c.nodes.filter(n => n.parent && n.dir !== 'top');
+const jointNode = () => sideNodes().find(n => n.id === active)
+  ?? sideNodes().find(n => n.parent === active) ?? sideNodes()[0];
+const jointPart = () => m?.parts.find(p => p.id === jointNode()?.id);
+const depthRange = () => Math.max(.05, jointPart()?.jointDepth?.max ?? jointNode()?.w ?? 4);
+const offsetRange = () => {
+  const link = jointNode(), offset = jointPart()?.jointOffset, requested = link?.offset ?? 0;
+  const max = (link?.l ?? 6) / 2;
+  return {
+    min: Math.floor(Math.min(-.05, requested, offset?.min ?? -max) * 20 + 1e-8) / 20,
+    max: Math.ceil(Math.max(.05, requested, offset?.max ?? max) * 20 - 1e-8) / 20
+  };
+};
+const bearing = () => jointNode()?.bearing ?? defaultBearing[jointNode()?.dir] ?? 0;
+const writeJoint = k => value => { const n = jointNode(); if (n) n[k] = value; };
 
 slider('count', '#compositionControls', 'Количество куполов', {
   min: 1, max: 8, unit: 'шт.', exact: false, read: () => c.nodes.length,
   write: value => {
+    if (c.nodes.length === 1 && value > 1) $('#jointSettings').open = true;
     resizeCount(c, value);
     if (!node()) active = c.nodes.at(-1).id;
   }
 });
-slider('size', '#dimensions', 'Масштаб', {
-  min: 1, max: 3, exact: false, read: size, write: writeNode('size'), describe: n => '×' + n
-});
-for (const [k, label, max] of [['w', 'Ширина', 12], ['l', 'Длина основы', 16], ['h', 'Высота', 9]]) {
+for (const [k, label, max] of [['w', 'Ширина', 18], ['l', 'Длина основания', 22], ['h', 'Высота', 12]]) {
   slider(k, '#dimensions', label, {
-    min: () => .1 * size(), max: () => max * size(), exactMax: () => 1000 * size(),
-    step: .05, unit: 'м', read: () => node()[k] * size(), write: value => { node()[k] = Math.max(.1, value / size()); }
+    min: .1, max, exactMax: () => Math.max(1000, node()[k]),
+    step: .05, unit: 'м', read: () => node()[k], write: writeNode(k)
   });
 }
-slider('lengthStep', '#dimensions', 'Растянуть по длине', {
-  min: 1, max: MAX_BAYS, exact: false, read: () => node().bays || 1, write: writeNode('bays'),
-  describe: bays => format(totalLength({...node(), bays}) * size(), 3) + ' м'
-});
 slider('bearing', '#jointAngle', 'Направление стыка', {
-  min: -180, max: 180, step: 5, unit: '°', read: bearing, write: writeNode('bearing')
+  min: -180, max: 180, step: 5, unit: '°', read: bearing, write: writeJoint('bearing')
+});
+slider('depthOffset', '#jointDepth', 'Глубина стыка', {
+  min: 0, max: depthRange, exactMax: () => Math.max(depthRange(), jointNode()?.depth ?? 0),
+  step: .05, unit: 'м', read: () => jointNode()?.depth ?? 0, write: writeJoint('depth'), live: true
+});
+slider('offset', '#jointOffset', 'Вперёд / назад', {
+  min: () => offsetRange().min, max: () => offsetRange().max,
+  step: .05, unit: 'м', read: () => jointNode()?.offset ?? 0, write: writeJoint('offset'), live: true
 });
 for (const [k, label, min] of [['width', 'Ширина поперёк шва', 20], ['depth', 'Глубина по нормали', 10]]) {
   slider(k, '#stockControls', label, {
@@ -225,7 +249,6 @@ function edit(action) {
   update();
   store();
 }
-$('#growthMode').onchange = e => edit(() => { node().growth = e.target.value; });
 $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
   edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
@@ -233,23 +256,25 @@ $('#stockPreset').onchange = e => {
 $('#stockScale').onchange = e => edit(() => { c.stock.proportional = e.target.checked; });
 $('#stockCompensate').onchange = e => edit(() => { c.stock.compensate = e.target.checked; });
 function hexLengths(part) {
-  const sides = part.local.faces.filter(f => f.kind === 'hex')
-    .flatMap(f => f.p.map((p, i) => dist(p, f.p[(i + 1) % f.p.length]))).sort((a, b) => a - b);
-  return {min: sides[0], max: sides.at(-1), median: (sides[(sides.length - 1) >> 1] + sides[sides.length >> 1]) / 2};
+  let min = Infinity, max = 0;
+  for (const {kind, p} of part.local.faces) if (kind === 'hex') {
+    for (const [i, a] of p.entries()) {
+      const length = dist(a, p[(i + 1) % p.length]);
+      min = Math.min(min, length);
+      max = Math.max(max, length);
+    }
+  }
+  return {min, max};
 }
-function referenceRatio(part) {
-  const ratio = .837 / hexLengths(part).median;
-  return ['w', 'h', 'l'].every(k => node()[k] * ratio >= .1 && node()[k] * ratio <= 1000) ? ratio : null;
-}
-$('#matchReference').onclick = () => {
-  const part = layout(c).find(p => p.id === active), ratio = referenceRatio(part);
-  if (ratio) edit(() => { for (const k of ['w', 'h', 'l']) node()[k] *= ratio; });
-};
-
 function sync() {
   for (const refresh of controls.values()) refresh();
-  $('#jointAngle').hidden = !node().parent || node().dir === 'top';
-  $('#growthMode').value = node().growth === 'scale' ? 'scale' : 'blocks';
+  const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
+  for (const id of ['jointPicker', 'jointAngle', 'jointDepth', 'jointOffset']) $('#' + id).hidden = !link;
+  const links = side.map(n => [String(n.id), 'Купола ' + n.parent + ' и ' + n.id]);
+  if (links.length !== pickerForJoint.options.length || links.some(([id, label], i) =>
+    pickerForJoint.options[i]?.value !== id || pickerForJoint.options[i]?.textContent !== label))
+    pickerForJoint.replaceChildren(...links.map(([id, label]) => new Option(label, id)));
+  if (link) pickerForJoint.value = link.id;
   const crossSection = c.stock.width + ',' + c.stock.depth;
   $('#stockPreset').value = [...$('#stockPreset').options].some(opt => opt.value === crossSection) ? crossSection : 'custom';
   $('#stockScale').checked = c.stock.proportional;
@@ -358,25 +383,49 @@ function rails(part) {
 function render() {
   const part = m?.parts.find(p => p.id === active);
   if (!part) return;
-  const t = part.template, s = hexLengths(part);
-  const partDim = [node().w, totalLength(node()), node().h].map(v => format(v * size()));
+  const t = part.template, s = hexLengths(part), grid = part.local.meshInfo;
+  const inputs = node();
+  const partDim = [inputs.w, inputs.l, inputs.h].map(v => format(v));
   $('#formValue').textContent = partDim.join(' × ') + ' м';
-  $('#templateInfo').textContent = 'Шестиугольники ' + t.hex + ' · Пятиугольники ' + t.pent + ' · Половинки ' + t.half;
-  $('#templateInfo').append(document.createElement('br'), 'Рёбра шестиугольников ' + format(s.min * 1000, 0) + '–' + format(s.max * 1000, 0) + ' мм');
-  $('#matchReference').disabled = !referenceRatio(part);
-  const joints = m.joints.filter(j => j.a === part.id || j.b === part.id);
-  const joint = joints.find(j => j.a === part.parent || j.b === part.parent);
+  const lines = ['Шестиугольники ' + t.hex + ' · Пятиугольники ' + t.pent + ' · Половинки ' + t.half];
+  if (part.joint === 'top-preview') lines.push('Верхний ярус стоит отдельно. Переход не рассчитан.');
+  if (part.assembledDimensions && ['w','l','h'].some(k => Math.abs(part.assembledDimensions[k] - inputs[k]) > .01))
+    lines.push('Габариты в сцене ' + ['w','l','h'].map(k => format(part.assembledDimensions[k])).join(' × ') + ' м');
+  if (Number.isFinite(s.min)) lines.push('Стороны шестиугольников ' + format(s.min * 1000, 0) + '–' + format(s.max * 1000, 0) + ' мм'
+    + (grid?.target ? ' · ориентир ' + format(grid.target * 1000, 0) + ' мм' : ''));
+  if (grid?.atLimit) lines.push('Достигнут предел числа блоков. Диапазон сторон может вырасти.');
+  $('#templateInfo').replaceChildren(...lines.flatMap((line, i) => i ? [document.createElement('br'), line] : [line]));
+
+  const link = jointNode();
+  const current = link ? jointPart() : part;
+  const joint = current && m.joints.find(j =>
+    (j.a === current.id && j.b === current.parent) || (j.b === current.id && j.a === current.parent));
   const message = $('#jointInfo');
-  message.textContent = part.joint === 'top-preview' ? 'Верхний ярус отдельно. Переход не рассчитан.'
-    : part.joint === 'blocked' ? 'Подходящее место занято. Поверните направление.'
-    : part.joint === 'mismatch' ? 'Контуры различаются. Оба купола сохранены целиком.'
-    : joint ? 'Стык с куполом ' + part.parent + ' · контур ' + format(joint.width) + ' × ' + format(joint.height) + ' м'
-    : m.parts.length === 1 ? 'Добавьте соседний купол, чтобы подобрать стык.' : 'Стыков выбранного купола · ' + joints.length;
-  if (joint && Math.abs(Math.sin((bearing() - part.actualBearing) * Math.PI / 360)) > .01)
-    message.textContent += ' · грань ' + format(part.actualBearing, 0) + '°';
-  $('#jointValue').textContent = m.parts.length > 1 ? joints.length : '';
-  $('#fitJoint').hidden = part.joint !== 'mismatch';
-  message.classList.toggle('notice', part.joint !== 'joined' && part.joint !== 'root');
+  const jointStatus = current?.joint;
+  const offset = current?.jointDepth, partial = offset && offset.applied < offset.requested - .001;
+  const lateral = current?.jointOffset;
+  const restricted = lateral && Math.abs(lateral.applied - lateral.requested) > .001;
+  message.textContent = jointStatus === 'top-preview' ? 'Верхний ярус отдельно. Переход не рассчитан.'
+    : jointStatus === 'blocked' ? 'Подходящее место занято. Поверните направление.'
+    : jointStatus === 'mismatch' ? 'Контуры различаются. Оба купола сохранены целиком.'
+    : joint ? 'Контур стыка ' + format(joint.width) + ' × ' + format(joint.height) + ' м'
+    : 'Добавьте соседний купол, чтобы настроить стык.';
+  if (partial) message.textContent += ' Сближение ограничено до ' + format(offset.applied) + ' м.';
+  else if (offset?.applied > .001) message.textContent += ' Сближение ' + format(offset.applied) + ' м. Оболочка укорочена вдоль стыка.';
+  if (restricted) message.textContent += ' Смещение ограничено до ' + format(lateral.applied) + ' м.';
+  if (lateral?.shared && Math.abs(lateral.applied) > .001) message.textContent += ' Сдвинута вся сторона двора.';
+  if (current?.meshAdjusted) message.textContent += ' Сетка согласована с соседним проёмом.';
+  else if (current?.seamAdapted) message.textContent += ' Контур подогнан к соседнему проёму.';
+  if (link) {
+    const disabled = offset?.max === 0;
+    for (const prefix of ['r', 'n']) $('#' + prefix + '-depthOffset').disabled = disabled;
+    for (const prefix of ['r', 'n']) $('#' + prefix + '-offset').disabled = !lateral || !(lateral.max > lateral.min);
+    controls.get('depthOffset')();
+    controls.get('offset')();
+  }
+  $('#jointValue').textContent = m.joints.length ? String(m.joints.length) : '';
+  $('#fitJoint').hidden = jointStatus !== 'mismatch';
+  message.classList.toggle('notice', !!partial || !!restricted || jointStatus !== 'joined' && jointStatus !== 'root');
   $('#sizeHud').textContent = [m.dim.w, m.dim.l, m.dim.h].map(v => format(v)).join(' × ') + ' м';
   $('#numbers').innerHTML = row('Основание на земле', format(m.footprint) + ' м²')
     + row('Площадь блоков', format(m.area) + ' м²')
@@ -436,20 +485,23 @@ $('#worstRail').onclick = () => {
   if (worst) select(active, worst.index);
 };
 $('#fitJoint').onclick = () => {
-  const fitted = fitNeighbour(c, active);
-  if (fitted) edit(() => { Object.assign(node(), fitted); });
+  const n = jointNode(), fitted = n && fitNeighbour(c, n.id);
+  if (fitted) edit(() => { Object.assign(n, fitted); });
   else $('#jointInfo').textContent = 'Подобрать размеры здесь не удалось. Измените направление стыка.';
 };
 $('#domeSelect').onchange = e => select(+e.target.value);
+$('#jointSelect').onchange = e => select(+e.target.value);
 for (const el of $('#presets').children) el.onclick = () => edit(() => {
   const stock = c.stock;
   c = {...preset(el.dataset.form), stock};
   active = c.type === 'temple' ? c.nodes[1].id : c.nodes[0].id;
+  $('#jointSettings').open = c.nodes.length > 1;
   selectedRail = null;
 });
 for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop', 'top']])
   $('#' + id).onclick = () => edit(() => {
     active = append(c, dir, active).id;
+    if (dir !== 'top') $('#jointSettings').open = true;
     selectedRail = null;
   });
 

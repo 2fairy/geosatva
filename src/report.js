@@ -40,9 +40,11 @@ export async function makeReport(m,{edgeIndex=null}={}){
  view(m,[.84,.68,1],[16,45,177,116]);text('Аксонометрия',16,176,9,muted);
  const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Ширина × длина × высота',[m.dim.w,m.dim.l,m.dim.h].map(x=>fmt(x,2)).join(' × ')+' м'],['Основание на земле',fmt(m.footprint,2)+' м²'],['Площадь блоков',fmt(m.area,2)+' м²'],['Объём огибающей',fmt(m.volume,2)+' м³'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=45+i*16;text(k,200,y,8,muted);text(v,200,y+7,13);line([200,y+10],[282,y+10])});
- head('Состав куполов','БЛОКИ');const xs=[14,51,100,158,213];
- ['Купол','Масштаб','Шестиугольники','Пятиугольники','Половинки'].forEach((t,i)=>text(t,xs[i],50,11,muted));
- m.parts.forEach((p,j)=>{const y=65+j*12;[p.id,'×'+(p.size||1),p.template.hex,p.template.pent,p.template.half].forEach((v,i)=>text(v,xs[i],y,11));line([14,y+3],[280,y+3])});
+ head('Состав куполов','БЛОКИ');const xs=[14,35,102,142,177,208,248];
+ ['Купол','Габарит в сборке, м','6 углов','5 углов','Половины','Сближ., м','Сдвиг, м'].forEach((t,i)=>text(t,xs[i],50,10,muted));
+ m.parts.forEach((p,j)=>{const y=65+j*12,d=p.assembledDimensions||p;
+  [p.id,[d.w,d.l,d.h].map(v=>fmt(v,2)).join(' × '),p.template.hex,p.template.pent,p.template.half,
+   p.joint==='joined'?fmt(p.jointDepth?.applied??0,2):'—',p.joint==='joined'?fmt(p.jointOffset?.applied??0,2):'—'].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
  const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
  text('Совмещено контуров: '+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);
  text('Размеры относятся к модели. Соединения между куполами требуют отдельного проекта.',14,182,9,muted);

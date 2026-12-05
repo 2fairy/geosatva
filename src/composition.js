@@ -1,11 +1,12 @@
 // Composition in metres. Only two compatible module outlines open a joint.
 import {add,sub,mul,dot,cross,mag,unit,dist} from './geometry.js';
-import {placeSide,defaultBearing,facePairs,planGap} from './docking.js';
+import {applyJointDepths,placeSide,defaultBearing,facePairs,planGap} from './docking.js';
 import {totalLength} from './section-shell.js';
-import {modularShell} from './modular-shell.js';
+import {applyJointOffsets} from './joint-offset.js';
+import {modularShell,adaptiveShell} from './modular-shell.js';
 const E=1e-8,cache=new Map(),pal=(id,parent,dir,w=6,l=6,h=3.2)=>({id,parent,dir,w,l,h});
 export function preset(type,n=type==='temple'?6:type==='court'?4:2){
- const c={type,join:0,nodes:[pal(1,0,'root')],serial:1};resizeCount(c,n);return c;
+ const c={type,version:2,nodes:[pal(1,0,'root')],serial:1};resizeCount(c,n);return c;
 }
 export function append(c,side,selected){
  const i=c.nodes.length,root=c.nodes[0];let parent=root.id,dir=side;
@@ -25,8 +26,11 @@ export function append(c,side,selected){
 export function resizeCount(c,n){while(c.nodes.length<n)append(c);if(c.nodes.length>n)c.nodes.splice(n)}
 function base(node,mirror){
  const size=node.size||1,density=node.growth==='scale'?1:size;
- const args=[node.w*size,totalLength(node)*size,node.h*size,density],key=args.concat(mirror).join('/');
- if(!cache.has(key)){if(cache.size>80)cache.clear();const r=modularShell(...args);
+ // Explicit old recipes remain reproducible for archived geometry fixtures.
+ // Browser state is migrated to plain physical dimensions before layout.
+ const args=[node.w*size,totalLength(node)*size,node.h*size],legacy=node.size!=null;
+ const key=args.concat(legacy?density:'auto',mirror).join('/');
+ if(!cache.has(key)){if(cache.size>80)cache.clear();const r=legacy?modularShell(...args,density):adaptiveShell(...args);
  if(mirror){const flip=([x,y,z])=>[-x,y,z];r.floor=r.floor.map(flip).reverse();r.faces=r.faces.map(f=>({...f,n:flip(f.n),p:f.p.map(flip).reverse()}))}
  cache.set(key,r)}return cache.get(key);
 }
@@ -41,7 +45,7 @@ export function layout(c){
  const below=out.filter(o=>planGap(floor,o.local.floor.map(p=>add(p,[o.x,0,o.z])))<1e-7);
  out.push({...part,x:parent.x,z:parent.z,y:Math.max(...below.map(p=>p.y+p.h))+.15,joint:'top-preview'});continue}
  out.push(placeSide(parent,part,out,node.bearing??defaultBearing[node.dir]))
- }return out
+ }return applyJointOffsets(applyJointDepths(out))
 }
 // Try the fewest changed dimensions first, preserving any compatible depth.
 export function fitNeighbour(c,id){
@@ -51,7 +55,8 @@ export function fitNeighbour(c,id){
  const candidates=Array.from({length:8},(_,mask)=>from.map((v,i)=>mask&(1<<i)?to[i]:v))
  .sort((a,b)=>cost(a)-cost(b));
  function cost(a){return a.reduce((s,v,i)=>s+(Math.abs(v-from[i])>1e-8?10+Math.abs(Math.log(v/from[i])):0),0)}
- for(const [w,l,h] of candidates){const config={...n,w,l:l/(totalLength(n)/n.l),h,size,growth:p.growth};
+ for(const [w,l,h] of candidates){const config={...n,w,l:l/(totalLength(n)/n.l),h};
+ if(p.size!=null)Object.assign(config,{size,growth:p.growth});
  if([config.w,config.l,config.h].some(v=>v<.1||v>1000))continue;
  const nodes=c.nodes.slice(0,c.nodes.indexOf(n)+1).map(d=>d.id===id?config:d);
  if(layout({...c,nodes}).at(-1).joint==='joined')return config}

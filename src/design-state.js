@@ -1,0 +1,21 @@
+import {preset} from './composition.js';
+import {totalLength} from './section-shell.js';
+
+// Keep measured extents and link ownership when reading the previous editor.
+export function migrateComposition(source){
+ if(!source || !Array.isArray(source.nodes))return null;
+ const {join,...rest}=structuredClone(source);
+ return {...rest,version:2,nodes:rest.nodes.map(node=>{
+  const {size=1,bays,growth,savedBays,kit,...n}=node;
+  n.w*=size;n.h*=size;n.l=totalLength({...node,bays})*size;
+  if(n.parent && n.dir!=='top' && n.depth==null && Number.isFinite(join) && join>0)n.depth=join;
+  return n
+ })};
+}
+
+export function makeDemo(name){
+ const c=name==='joints'?preset('court',4):preset('row',name==='depth'?2:1);
+ if(name==='triple')Object.assign(c.nodes[0],{w:18,l:18,h:9.6});
+ if(name==='depth')c.nodes[1].depth=4;
+ return {c,active:c.nodes.at(-1).id}
+}

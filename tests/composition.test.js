@@ -29,11 +29,27 @@ test('произвольный азимут и масштаб: жёсткая с
  for(const bearing of [-175,-80,0,45,95,160]){c.nodes[1].bearing=bearing;const m=closed(c);assert.equal(m.joints.length,1);
  const [a,b]=m.parts;assert.ok((b.x-a.x)*Math.cos(bearing*Math.PI/180)+(b.z-a.z)*Math.sin(bearing*Math.PI/180)>0)}
  }});
-test('разные профили остаются целыми; подгонка сохраняет совместимую ширину',()=>{
- const c=preset('row',2);Object.assign(c.nodes[1],{w:4.5,h:2.7,l:5.2});let m=closed(c);
+test('разные профили подгоняются автоматически, сохраняя три введённых габарита',()=>{
+ const c=preset('row',2);Object.assign(c.nodes[1],{w:4.5,h:2.7,l:5.2});const m=closed(c),p=m.parts[1];
+ assert.equal(m.joints.length,1);assert.equal(m.faces.length,50);assert.equal(p.seamAdapted,true);
+ const [across,along]=p.local.intrinsicAxes,points=p.local.faces.flatMap(f=>f.p);
+ for(const [axis,wanted] of [[across,4.5],[[0,1,0],2.7],[along,5.2]]){
+  const coordinates=points.map(v=>v.reduce((sum,n,i)=>sum+n*axis[i],0));
+  near(Math.max(...coordinates)-Math.min(...coordinates),wanted)
+ }
+});
+test('несовместимые высоты оставляют оба каркаса целыми до согласия на изменение размеров',()=>{
+ const c=preset('row',2);Object.assign(c.nodes[1],{w:4.5,h:1,l:6});let m=closed(c);
  assert.equal(m.joints.length,0);assert.equal(m.faces.length,52);assert.equal(m.parts[1].joint,'mismatch');
- const proposed=fitNeighbour(c,2);assert.equal(c.nodes[1].h,2.7);assert.equal(proposed.w,4.5);
- Object.assign(c.nodes[1],proposed);m=closed(c);assert.equal(m.joints.length,1);assert.equal(m.faces.length,50)
+ const proposed=fitNeighbour(c,2);assert.equal(c.nodes[1].h,1);assert.equal(proposed.w,4.5);
+ Object.assign(c.nodes[1],proposed);m=closed(c);assert.equal(m.joints.length,1);assert.equal(m.faces.length,50);
+});
+test('совместимая сетка 8 м допускает глубину и поперечный сдвиг с сохранением проёма',()=>{
+ const c=preset('row',2);c.nodes[1].w=8;const initial=closed(c);
+ assert.equal(initial.parts[1].meshAdjusted,true);near(initial.parts[1].maxEdgeChange,0);near(initial.parts[1].z,0);near(initial.dim.w,14);
+ Object.assign(c.nodes[1],{depth:1,offset:.3});const moved=closed(c),child=moved.parts[1];
+ near(child.jointDepth.applied,1);near(child.jointOffset.applied,.3);near(child.z,.3);near(moved.dim.w,13);
+ assert.equal(moved.joints.length,1);near(moved.joints[0].error,0);
 });
 test('место для верхнего яруса и конкурирующие боковые стыки не вскрывают другие ячейки',()=>{
  const c=preset('temple',6);const m=closed(c);assert.equal(m.joints.length,4);

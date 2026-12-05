@@ -1,5 +1,6 @@
 // Rigid, upright docking in metres. Only two congruent, opposite loops may open.
 import {add,sub,dot,dist,mean} from './geometry.js';
+import {fallbackPlacement} from './portal-fit.js';
 const EPS=1e-7,CLEAR=.15,RAD=Math.PI/180;
 export const defaultBearing={right:0,front:90,left:180,back:-90};
 const turn=([x,y,z],a)=>[Math.cos(a)*x-Math.sin(a)*z,y,Math.sin(a)*x+Math.cos(a)*z];
@@ -46,6 +47,8 @@ export function placeSide(parent,part,placed,bearing){
  if(placed.every(other=>{if(other===parent||other.y>=d.y+d.h-EPS||d.y>=other.y+other.h-EPS)return true;
  const gap=planGap(F,floor(other));return gap>EPS||(gap>=-EPS&&facePairs(d,other).length>0)}))return d
  }
+ const adapted=fallbackPlacement(parent,part,placed,bearing);
+ if(adapted)return adapted;
  // No insertion and no scattered missing cells. Place the intact shell clear
  // of all footprints met along the chosen ray, including non-parent domes.
  const section=placed.filter(d=>d.y<parent.y+part.h-EPS&&d.y+d.h>parent.y+EPS);
@@ -56,3 +59,6 @@ export function placeSide(parent,part,placed,bearing){
  advance=Math.max(advance,interval(F,dir)[1]-interval(base,dir)[0]+CLEAR)}
  return {...part,x:parent.x+advance*dir[0],y:parent.y,z:parent.z+advance*dir[2],joint:candidates.length?'blocked':'mismatch'}
 }
+
+import {solveDepths} from "./depth-joint.js";
+export const applyJointDepths=parts=>solveDepths(parts,facePairs,planGap);

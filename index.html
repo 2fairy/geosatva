@@ -45,23 +45,21 @@
             <label class="inline-field">Выбранный купол <select id="domeSelect"></select></label>
           </div>
         </details>
-        <details class="stage" id="formStage">
+        <details class="stage" id="formStage" open>
           <summary><span data-icon="shape" aria-hidden="true"></span>Форма <span class="stage-value" id="formValue"></span></summary>
           <div class="stage-content">
-            <label class="inline-field">При увеличении
-              <select id="growthMode"><option value="blocks">Больше блоков</option><option value="scale">Крупнее блоки</option></select>
-            </label>
             <div id="dimensions"></div>
             <small id="sizeError" role="status" hidden></small>
             <small id="templateInfo"></small>
-            <button id="matchReference" type="button" class="linkbtn">Подогнать под модуль В · HD6</button>
-            <small>Ориентир по медиане сторон шестиугольников — 837 мм.</small>
           </div>
         </details>
         <details class="stage" id="jointSettings">
           <summary><span data-icon="joint" aria-hidden="true"></span>Соединения <span class="stage-value" id="jointValue"></span></summary>
           <div class="stage-content">
+            <label class="inline-field" id="jointPicker" hidden>Стык <select id="jointSelect"></select></label>
             <div id="jointAngle"></div>
+            <div id="jointDepth"></div>
+            <div id="jointOffset"></div>
             <small id="jointInfo" role="status"></small>
             <button class="linkbtn" type="button" id="fitJoint" hidden>Подогнать размеры к стыку</button>
           </div>
