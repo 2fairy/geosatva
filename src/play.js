@@ -2,6 +2,7 @@ import {preset, append, resizeCount} from './composition.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
+import {analyzeDrainage} from './roof-drainage.js';
 import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
@@ -14,13 +15,14 @@ const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern'].includes(demo);
+const sample = !!trial || ['triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side'].includes(demo);
 const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = makeDemo(demo);
 if(trial){c=trialConfig(trial);active=c.nodes.find(n=>n.parent)?.id??1}
 let material = {...materialDefaults};
 let m, stage, frame = 0, selectedRail = null;
+let waterView=['rain','catchment'].includes(demo);
 const history = [];
 c.stock = {...defaults, compensate: ['joints','depth','bridge','blend'].includes(demo), ...c.stock};
 const defaultState = JSON.stringify({c, active, material});
@@ -82,7 +84,7 @@ function panel(open, focus = false) {
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
-if (['depth','bridge','blend','lantern'].includes(demo) || trial) {
+if (['depth','bridge','blend','lantern','rain','catchment','side'].includes(demo) || trial) {
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
@@ -250,6 +252,13 @@ $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
   edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
 };
+$('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked});
+function syncWaterView(){
+  $('#waterView').checked=waterView;
+  $('#waterKey').hidden=!waterView;
+  stage?.setWaterView(waterView);
+}
+$('#waterView').onchange=e=>{waterView=e.target.checked;syncWaterView()};
 $('#stockScale').onchange = e => edit(() => { c.stock.proportional = e.target.checked; });
 $('#stockCompensate').onchange = e => edit(() => { c.stock.compensate = e.target.checked; });
 function hexLengths(part) {
@@ -327,6 +336,10 @@ function renderRailDetails() {
     row('Потеря глубины', mm(rail.loss)),
     row('Остаток глубины', mm(rail.remaining))
   ];
+  const keys=new Set(rail.signature.split(','));
+  const angles=new Map();
+  for(const f of m.faces)if(keys.has(f.faceKey))angles.set(f.faceKey,Math.atan2(Math.hypot(f.n[0],f.n[2]),f.n[1])*180/Math.PI);
+  if(angles.size)metrics.push(row('Наклон смежных граней',Array.from(angles.values(),degrees).join(' / ')));
   if (Number.isFinite(rail.stockLength)) metrics.splice(1, 0, row('Длина тела рейки', mm(rail.stockLength)));
   for (const [label, planes, contact] of [['Торец А', rail.solid?.endAPlanes,rail.solid?.endAContact], ['Торец Б', rail.solid?.endBPlanes,rail.solid?.endBContact]]) {
     const cuts = planes?.map(plane => degrees(plane.cut));
@@ -398,10 +411,12 @@ function render() {
   const message = $('#jointInfo'), j=current?.connection;
   message.textContent=({bridge:'Построен переход между выбранными гранями.',contained:'Купол целиком внутри другого. Видна общая наружная оболочка.',overlap:'Общий объём. Внутренние грани убраны.',touch:'Купола соприкасаются.',open:'Проёмы разнесены. Не удалось построить объёмный переход.'})[j?.kind]
     ?? 'Добавьте соседний купол, чтобы настроить стык.';
+  if(j?.sideBlend)message.textContent='Общий объём. Свод соединяет два поперечных сечения куполов.';
+  if(j?.sidePassage)message.textContent='Проход между куполами. Кромки проёмов отнесены внутрь по скатам.';
   if(j?.kind==='bridge' && j.roofSeat)message.textContent=j.roofSeat.raised
     ? 'Обвязка по сечению на '+format(j.roofSeat.raised,2)+' м выше основания · '+j.roofSeat.sides+' сторон.'
     : (j.roofSeat.overhang?'Наклонная обвязка по всему основанию · ':'Обвязка по всему основанию · ')+j.roofSeat.sides+' сторон.';
-  else if(j?.roofFallback && j.kind==='bridge')message.textContent='Переход от грани крыши ко всему основанию верхнего купола.';
+  else if(j?.roofFallback && j.kind==='bridge')message.textContent='Переход от грани крыши. Обвязка с уклоном наружу здесь не подобрана.';
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';
   if(current?.role==='top')message.textContent+=' Опоры верхнего яруса не рассчитаны.';
   $('#travelHint').textContent=current?.dir==='top'?'Отрицательная глубина поднимает верхний купол, положительная опускает.':'Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.';
@@ -430,6 +445,17 @@ function render() {
     + row('Длина рёбер', format(m.length) + ' м')
     + row('Общие контуры · ' + m.joints.length,
       format(m.edges.filter(e => e.seam).reduce((sum, e) => sum + dist(e.a, e.b), 0)) + ' м');
+  const analysis=m.drainage,counts=analysis?.counts;
+  $('#shedCrown').checked=!!c.shedCrown;
+  const actual=part.local.crownSlope?.actualPercent??0;
+  $('#crownGrade').textContent=c.shedCrown?'Купол '+part.id+' · '+format(actual,actual>0&&actual<.1?3:2)+' %'
+    +(part.local.crownSlope?.status==='limited'?' · предел геометрии':part.local.crownSlope?.status==='unavailable'?' · без изменения':''):'';
+  if(counts){
+    $('#waterValue').textContent=counts.flatFaces+counts.basins?'Требует внимания':'';
+    const apron=part.connection?.roofSeat?.runoff;
+    $('#waterStats').innerHTML=row('Горизонтальные грани',counts.flatFaces)+row('Низины без выхода',counts.basins)
+      +(Number.isFinite(apron?.minPitch)?row('Уклон фартука',degrees(apron.minPitch)+'–'+degrees(apron.maxPitch)):'');
+  }
   rails(part);
 }
 
@@ -448,6 +474,7 @@ function update() {
     frame = 0;
     try {
       const current=buildFrame(c);
+      current.drainage=analyzeDrainage(current);
       selectedRail=remapRail(m,current,selectedRail);m=current;
       if(openSeam){openSeam=false;
         const score=r=>Math.min(...[r.solid.endAContact,r.solid.endBContact].map(end=>end?.contactRatio??1));
@@ -510,8 +537,8 @@ $('#manualDock').addEventListener('toggle',()=>{if(!$('#manualDock').open)stage?
 $('#domeSelect').onchange = e => select(+e.target.value);
 $('#jointSelect').onchange = e => select(+e.target.value);
 for (const el of $('#presets').children) el.onclick = () => edit(() => {
-  const stock = c.stock;
-  c = {...preset(el.dataset.form,undefined,true), stock};
+  const {stock,shedCrown} = c;
+  c = {...preset(el.dataset.form,undefined,true), stock,shedCrown};
   active = c.type === 'temple' ? c.nodes[1].id : c.nodes[0].id;
   $('#jointSettings').open = c.nodes.length > 1;
   selectedRail = null;
@@ -582,4 +609,4 @@ for (const [id, key, method] of [['surfaceView', 'gran-play-faces', 'setFilled']
   };
 }
 $('#fit').onclick = () => stage?.fit(true);
-update();
+syncWaterView();update();

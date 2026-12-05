@@ -15,6 +15,7 @@ const paths = {
   joint: '<path d="M11 7h-3a5 5 0 0 0 0 10h3m2-10h3a5 5 0 0 1 0 10h-3m-5-5h8"/>',
   rail: '<path d="m3 15 13-9 5 3-13 9-5-3Zm5 3v2l13-9V9"/>',
   drop: '<path d="m12 3-5.5 8.5a6.5 6.5 0 1 0 11 0L12 3Z"/>',
+  runoff: '<path d="m3 14 15-8m-8 12 10-5m-6-2 6 2-2 5M5 4l-2 3a2.4 2.4 0 0 0 4 0Z"/>',
   ruler: '<path d="m4 15 11-11 5 5L9 20l-5-5Zm5-5 2 2m1-5 2 2m-8 4 2 2"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>'
 };

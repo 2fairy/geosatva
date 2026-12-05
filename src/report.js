@@ -46,6 +46,10 @@ export async function makeReport(m,{edgeIndex=null}={}){
   [p.id,[d.w,d.l,d.h].map(v=>fmt(v,2)).join(' × '),p.template.hex,p.template.pent,p.template.half,
    p.link?fmt(p.link.depth,2):p.joint==='joined'?fmt(p.jointDepth?.applied??0,2):'—',
    p.link?fmt(p.link.offset,2):p.joint==='joined'?fmt(p.jointOffset?.applied??0,2):'—'].forEach((v,i)=>text(v,xs[i],y,10));line([14,y+3],[280,y+3])});
+ if(m.drainage){
+  const {flatFaces,basins}=m.drainage.counts;
+  text('Сток по плоскостям · горизонтальных граней '+flatFaces+'  /  низин без выхода '+basins+'. Покрытие и водоотвод не рассчитаны.',14,158,9,muted);
+ }
  const separate=m.parts.filter(p=>['mismatch','blocked','top-preview'].includes(p.joint));
  if(m.freePlacement)text('Подрезанных модулей '+cat.items.filter(p=>p.kind==='cut').length+'     /     Панелей переходов и верхнего основания '+cat.items.filter(p=>p.kind==='transition').length,14,166,10,muted);
  text((m.freePlacement?'Связей между куполами: ':'Совмещено контуров: ')+m.joints.length+(separate.length?'     /     Без стыка с родителем: '+separate.map(p=>p.id).join(', '):''),14,175,10,muted);

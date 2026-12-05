@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {waterOverlay} from './water-view.js';
 import {Stage} from './scene.js';
 const v=p=>new T.Vector3(...p);
 function buffer(){return {positions:[],uv:[],edgeIds:[]}}
@@ -24,6 +25,7 @@ export class ExteriorStage extends Stage{
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
  for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.contactMaterial]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
  }
  updateSection(){
@@ -33,7 +35,21 @@ export class ExteriorStage extends Stage{
  n.set(-Math.sin(a),0,-Math.cos(a));this.sectionPlane.constant=-(n.x*p.x+n.z*p.z);
  }
  setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
+ clearWaterView(){
+  const g=this.waterGroup;if(!g)return;
+  g.removeFromParent();g.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});this.waterGroup=null
+ }
+ setWaterView(on){
+  this.waterView=on;this.clearWaterView();
+  if(on&&this.model&&this.group){
+   this.waterGroup=waterOverlay(this.model);
+   if(this.cutaway)this.waterGroup.traverse(o=>{if(o.material)o.material.clippingPlanes=[this.sectionPlane]});
+   this.group.add(this.waterGroup)
+  }
+  this.draw()
+ }
  show(m,selected,fit=false){
+ this.clearWaterView();
  this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
  const g=this.group=new T.Group();this.scene.add(g);
  // The same exposed surfaces support picking in either display mode.
@@ -48,7 +64,7 @@ export class ExteriorStage extends Stage{
  for(const b of batches.values()){const mesh=new T.Mesh(geometry(b),this.wood[b.variant]);mesh.userData={owners:b.owners,variant:b.variant,warn:b.warn,edgeIds:b.edgeIds};mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);this.candidates.push(mesh)}
  if(bad.edgeIds.length){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(bad.positions,3));
   const line=new T.LineSegments(geom,this.badAxis);line.userData={lines:bad.edgeIds};g.add(line);this.candidates.push(line)}
- this.selectDome(selected);this.fit(!this.started||fit);this.started=true;
+ this.setWaterView(this.waterView);this.selectDome(selected);this.fit(!this.started||fit);this.started=true;
  }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.lines)continue;
  if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1?this.seamWood:this.activeWood):this.wood)[d.variant]}

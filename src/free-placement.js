@@ -11,7 +11,7 @@ function facingPort(local,direction){
   dot(horizontal(face.n),direction)>dot(horizontal(best.n),direction)+eps?face:best)
 }
 function rotate(local,turn){
- return {...local,floor:local.floor.map(turn),
+ return {...local,topAnchor:local.topAnchor&&turn(local.topAnchor),floor:local.floor.map(turn),
   faces:local.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(turn)})),
   intrinsicAxes:(local.intrinsicAxes??[[1,0,0],[0,0,1]]).map(turn)}
 }
@@ -37,9 +37,9 @@ export function placeFreeSide(parent,part,bearing=0){
 
 export function placeFreeTop(parent,part,bearing=0){
  const normal=[0,1,0],turn=turnBy(bearing*rad),tangent=turn([1,0,0]);
- const roof=parent.local.faces.reduce((best,f,i,faces)=>f.n[1]>faces[best].n[1]+eps?i:best,0);
+ const roof=parent.local.crownSlope?.faceIndex??parent.local.faces.reduce((best,f,i,faces)=>f.n[1]>faces[best].n[1]+eps?i:best,0);
  const face=parent.local.faces[roof],childPort=facingPort(part.local,[-1,0,0]);
- const anchor=add([parent.x,parent.y,parent.z],mean(face.p));
+ const anchor=add([parent.x,parent.y,parent.z],parent.local.topAnchor??mean(face.p));
  const topY=Math.max(...parent.local.faces.flatMap(f=>f.p.map(p=>p[1])));
  const nominal=[anchor[0],parent.y+topY+.15,anchor[2]];
  const requestedDepth=travel(part.depth),depth=Math.min(requestedDepth,nominal[1]),offset=travel(part.offset);

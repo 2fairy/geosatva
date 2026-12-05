@@ -73,6 +73,17 @@
             </details>
           </div>
         </details>
+        <details class="stage" id="waterStage">
+          <summary><span data-icon="runoff" aria-hidden="true"></span>Сток воды <span class="stage-value" id="waterValue"></span></summary>
+          <div class="stage-content">
+            <label class="check"><input id="shedCrown" type="checkbox"> Уклон макушек до 5 %</label>
+            <small id="crownGrade"></small>
+            <label class="check"><input id="waterView" type="checkbox"> Подсветить проблемные грани</label>
+            <small id="waterKey" hidden>Янтарный — горизонтальная грань, розовый — скаты у низины.</small>
+            <div id="waterStats" role="status"></div>
+            <small>Сток по форме оболочки. Покрытие, выступы реек, желоба и герметичность не учтены.</small>
+          </div>
+        </details>
         <details class="stage" id="railsStage">
           <summary><span data-icon="rail" aria-hidden="true"></span>Рейки <span class="stage-value" id="stockValue"></span></summary>
           <div class="stage-content">
