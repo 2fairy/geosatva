@@ -95,17 +95,24 @@ export function gridSeed(w,l,h,template,maxCellArea){
 // The original non-strict barrel uses the hex side pitch to choose a
 // cross-section before cutting its own strips. Preserve its archived layouts.
 export function barrelSeed(span,h,preferredTemplate){
- if(preferredTemplate)return gridSeed(span,span,h,preferredTemplate);
+ return adaptiveShell(span,span,h,preferredTemplate)
+}
+// Legacy portal and merged-shell recipes use the original eight frequencies.
+// The strict editor uses boundedShell and checks actual panel dimensions.
+export function adaptiveShell(w,l,h,preferredTemplate,maxCellArea){
+ if(maxCellArea!=null)return boundedShell(w,l,h,preferredTemplate,maxCellArea);
+ if([w,h,l].some(d=>!Number.isFinite(d)||d<=0))throw RangeError('Габариты купола должны быть положительными');
+ if(preferredTemplate)return gridSeed(w,l,h,preferredTemplate);
  let best,score=Infinity;
  for(const t of grids()){
   if(+t.split('/')[0]>8)break;
-  const s=gridSeed(span,span,h,t),lengths=sides(s.faces);
+  const s=gridSeed(w,l,h,t),lengths=sides(s.faces);
   const cost=lengths.reduce((a,b)=>a+Math.log(b/originalPitch)**2,0)/lengths.length;
-  if(cost<score){best=s;score=cost}
+  if(cost<score-1e-10){best=s;score=cost;best.meshInfo.atLimit=t.startsWith('8/')}
  }
  return best
 }
-export function adaptiveShell(w,l,h,preferredTemplate,maxCellArea){
+export function boundedShell(w,l,h,preferredTemplate,maxCellArea){
  if([w,h,l].some(d=>!Number.isFinite(d)||d<=0))throw RangeError('Габариты купола должны быть положительными');
  if(preferredTemplate){
   const preferred=gridSeed(w,l,h,preferredTemplate,maxCellArea);
@@ -119,7 +126,7 @@ export function adaptiveShell(w,l,h,preferredTemplate,maxCellArea){
   if(!m.within)continue;
   const lengths=sides(s.faces);
   const cost=lengths.reduce((a,b)=>a+Math.log(b/s.meshInfo.target)**2,0)/lengths.length+m.areaCV**2;
-  if(cost<score){best=s;score=cost}else break
+  if(cost<score-1e-10){best=s;score=cost;best.meshInfo.atLimit=t.startsWith('8/')}else break
  }
  if(!best)throw RangeError('Габариты превышают предел сетки купола');
  return best

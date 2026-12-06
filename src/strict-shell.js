@@ -2,7 +2,7 @@
 // remains a plane. The bounded fit can also move support planes inward. The
 // final affine fit restores exact extents and is checked in both directions.
 import {add,sub,mul,cross,dot,mag,mean,dist,unit} from './geometry.js';
-import {adaptiveShell,gridSeed,panelSizes} from './modular-shell.js';
+import {boundedShell,gridSeed,panelSizes} from './modular-shell.js';
 import {applyCrownSlope} from './crown-slope.js';
 import {freeUnionCells} from './free-union.js';
 import {analyzeDrainage} from './roof-drainage.js';
@@ -137,7 +137,7 @@ function solveShell(parts,solids,contours,retry){
  const pts=[...new Map(solids.flat(1).flatMap(f=>f.p.map(p=>[key(p),p]))).values()];
  const bb=bounds(pts),dims=bb.map(([a,b])=>b-a),reference=measure(freeUnionCells(solids));
  const {maxCellArea}=parts[0];
- const native=parts[0].local.meshInfo?.template??'3/1',target=adaptiveShell(dims[0],dims[2],dims[1],undefined,maxCellArea).meshInfo.template;
+ const native=parts[0].local.meshInfo?.template??'3/1',target=boundedShell(dims[0],dims[2],dims[1],undefined,maxCellArea).meshInfo.template;
  const edgesOfModules=parts.flatMap(p=>p.local.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((q,i)=>dist(q,f.p[(i+1)%f.p.length])))).sort((a,b)=>a-b);
  const moduleEdge=edgesOfModules[edgesOfModules.length>>1];if(!(moduleEdge>eps))return null;
  // Design limits, not workshop tolerances. An inward change is limited to
@@ -159,7 +159,7 @@ function solveShell(parts,solids,contours,retry){
  // sheer face count. Use the coarser host's pitch for mismatched grids.
  // A finer manufacturing grid must not shrink the available saddle.
  // Anchor the retry to the same homes at their original panel setting.
- const seamPitch=maxCellArea==null?moduleEdge:Math.max(...parts.map(p=>adaptiveShell(p.w,p.l,p.h).meshInfo.median));
+ const seamPitch=maxCellArea==null?moduleEdge:Math.max(...parts.map(p=>boundedShell(p.w,p.l,p.h).meshInfo.median));
  const jointPitch=maxCellArea!=null?seamPitch:unequal?Math.max(...parts.map(p=>p.local.meshInfo?.median??moduleEdge)):moduleEdge;
  const maxIn=unequal?Math.min(jointPitch,.14*span):relaxed?Math.min(.8*jointPitch,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
  const maxOut=unequal?Math.min(1.6*jointPitch,.2*span):relaxed?Math.min(1.3*jointPitch,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);

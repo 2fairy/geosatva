@@ -46,14 +46,40 @@ export function buildFrame(config,options){
  affectedSeams:rails.filter(r=>r.seam&&(!r.fit||!r.solid.valid||r.clashes.length||r.noContact||
  [r.solid.endAContact,r.solid.endBContact].some(e=>e?.contactArea===0))).length};
  m.rails=study;
+ m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):planTowerPosts(m,config.stock??{});
+ const posts=m.postStudy?.posts??[];
+ const obstacles=rails.concat(posts.map(solid=>({solid})));
+ if(config.design)for(const p of m.parts){
+  if(p.dir==='top')continue;
+  // Reserve a full standing area, including a 100 mm floor build-up.
+  const offsets=posts.some(post=>post.owner===p.id)?[[1.7,0],[-1.7,0],[0,1.7],[0,-1.7],[1.4,1.4],[1.4,-1.4],[0,2],[-2,0]]:[[0,0]];
+  for(const [dx,dz] of offsets){
+   const x=p.x+dx,z=p.z+dz;
+   const {height}=checkWalkStrip({from:[x-1,p.y,z],to:[x+1,p.y,z]},m.faces,obstacles,2);
+   if(height>=minPassageHeight+.1){p.standingArea={x,z,height:height-.1};break}
+  }
+ }
  for(const j of m.joints){
   const child=m.parts.find(p=>p.id===j.a),parent=m.parts.find(p=>p.id===j.b);
   if(j.incomplete||!child?.link||child.dir==='top'||!parent||!['overlap','touch'].includes(j.kind)||Math.abs(child.y-parent.y)>1e-7)continue;
   const from=[parent.x,parent.y,parent.z],to=[child.x,child.y,child.z];
   if(Math.hypot(to[0]-from[0],to[2]-from[2])<1e-6)continue;
-  j.passageClearance={...checkWalkStrip({from,to},m.faces,rails,.8),width:.8,min:minPassageHeight}
+  // A lantern occupies the centre. Start in the room outside its post ring.
+  const length=Math.hypot(to[0]-from[0],to[2]-from[2]);
+  if(m.parts[0].residential&&posts.some(p=>p.owner===parent.id)&&length>3){
+   for(const k of [0,2])from[k]+=(to[k]-from[k])/length;
+  }
+  const width=m.parts[0].residential?1.2:.8;
+  const result=checkWalkStrip({from,to},m.faces,obstacles,width);
+  if(m.parts[0].residential){
+   result.floorAllowance=.1;
+   if(result.height!=null)result.height=Math.max(0,result.height-result.floorAllowance);
+   result.ok=result.height>=minPassageHeight;
+   result.from=from;result.to=to;
+  }
+  j.passageClearance={...result,width,min:minPassageHeight}
  }
- m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):planTowerPosts(m,config.stock??{});
+
  const extent=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
  for(const solid of [...solids.filter(s=>s.valid),...(m.postStudy?.posts??[])])for(const face of solid.surfaces)for(const p of face)for(let k=0;k<3;k++){
   extent[k][0]=Math.min(extent[k][0],p[k]);extent[k][1]=Math.max(extent[k][1],p[k]);

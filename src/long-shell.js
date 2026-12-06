@@ -1,4 +1,4 @@
-import {adaptiveShell,grids,gridSeed,panelSizes} from './modular-shell.js';
+import {boundedShell,grids,gridSeed,panelSizes} from './modular-shell.js';
 import {add,cross,dot,mul,unit,dist,mean} from './geometry.js';
 import {strictLocalFamily} from './strict-panels.js';
 import {applyCrownSlope} from './crown-slope.js';
@@ -7,7 +7,7 @@ import {applyCrownSlope} from './crown-slope.js';
 // each triple just once so adjacent panels cannot drift apart at a seam.
 export function longShell(w,l,h,slope,maxCellArea){
  const span=Math.max(w,l),baseSpan=Math.min(w,l);
- const initial=adaptiveShell(span,baseSpan,h,undefined,maxCellArea);
+ const initial=boundedShell(span,baseSpan,h,undefined,maxCellArea);
  // If the adjacent finer courses are already too short for the frame,
  // return to the rounded solver instead of refining to the global ceiling.
  const start=+initial.meshInfo.template.split('/')[0];

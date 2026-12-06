@@ -693,9 +693,10 @@ function render() {
   if(j?.strictUnified)message.textContent='Купола объединены общей сеткой из пяти- и шестиугольников.';
   if(j?.incomplete)message.textContent='Стык не закрыт допустимыми модулями. Измените глубину или смещение.';
   if(j?.passageClearance){
-    const v=j.passageClearance,cm=Math.floor((v.height+1e-8)*100);
-    message.textContent+=v.ok?' Проход шириной 80 см · высота в свету '+cm+' см.':cm>0?' На ширине 80 см просвет '+cm+' см. Нужно 220 см.':'Проход 80 × 220 см между центрами не подтверждён.';
+    const v=j.passageClearance,width=Math.round(v.width*100),cm=Math.floor((v.height+1e-8)*100);
+    message.textContent+=v.ok?' Проверена ширина '+width+' см · высота в свету '+cm+' см.':cm>0?' На ширине '+width+' см просвет '+cm+' см. Нужно 220 см.':'Проход '+width+' × 220 см между помещениями не подтверждён.';
   }
+  if(j?.passageClearance?.floorAllowance)message.textContent+=' На чистый пол заложено 10 см.';
   $('#snapJoint').hidden=!link||current?.dir==='top'||!(j?.kind==='open'||j?.incomplete||j?.passageClearance?.ok===false);
   $('#snapJoint').textContent=j?.kind==='open'?'Состыковать купола':j?.incomplete?'Подобрать положение':'Подобрать просвет 220 см';
   if(current?.link?.floorLimited)message.textContent+=' Верхний купол дошёл до земли.';

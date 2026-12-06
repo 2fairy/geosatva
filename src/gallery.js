@@ -3,22 +3,22 @@ import {preset,append} from './composition.js';
 export const designs = [
   ['home','Дом',6,6,3.2],
   ['tall','Высокий',6,6,5.4],
-  ['low','Линза',8,8,2.4],
+  ['low','Линза',8,8,2.8],
   ['hall','Галерея',12,6,3.2],
   ['wall','Стена',15,3.6,4.2],
-  ['wave','Волна',10,5,2.2],
-  ['twins','Близнецы',6,6,3.2],
-  ['duet','Дуэт',6,6,3.2],
-  ['wings','Три крыла',6,6,3.2],
-  ['lantern','Фонарь',6,6,3.2],
-  ['tower','Башня',6,6,3.2],
+  ['wave','Волна',10,5,2.9],
+  ['twins','Близнецы',7.8,7.8,5.4],
+  ['duet','Дуэт',7.8,7.8,5.4],
+  ['wings','Три крыла',7.8,7.8,5.4],
+  ['lantern','Фонарь',7.8,7.8,4.4],
+  ['tower','Башня',7.8,7.8,4.4],
   ['spire','Игла',3.6,3.6,6],
   ['pod','Капсула',8,4,4],
   ['arena','Арена',12,12,4],
-  ['orbit','Орбита',6,6,3.2],
-  ['court','Двор',6,6,3.2],
-  ['temple','Храм',6,6,3.2],
-  ['compact','Ротонда',6,6,3.2]
+  ['orbit','Орбита',7.8,7.8,5.4],
+  ['court','Двор',7.8,7.8,5.4],
+  ['temple','Храм',7.8,7.8,5.4],
+  ['compact','Ротонда',7.8,7.8,5.4]
 ];
 
 export function makeDesign(id) {
@@ -34,19 +34,18 @@ export function makeDesign(id) {
   if(id==='wings'){
     append(c,'right',1);
     append(c,'left',1);
-    for(const n of c.nodes.slice(1))Object.assign(n,{w:4.4,l:4.4,h:2.6,depth:1.5});
   }
-  if(['twins','duet','wings'].includes(id))c.nodes[0].separateCrowns=true;
-  if(id==='twins')c.nodes[1].depth=1.5;
-  if(id==='duet')Object.assign(c.nodes[1],{w:4.5,l:4.5,h:2.6,depth:1.5});
   if(id==='tower')c.nodes[1].h=1.95;
   if(id==='lantern')c.nodes[1].h=1.5;
-  if(id==='orbit'){
-    Object.assign(c.nodes[2],{w:4.8,l:4.8,h:2.8,depth:2});
-    Object.assign(c.nodes[3],{w:3.6,l:3.6,h:2.4,depth:2});
-  }
-  if(['court','temple','compact'].includes(id)){
-    for(const n of c.nodes.slice(1))if(n.dir!=='top')n.depth=id==='compact'?3:.5;
+  if(c.nodes.some(n=>n.parent&&n.dir!=='top')){
+    Object.assign(c.nodes[0],{residential:true,fitGrid:'4/2',separateCrowns:['twins','duet','wings'].includes(id)});
+    const depth=id==='compact'?2.2:id==='temple'?1.1:1.6;
+    for(const n of c.nodes.slice(1)){
+      if(n.dir==='top'){n.h=2.5;continue}
+      const equal=id==='court'||id==='twins',small=id==='orbit'&&n.dir==='right';
+      const diameter=equal?w:small?5.5:6;
+      Object.assign(n,{w:diameter,l:diameter,h:equal?h:small?4:4.4,depth});
+    }
   }
   return c;
 }

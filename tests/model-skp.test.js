@@ -73,6 +73,9 @@ test('native SKP preserves real board cuts, PDF numbering, whole panels and four
  roundTrip(m)
 });
 test('native SKP keeps gaps and exports each failed rail only as its axis',()=>{
- const {c}=makeDemo('mixed');c.strictPanels=true;const m=buildFrame(c);
+ const {c}=makeDemo('mixed');c.strictPanels=true;
+ // At the default depth all retained rails now fit. Exercise a real failed cut.
+ c.nodes[1].depth=.15;
+ const m=buildFrame(c);
  assert.ok(m.strictPanels.missing>0&&m.rails.validation.invalid>0);roundTrip(m)
 });

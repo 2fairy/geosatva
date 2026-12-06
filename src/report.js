@@ -76,8 +76,8 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
  const routes=m.joints.filter(j=>j.passageClearance);
  if(routes.length){
   head('Просвет в прямом стыке','ПРОХОДЫ');
-  text('Проверка полосы 80 см между центрами. Требуемая высота от пола до оболочки и реек 220 см.',14,45,10,muted);
-  text('Ширина 80 см принята для эскиза. Отделка и чистый пол не учтены.',14,52,9,muted);
+  text('Полоса '+Math.round(routes[0].passageClearance.width*100)+' см между помещениями. Требуемая высота до оболочки, реек и стоек 220 см.',14,45,10,muted);
+  text(routes.every(j=>j.passageClearance.floorAllowance===.1)?'Заложено 10 см на чистый пол. Облицовка потолка не учтена.':'Ширина 80 см принята для эскиза. Отделка и чистый пол не учтены.',14,52,9,muted);
   for(const [i,j] of routes.entries()){
    const c=j.passageClearance,y=66+i*13;text('Купола '+j.b+' и '+j.a,14,y,11);
    text(Number.isFinite(c.height)&&c.height>0?'Просвет '+Math.floor((c.height+1e-8)*100)+' см'+(c.ok?'':' · ниже 220 см'):'Проход по полосе не подтверждён',100,y,11);line([14,y+3],[280,y+3])

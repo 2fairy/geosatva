@@ -83,7 +83,10 @@ export function scaleBlocks(stage) {
     active=null;
     line.visible=clearance.sprite.visible=false;
     group.add(line,clearance.sprite);
-    for (const {x,y,z} of parts) {
+    for (const part of parts) {
+      if(part.dir==='top')continue;
+      const {x,z}=part.standingArea??part;
+      const y=part.y;
       const block=new T.Mesh(box,fill);
       block.position.set(x,y+height/2,z);
       block.renderOrder=2;

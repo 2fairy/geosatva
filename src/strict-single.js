@@ -1,7 +1,7 @@
 import {longShell} from './long-shell.js';
 // Pick a complete shell before framing it. A rejected candidate contributes
 // neither faces nor rails to the replacement at the same physical dimensions.
-import {areaControl,adaptiveShell,gridSeed,grids,panelSizes} from './modular-shell.js';
+import {areaControl,boundedShell,gridSeed,grids,panelSizes} from './modular-shell.js';
 import {extendedShell} from './extended-shell.js';
 import {applyCrownSlope} from './crown-slope.js';
 import {mean} from './geometry.js';
@@ -20,14 +20,14 @@ export function strictSingleShell(w,l,h,{extendMiddle=false,shedCrown=false,stoc
   if(!rejected&&candidate.meshInfo.panelSizes.within){
    const i=candidate.crownSlope?.faceIndex;
    if(i!=null&&!candidate.extension.bays){
-    const ref=adaptiveShell(w,l,h,preferredTemplate,maxCellArea);
+    const ref=boundedShell(w,l,h,preferredTemplate,maxCellArea);
     const [x,y,z]=mean(ref.faces[i].p);
     candidate.topAnchor=candidate.extension.axis==='z'?[-z,y,x]:[x,y,z]
    }
    return {...candidate,strictLayout:{requested,actual:'extended',fallback:false,reason:null,rejected:0}}
   }
  }
- const first=adaptiveShell(w,l,h,preferredTemplate,maxCellArea);
+ const first=boundedShell(w,l,h,preferredTemplate,maxCellArea);
  function* candidates(){
   yield first;
   for(const t of grids(+first.meshInfo.template.split('/')[0])){
