@@ -299,7 +299,7 @@ function edit(action) {
 }
 $('#rebuild').onclick=()=>{
   const next=rebuild(c);
-  if(!next){$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
+  if(!next){calculationNotice('Собрать замкнутую сетку не удалось.');$('#strictResult').textContent='Замкнутая сетка для этих размеров не найдена. Исходная форма сохранена.';return}
   next.change=footprintChange(c,next);
   edit(()=>{c=next;active=1;selectedRail=null;focusedLink=null;refitModel=true});
   $('#scrollPanel').scrollTop=0;
@@ -646,9 +646,26 @@ function showFrame(current,keepView=false){
   showStudy();
   stage?.selectRail(selectedRail);if(focusSill&&selectedRail!=null)stage?.focusRail(selectedRail);
 }
+let noticeTimer;
+function calculationNotice(message){
+  const indicator=$('#calculation');
+  clearTimeout(noticeTimer);
+  indicator.classList.add('notice');
+  indicator.textContent=message;
+  indicator.hidden=false;
+  noticeTimer=setTimeout(()=>{
+    indicator.hidden=true;
+    indicator.classList.remove('notice');
+  },5000);
+}
+function checkResult(){
+  if(m?.strictPanels?.complete===false){
+    calculationNotice(m.parts.length>1?'Стык остался открытым. Измените глубину или смещение.':'Оболочка разомкнута. Измените размеры купола.');
+  }
+}
 function refineSeams(){
   let worker;
-  const finish=(message='')=>{worker?.terminate();seamWorker=null;busySeam(message)};
+  const finish=(message='')=>{worker?.terminate();seamWorker=null;busySeam(message);if(message)calculationNotice(message)};
   try{
     worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
     seamWorker=worker;busySeam('Подбираем модули…');
@@ -656,6 +673,7 @@ function refineSeams(){
       if(worker!==seamWorker)return;
       finish(data.error?'Подбор недоступен · исходный стык':'');
       if(data.frame)showFrame(data.frame,true);
+      if(!data.error)checkResult();
     };
     worker.onerror=()=>{if(worker===seamWorker)finish('Подбор недоступен · исходный стык')};
     worker.postMessage(c);
@@ -669,14 +687,24 @@ function remapRail(old, current, index){
 }
 function update() {
   c.strictPanels=true;cancelDock();
-  if((!experiment&&!trial)||c.nodes[1]?.autoTop)c=autoTower(c);
+
   stage?.endPortPick();
   sync();
   if (frame) cancelAnimationFrame(frame);
   seamWorker?.terminate();seamWorker=null;
+  // Give the overlay a paint before synchronous geometry work starts.
   frame = requestAnimationFrame(() => {
-    frame = 0;
+    frame = requestAnimationFrame(calculateFrame);
+  });
+  busySeam();
+}
+function calculateFrame() {
+    let failure;
     try {
+      if((!experiment&&!trial)||c.nodes[1]?.autoTop){
+        const fitted=autoTower(c);
+        if(fitted!==c){c=fitted;sync();store()}
+      }
       const preview=c.freePlacement && c.nodes.length>=2 && c.nodes.filter(n=>n.dir!=='top').length>=2;
       const current=buildFrame(c,{preview});
       busySeam();showFrame(current);
@@ -685,7 +713,9 @@ function update() {
       valid = stamp();
       $('#sizeError').hidden = true;
     } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
+      failure='Расчёт прерван. Попробуйте изменить размеры.';
+      if (!(error instanceof RangeError)) {console.error(error);return}
+      failure=error.message+'. Сохранён предыдущий размер.';
       ({c, active, material} = JSON.parse(valid));
       if (!m) m = buildFrame(c);
       sync();
@@ -694,9 +724,12 @@ function update() {
       $('#sizeError').textContent = error.message + '. Сохранён предыдущий размер.';
       $('#sizeError').hidden = false;
       busySeam();showFrame(m);
+    } finally {
+      frame=0;
+      exportState();
+      if(failure)calculationNotice(failure);
+      else if(!seamWorker)checkResult();
     }
-  });
-  busySeam();
 }
 function select(id, edge = null, link = null) {
   cancelDock();focusedLink=link;
@@ -742,7 +775,7 @@ function snap(n,growing=false){
  cancelDock();dockNote=null;
  const id=n.id,key=JSON.stringify(c);let worker;
  function finish(){worker?.terminate();dockWorker=null;busySeam(seamMessage)}
- function note(text){dockNote={id,key:JSON.stringify(c),text};render()}
+ function note(text){dockNote={id,key:JSON.stringify(c),text};render();calculationNotice(text)}
  try{
   worker=new Worker(new URL('./dock-worker.js',import.meta.url),{type:'module'});
   dockWorker=worker;busySeam(seamMessage);
@@ -792,6 +825,15 @@ function exportState(){
   $('#rebuild').disabled=pending;
   $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
+  const indicator=$('#calculation');
+  const label=dockWorker?'Подбираем положение…':seamWorker?'Соединяем купола…':'Рассчитываем каркас…';
+  const running=!!(frame||seamWorker||dockWorker);
+  $('#canvas').setAttribute('aria-busy',String(running));
+  if(!running && indicator.classList.contains('notice'))return;
+  clearTimeout(noticeTimer);
+  indicator.classList.remove('notice');
+  indicator.hidden=!running;
+  if(indicator.textContent!==label)indicator.textContent=label;
 }
 function download(blob, name) {
   const url = URL.createObjectURL(blob), link = document.createElement('a');
