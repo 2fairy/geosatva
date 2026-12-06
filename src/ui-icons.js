@@ -1,4 +1,5 @@
 const paths = {
+  glass: '<path d="m12 2 8.7 5v10L12 22l-8.7-5V7Z M8 13l5-5m-2 8 5-5"/>',
   more: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>',
   save: '<path d="M4 3h12l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1Z M7 3v6h9V3 M7 21v-8h10v8"/>',
   folder: '<path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2 M3 18l3-7h16l-3 8H4a1 1 0 0 1-1-1Z"/>',

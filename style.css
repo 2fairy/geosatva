@@ -364,3 +364,8 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #cellSize .fieldline {flex-wrap:nowrap;margin-top:0}
 #cellSize .val {min-width:0}
 #r-cellSize {min-height:30px}
+
+#glassTools {position:absolute;left:0;bottom:calc(100% + 6px);display:flex;gap:6px}
+#glassTools button {display:flex;align-items:center;gap:7px;width:auto;padding:0 11px;font-size:13px;font-weight:600;white-space:nowrap}
+#canvas.glass-edit {cursor:crosshair}
+#canvas.glass-edit:active {cursor:grabbing}

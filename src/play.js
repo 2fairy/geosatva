@@ -64,7 +64,50 @@ const stamp = () => JSON.stringify({c, active, material});
 function store() {
   try { localStorage.setItem(storageKey, stamp()); } catch {}
 }
-let refitModel=false, focusedLink=null;
+let refitModel=false, focusedLink=null, editingGlass=false;
+// Face numbers are local to a grid. Never apply an old pick to a different subdivision.
+function glassLayout(model){
+  return JSON.stringify([model.parts.map(p=>[p.id,p.local.meshInfo?.template]),model.faces.length,
+    model.strictPanels?.unified?.map(u=>[u.kind,u.template,u.panels])]);
+}
+function manualGlass(){
+  return m&&Array.isArray(c.glazing?.cells)&&c.glazing.layout===glassLayout(m)?new Set(c.glazing.cells):null;
+}
+function glassControls(){
+  const visible=!!stage?.filled;
+  if(!visible)editingGlass=false;
+  $('#glassTools').hidden=!visible;
+  $('#canvas').classList.toggle('glass-edit',editingGlass);
+  $('#editGlass').setAttribute('aria-pressed',String(editingGlass));
+  $('#editGlass span').textContent=editingGlass?tr('Готово','Done')+' · '+(stage?.glassCells?.size??0):tr('Выбрать стёкла','Choose glass');
+  $('#clearGlass').hidden=$('#autoGlass').hidden=!editingGlass;
+  $('#autoGlass').title=tr('Вернуть исходное остекление','Restore default glazing');
+  $('#canvas').setAttribute('aria-label',editingGlass?
+    tr('Нажмите ячейку, чтобы сменить стекло на графит или обратно.','Tap a cell to switch between glass and graphite.'):
+    tr('Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать.'));
+}
+function changeGlass(cells){
+  if(!editingGlass||pendingFrame())return;
+  remember();
+  if(cells)c.glazing={layout:glassLayout(m),cells:[...cells]};
+  else delete c.glazing;
+  stage.setGlazing(cells);
+  valid=stamp();store();glassControls();
+}
+$('#editGlass').onclick=()=>{
+  editingGlass=!editingGlass;
+  if(editingGlass){
+    stage.endPortPick();
+    if(selectedRail!=null)select(active);
+    if(mobile.matches)panel(false);
+  }
+  glassControls();
+};
+$('#clearGlass').onclick=()=>changeGlass(new Set());
+$('#autoGlass').onclick=()=>changeGlass(null);
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&editingGlass){editingGlass=false;glassControls()}
+});
 function remember() {
   cancelDock();dockNote=null;fitNote=null;
   $('#resetNote').hidden=true;
@@ -80,7 +123,16 @@ $('#undo').onclick = () => {
   if(positionWorker){cancelPosition();return}
   if (!history.length) return;
   if(!$('#resetNote').hidden){refitModel=true;$('#resetNote').hidden=true}
-  ({c, active, material} = JSON.parse(history.pop()));
+  const previous=JSON.parse(history.pop());
+  if(!pendingFrame()&&stage&&JSON.stringify({...previous.c,glazing:undefined})===JSON.stringify({...c,glazing:undefined})
+      &&previous.active===active&&JSON.stringify(previous.material)===JSON.stringify(material)){
+    c=previous.c;
+    stage.setGlazing(manualGlass());
+    valid=stamp();store();glassControls();
+    $('#undo').disabled=!history.length;
+    return;
+  }
+  ({c, active, material} = previous);
   selectedRail = null;
   update();
   store();
@@ -973,7 +1025,8 @@ function showFrame(current,keepView=false){
       .sort((a,b)=>score(a)-score(b))[0]?.index??null;
   }
   render();
-  stage?.show(m,active,refitModel,keepView);refitModel=false;
+  stage?.show(m,active,refitModel,keepView,manualGlass());refitModel=false;
+  glassControls();
   showStudy();
   stage?.selectRail(selectedRail);if(focusSill&&selectedRail!=null)stage?.focusRail(selectedRail);
 }
@@ -1117,6 +1170,7 @@ for(const [id,key] of [['#dockParent','parent'],['#portA','parentFace'],['#portB
 for(const [id,key] of [['#pickPortA','parentFace'],['#pickPortB','childFace']])
   $(id).onclick=()=>{const n=jointNode();if(!stage||!n)return;
     const target=key==='parentFace'?n.parent:n.id;
+    editingGlass=false;glassControls();
     stage.beginPortPick(target,index=>{edit(()=>{n[key]=index});if(mobile.matches)panel(true)},()=>{portTarget=null;$('#portHint').textContent=''});
     portTarget=target;
     renderPortHint();
@@ -1196,6 +1250,7 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
+  for(const button of $('#glassTools').querySelectorAll('button'))button.disabled=pending;
   $('#saveProject').disabled=$('#loadProject').disabled=pending;
   $('#rebuild').disabled=pending;
   $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
@@ -1301,7 +1356,14 @@ $('#saveModel').onclick=()=>exportFrame('skp');
 
 try {
   const {ExteriorStage} = await import('./exterior-stage.js');
-  stage = new ExteriorStage($('#canvas'), (id, edge = null) => {
+  stage = new ExteriorStage($('#canvas'), (id, edge = null, cell) => {
+    if(editingGlass){
+      if(cell==null||pendingFrame())return;
+      const cells=new Set(stage.glassCells);
+      if(!cells.delete(cell))cells.add(cell);
+      changeGlass(cells);
+      return;
+    }
     const ownerPair=edge==null?null:m.joints.find(j=>j.kind!=='open'&&[j.a,j.b].every(k=>m.rails.rails[edge]?.owners.includes(k)));
     select(ownerPair?.a??id,edge,ownerPair?.a);
     if (mobile.matches) panel(true);
@@ -1325,6 +1387,7 @@ for (const [id, key, method, initial=false] of [
   try { const saved=localStorage.getItem(key); if(saved!==null)on=saved==='1'; } catch {}
   function apply() {
     stage?.[method](on);
+    if(id==='surfaceView')glassControls();
     viewLabel(button,on);
     button.setAttribute('aria-pressed', String(on));
   }
@@ -1347,6 +1410,7 @@ function viewLabel(button,on){
   button.setAttribute('aria-label',button.title);
 }
 function localizePanel(){
+  glassControls();
   for(const button of $('#presets').children){
     const [,title,,,,hint]=findDesign(button.dataset.design);
     button.querySelector('span').textContent=tr(title);

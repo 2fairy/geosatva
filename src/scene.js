@@ -15,17 +15,19 @@ function solid(b){
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g;
 }
 export class Stage{
- constructor(canvas,select,move){
+ constructor(canvas,select,move,textureFactory=timber){
  this.select=select;this.move=move;this.c=canvas;this.r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});this.r.setPixelRatio(Math.min(devicePixelRatio,2));this.r.shadowMap.enabled=true;this.r.shadowMap.type=T.PCFSoftShadowMap;
  this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(36,1,.04,180);this.controls=new OrbitControls(this.cam,canvas);this.controls.enablePan=false;this.controls.maxPolarAngle=Math.PI*.495;this.controls.minDistance=.5;this.controls.maxDistance=60;this.controls.addEventListener('change',()=>this.draw());this.mode='frame';
- this.scene.add(new T.HemisphereLight(0xfff6e1,0xa0b9ac,2.0));const sun=new T.DirectionalLight(0xffe6c6,2.4);sun.position.set(-5,12,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:45});sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;this.scene.add(sun);
- const grid=new T.GridHelper(40,80,0x829589,0x829589);grid.position.y=-.018;grid.material.transparent=true;grid.material.opacity=.19;this.scene.add(grid);
- const sh=new T.Mesh(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.22}));sh.rotation.x=-Math.PI/2;sh.position.y=-.021;sh.receiveShadow=true;this.scene.add(sh);
- this.wood=[0xffffff,0xefdfca,0xf6e8d2,0xf7dec8].map(color=>new T.MeshStandardMaterial({color,map:this.texture??=timber(),roughness:.9}));this.chosen=new T.MeshStandardMaterial({color:0xff870e,emissive:0x912800,emissiveIntensity:.3,roughness:.8});
+ this.sky=new T.HemisphereLight(0xfff6e1,0xa0b9ac,2.0);this.scene.add(this.sky);const sun=this.sun=new T.DirectionalLight(0xffe6c6,2.4);sun.position.set(-5,12,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:45});sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;this.scene.add(sun);
+ const grid=this.grid=new T.GridHelper(40,80,0x829589,0x829589);grid.position.y=-.018;grid.material.transparent=true;grid.material.opacity=.19;this.scene.add(grid);
+ const sh=this.shadowGround=new T.Mesh(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.22}));sh.rotation.x=-Math.PI/2;sh.position.y=-.021;sh.receiveShadow=true;this.scene.add(sh);
+ this.wood=[0xffffff,0xefdfca,0xf6e8d2,0xf7dec8].map(color=>new T.MeshStandardMaterial({color,map:this.texture??=textureFactory(),roughness:.9}));this.chosen=new T.MeshStandardMaterial({color:0xff870e,emissive:0x912800,emissiveIntensity:.3,roughness:.8});
  this.floorMat=new T.MeshStandardMaterial({color:0x7f8273,roughness:.95,side:T.DoubleSide});
  this.dimMat=new T.LineBasicMaterial({color:0xadc2ae,transparent:true,opacity:.72});this.warnMat=new T.LineBasicMaterial({color:0xff9078});this.ray=new T.Raycaster();this.fixedMat=new T.MeshStandardMaterial({color:0x28c5bd});this.clashMat=new T.MeshStandardMaterial({color:0xde715c});this.guideMat=new T.MeshBasicMaterial({color:0xd9a8ff,depthTest:true});
  const loc=e=>[e.clientX,e.clientY];let down=null;
- canvas.addEventListener('pointerdown',e=>{down=loc(e)});canvas.addEventListener('pointercancel',()=>down=null);
+ canvas.addEventListener('pointerdown',e=>{down=e.isPrimary&&e.button===0?loc(e):null});
+ canvas.addEventListener('pointermove',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)down=null});
+ canvas.addEventListener('pointercancel',()=>down=null);
  canvas.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5){down=null;return}down=null;const r=canvas.getBoundingClientRect();const hit=this.pick(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);if(hit)this.select(hit)});
  // The ground-plane intersection tracks the pointer without changing the camera.
  const ground=new T.Plane(new T.Vector3(0,1,0),0),groundAt=e=>{const r=canvas.getBoundingClientRect();this.ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},this.cam);return this.ray.ray.intersectPlane(ground,new T.Vector3())};

@@ -23,6 +23,11 @@
         <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
         <button id="surfaceView" type="button" title="Заполнить грани" aria-label="Заполнить грани" aria-pressed="false" data-icon="faces"></button>
         <button id="scaleView" type="button" title="Скрыть блоки 2 × 2 м" aria-label="Масштабные блоки 2 × 2 м" aria-pressed="true" data-icon="scaleBlock"></button>
+        <div id="glassTools" hidden>
+          <button type="button" id="editGlass" aria-pressed="false" data-icon="glass"><span></span></button>
+          <button type="button" id="clearGlass" hidden>Снять все</button>
+          <button type="button" id="autoGlass" hidden>Авто</button>
+        </div>
         <span id="sizeHud"></span>
         <small id="seamStatus" role="status" hidden></small>
         <span id="resetNote" role="status" hidden>Модель сброшена. <button id="restoreReset" type="button">Вернуть</button></span>

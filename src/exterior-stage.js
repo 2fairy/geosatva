@@ -1,6 +1,8 @@
 import {railProblem} from './joint-focus.js';
 import * as T from 'three';
 import {waterOverlay} from './water-view.js';
+import {softwood,cladding} from './exterior-materials.js';
+import {deckPlan,deckMaterials,buildDeck,deckGround} from './deck.js';
 import {Stage} from './scene.js';
 import {scaleBlocks} from './scale-blocks.js';
 const v=p=>new T.Vector3(...p);
@@ -9,26 +11,31 @@ function addRail(batch,r,faces=r.solid.surfaces,offset=0){
  const along=v(r.frame.u),side=v(r.frame.side),normal=v(r.frame.n),origin=v(r.a);
  for(const face of faces)for(let k=1;k+1<face.length;k++){
   for(const p of [face[0],face[k],face[k+1]]){
-   const q=v(p).sub(origin);batch.positions.push(...p);batch.uv.push(q.dot(along)+offset,6*(q.dot(side)+.3*q.dot(normal)));
+   const q=v(p).sub(origin);batch.positions.push(...p);batch.uv.push(q.dot(along)*.72+offset+r.index*.391,4*(q.dot(side)+q.dot(normal))+r.index*.153);
   }batch.edgeIds.push(r.index)
  }
 }
 function geometry(b){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.computeVertexNormals();g.computeBoundingSphere();return g}
 
 export class ExteriorStage extends Stage{
- constructor(canvas,onSelect){super(canvas,hit=>onSelect(hit.id,hit.edge));this.badWood=new T.MeshStandardMaterial({color:0xe75a39,roughness:.9});this.badAxis=new T.LineBasicMaterial({color:0xff6854});
- this.activeWood=this.wood.map(m=>{const c=m.clone();c.color.multiply(new T.Color(0xffdfaa));return c});
+ constructor(canvas,onSelect){super(canvas,hit=>onSelect(hit.id,hit.edge,hit.cell),null,softwood);this.badWood=new T.MeshStandardMaterial({color:0xe75a39,roughness:.9});this.badAxis=new T.LineBasicMaterial({color:0xff6854});
+ this.wood.forEach((m,i)=>{m.roughness=.76;m.color.setHex([0xe6ded3,0xd6cbbd,0xebe0d5,0xddd1c4][i])});
+ this.activeWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0xffffff,0xf4e4d5,0xfff5e6,0xf9f0e8][i]);return c});
+ const {sky,sun}=this;
+ sky.color.setHex(0xe0ecff);sky.groundColor.setHex(0xcab69e);sky.intensity=1.58;
+ sun.position.set(-8,10,6);sun.color.setHex(0xfff0d8);sun.intensity=2.25;
  this.jointOutline=new T.LineBasicMaterial({color:0x533116});
  this.selectedAxis=new T.LineBasicMaterial({color:0xffe366,depthTest:false});
  this.contactMaterial=new T.MeshBasicMaterial({color:0x59deff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
- this.postWood=this.wood[0].clone();this.postWood.color.setHex(0xb28762);this.postWood.side=T.DoubleSide;
- this.seamWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0x4bbcaf,0x54c5b7,0x389889,0x4bbcaf][i]);return c});
- this.fills=[0x47675c,0x557064].map(color=>new T.MeshStandardMaterial({color,roughness:.96,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+ this.postWood=this.wood[0].clone();this.postWood.color.setHex(0xf2e5d6);this.postWood.side=T.DoubleSide;
+ this.seamWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0xd6b598,0xe4c8aa,0xd2ad8e,0xe0bc9b][i]);return c});
+ this.fills=cladding();
+ this.trim=new T.MeshStandardMaterial({color:0x24272a,roughness:.6});
  }
  setCutaway(on){
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [this.trim,...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
  }
@@ -63,13 +70,29 @@ export class ExteriorStage extends Stage{
   this.scaleGuide.group.visible=on;
   this.draw();
  }
+ syncDeck(){
+  if(this.grid)this.grid.visible=!this.filled;
+  if(this.filled&&this.model&&!this.deck){
+   this.plans=deckPlan(this.model);
+   if(this.plans.length){
+    this.deckFinishes??=deckMaterials(this.texture);
+    this.deck=buildDeck(this.plans,this.deckFinishes);
+    this.group.add(this.deck);
+   }
+  }
+  if(this.deck)this.deck.visible=this.filled;
+  if(this.shadowGround)this.shadowGround.position.y=this.filled&&this.deck?deckGround:-.021;
+ }
  setFilled(on){
+  const refit=this.cam&&this.model&&Math.abs(this.controls.getDistance()-this.fitDistance)<.001;
   this.filled=on;
+  this.syncDeck();
   for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}
   // Keep invisible panels available for ray picking, but out of the shadow pass.
   for(const panel of this.panels??[])panel.castShadow=on;
   this.r.shadowMap.needsUpdate=true;
-  this.draw()
+  this.selectDome(this.selected);
+  if(refit)this.fit(false)
  }
  clearWaterView(){
   const g=this.waterGroup;if(!g)return;
@@ -84,16 +107,16 @@ export class ExteriorStage extends Stage{
   }
   this.draw()
  }
- show(m,selected,fit=false,keepView=false){
+ show(m,selected,fit=false,keepView=false,glazing=null){
  this.clearWaterView();
  this.scaleGuide??=scaleBlocks(this);
  this.scaleGuide.update(m.parts);
- this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
+ this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()})}
  const g=this.group=new T.Group();this.scene.add(g);
+ this.deck=null;this.plans=[];this.syncDeck();
  // The same exposed surfaces support picking in either display mode.
  this.panels=[];
- const buffers=new Map();for(const f of m.faces){const arr=buffers.get(f.id)||[];for(let i=1;i<f.p.length-1;i++)arr.push(...f.p[0],...f.p[i],...f.p[i+1]);buffers.set(f.id,arr)}
- for(const [id,arr] of buffers){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();const obj=new T.Mesh(geom,this.fills[+(id===selected)]);obj.userData.id=id;obj.receiveShadow=true;obj.castShadow=!!this.filled;this.panels.push(obj);g.add(obj);this.candidates.push(obj)}
+ this.buildPanels(glazing);
  const middle=new Set(m.faces.filter(f=>f.middle).map(f=>f.faceKey));
  const batches=new Map(),bad=buffer();
  for(const r of m.rails.rails){
@@ -122,9 +145,37 @@ export class ExteriorStage extends Stage{
  this.r.shadowMap.needsUpdate=true;
  this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit)this.fit(!this.started||fit);this.started=true;
  }
+ setGlazing(glazing){
+ const old=new Set(this.panels);
+ this.candidates=this.candidates.filter(obj=>!old.has(obj));
+ for(const obj of old){obj.removeFromParent();obj.geometry.dispose()}
+ this.panels=[];
+ this.buildPanels(glazing);
+ this.draw()
+ }
+ buildPanels(glazing){
+ const {model:m,group:g,selected}=this;
+ this.glassCells=new Set();
+ const buffers=new Map();
+ for(const f of m.faces){
+  const glass=glazing?glazing.has(f.faceKey):f.n?.[2]>.7&&f.n[1]<.72;
+  if(glass)this.glassCells.add(f.faceKey);
+  const key=f.id+'/'+glass;
+  if(!buffers.has(key))buffers.set(key,{id:f.id,finish:glass?2:0,arr:[],cells:[]});
+  const {arr,cells}=buffers.get(key);
+  for(let i=1;i<f.p.length-1;i++){arr.push(...f.p[0],...f.p[i],...f.p[i+1]);cells.push(f.faceKey)}
+ }
+ for(const {id,finish,arr,cells} of buffers.values()){
+  const geom=new T.BufferGeometry();
+  geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();
+  const obj=new T.Mesh(geom,this.fills[finish+Number(id===selected)]);
+  obj.userData={id,finish,cells};obj.receiveShadow=true;obj.castShadow=!!this.filled;
+  this.panels.push(obj);g.add(obj);this.candidates.push(obj);
+ }
+ }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.lines)continue;
- if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:(active?(d.owners.length>1||d.insert?this.seamWood:this.activeWood):this.wood)[d.variant]}
- else obj.material=this.fills[+(d.id===id)]}this.draw()}
+ if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:this.filled?this.trim:(active?(d.owners.length>1||d.insert?this.seamWood:this.activeWood):this.wood)[d.variant]}
+ else obj.material=this.fills[d.finish+Number(d.id===id)]}this.draw()}
  selectRail(index){
  if(this.contacts){this.group.remove(this.contacts);this.contacts.geometry.dispose();this.contacts=null}
  if(this.highlight){this.group.remove(this.highlight);this.highlight.traverse(o=>o.geometry?.dispose());this.highlight=null}
@@ -196,15 +247,24 @@ export class ExteriorStage extends Stage{
  const timber=h=>h.object.userData.edgeIds||h.object.userData.lines;
  const hit=this.filled?hits.find(h=>timber(h)&&h.distance<=(hits[0]?.distance??0)+.001)??hits[0]:hits.find(timber)??hits[0];if(!hit)return;
  const d=hit.object.userData,index=d.edgeIds?.[hit.faceIndex]??d.lines?.[Math.floor(hit.index/2)],r=this.model.rails.rails[index];
- return {id:r?(r.owners.includes(this.selected)?this.selected:r.owners[0]):d.id,edge:index??null}
+ return {id:r?(r.owners.includes(this.selected)?this.selected:r.owners[0]):d.id,edge:index??null,cell:d.cells?.[hit.faceIndex]}
  }
  draw(){if(!this.model)return;this.updateSection();this.r.render(this.scene,this.cam)}
  fit(reset){
- const m=this.model;if(!m)return;const c=this.controls,ctr=m.bounds.map(([a,b])=>(a+b)/2),target=v(ctr);target.y*=.9;
- const dir=reset?(this.mode==='plan'?new T.Vector3(0,1,.001):new T.Vector3(.65,.55,1)):this.cam.position.clone().sub(c.target);dir.normalize();
+ const m=this.model;if(!m)return;const c=this.controls,ctr=m.bounds.map(([a,b])=>(a+b)/2),target=v(ctr);target.y*=.59;
+ const elevated=this.filled&&this.deck;
+ if(elevated)target.y+=deckGround*.56;
+ const dir=reset?(this.mode==='plan'?new T.Vector3(0,1,.001):new T.Vector3(.48,.33,1)):this.cam.position.clone().sub(c.target);dir.normalize();
  c.target.copy(target);this.cam.position.copy(target).addScaledVector(dir,14);this.cam.lookAt(target);this.cam.updateMatrixWorld();
  const right=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,0),up=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,1),y=Math.tan(this.cam.fov*Math.PI/360);
- let d=1;for(const f of m.faces)for(const p of f.p){const v0=v(p).sub(target);d=Math.max(d,v0.dot(dir)+Math.max(Math.abs(v0.dot(right))/(y*this.cam.aspect*.78),Math.abs(v0.dot(up))/(y*.82)))}
+ let d=1;
+ const include=p=>{const v0=v(p).sub(target);d=Math.max(d,v0.dot(dir)+Math.max(Math.abs(v0.dot(right))/(y*this.cam.aspect*.85),Math.abs(v0.dot(up))/(y*.74)))};
+ for(const f of m.faces)for(const p of f.p)include(p);
+ if(elevated)for(const {rim,piles} of this.plans){
+  for(const p of rim)include([p.x,0,p.y]);
+  for(const p of piles)include([p.x,deckGround,p.y]);
+ }
+ this.fitDistance=d;
  c.maxDistance=Math.max(60,d*3);this.cam.far=c.maxDistance*3;this.cam.updateProjectionMatrix();this.cam.position.copy(target).addScaledVector(dir,d);c.update();this.draw()
  }
 }

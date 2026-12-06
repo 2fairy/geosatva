@@ -1,4 +1,5 @@
 const english = {
+  "Снять все": "Clear all",
   "Ещё": "More options",
   "Сохранить проект": "Save project",
   "Загрузить проект": "Load project",

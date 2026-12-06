@@ -29,3 +29,39 @@ test('only filled panels cast shadows, including after the shell changes',()=>{
   stage.setFilled(false);check(2,false);
   show(1);check(1,false);
 });
+
+test('glazing and cladding share the same selection and shadow switches',()=>{
+ const fills=Array.from({length:4},()=>new MeshStandardMaterial());
+ const stage=Object.assign(Object.create(ExteriorStage.prototype),{
+  scene:new Scene(),fills,scaleGuide:{update(){}},r:{shadowMap:{}},draw(){},fit(){},
+  wood:[],activeWood:[],seamWood:[]
+ });
+ const p=[[0,0,0],[1,0,0],[0,1,0]];
+ stage.setFilled(false);
+ stage.show({parts:[],rails:{rails:[]},faces:[{id:1,p,n:[0,0,1]},{id:1,p,n:[0,1,0]}]},1);
+ assert.deepEqual(stage.panels.map(o=>fills.indexOf(o.material)),[3,1]);
+ stage.setFilled(true);
+ stage.selectDome(2);
+ assert.deepEqual(stage.panels.map(o=>fills.indexOf(o.material)),[2,0]);
+ assert.ok(stage.panels.every(o=>o.castShadow&&o.material.depthWrite));
+ stage.setFilled(false);
+ assert.ok(stage.panels.every(o=>!o.castShadow&&!o.material.colorWrite));
+});
+
+test('one picked cell changes finish without rebuilding rails or losing face identity',()=>{
+ const fills=Array.from({length:4},()=>new MeshStandardMaterial());
+ const stage=Object.assign(Object.create(ExteriorStage.prototype),{
+  scene:new Scene(),fills,scaleGuide:{update(){}},r:{shadowMap:{}},draw(){},fit(){}
+ });
+ const p=[[0,0,0],[1,0,0],[1,1,0],[0,1,0]];
+ stage.setFilled(true);
+ stage.show({parts:[],rails:{rails:[]},faces:['a','b'].map(faceKey=>({id:1,faceKey,p,n:[0,0,1]}))},1);
+ assert.deepEqual(stage.panels[0].userData.cells,['a','a','b','b']);
+ stage.setGlazing(new Set(['b']));
+ assert.equal(stage.panels.length,2);
+ assert.equal(stage.panels.find(o=>o.userData.cells[0]==='a').material,fills[1]);
+ assert.equal(stage.panels.find(o=>o.userData.cells[0]==='b').material,fills[3]);
+ stage.setGlazing(new Set());
+ assert.equal(stage.candidates.length,1);
+ assert.equal(stage.panels[0].material,fills[1]);
+});
