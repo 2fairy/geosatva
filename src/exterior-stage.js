@@ -5,11 +5,11 @@ import {Stage} from './scene.js';
 import {scaleBlocks} from './scale-blocks.js';
 const v=p=>new T.Vector3(...p);
 function buffer(){return {positions:[],uv:[],edgeIds:[]}}
-function addRail(batch,r){
+function addRail(batch,r,faces=r.solid.surfaces,offset=0){
  const along=v(r.frame.u),side=v(r.frame.side),normal=v(r.frame.n),origin=v(r.a);
- for(const face of r.solid.surfaces)for(let k=1;k+1<face.length;k++){
+ for(const face of faces)for(let k=1;k+1<face.length;k++){
   for(const p of [face[0],face[k],face[k+1]]){
-   const q=v(p).sub(origin);batch.positions.push(...p);batch.uv.push(q.dot(along),6*(q.dot(side)+.3*q.dot(normal)));
+   const q=v(p).sub(origin);batch.positions.push(...p);batch.uv.push(q.dot(along)+offset,6*(q.dot(side)+.3*q.dot(normal)));
   }batch.edgeIds.push(r.index)
  }
 }
@@ -18,16 +18,17 @@ function geometry(b){const g=new T.BufferGeometry();g.setAttribute('position',ne
 export class ExteriorStage extends Stage{
  constructor(canvas,onSelect){super(canvas,hit=>onSelect(hit.id,hit.edge));this.badWood=new T.MeshStandardMaterial({color:0xe75a39,roughness:.9});this.badAxis=new T.LineBasicMaterial({color:0xff6854});
  this.activeWood=this.wood.map(m=>{const c=m.clone();c.color.multiply(new T.Color(0xffdfaa));return c});
+ this.jointOutline=new T.LineBasicMaterial({color:0x533116});
  this.selectedAxis=new T.LineBasicMaterial({color:0xffe366,depthTest:false});
  this.contactMaterial=new T.MeshBasicMaterial({color:0x59deff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
  this.postWood=this.wood[0].clone();this.postWood.color.setHex(0xb28762);this.postWood.side=T.DoubleSide;
- this.seamWood=this.wood.map(m=>{const c=m.clone();c.color.setHex(0x4bbcaf);return c});
+ this.seamWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0x4bbcaf,0x54c5b7,0x389889,0x4bbcaf][i]);return c});
  this.fills=[0x47675c,0x557064].map(color=>new T.MeshStandardMaterial({color,roughness:.96,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
  }
  setCutaway(on){
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
  }
@@ -97,8 +98,17 @@ export class ExteriorStage extends Stage{
  const batches=new Map(),bad=buffer();
  for(const r of m.rails.rails){
   if(!r.solid.valid){bad.positions.push(...r.a,...r.b);bad.edgeIds.push(r.index);continue}
-  const owners=r.owners,variant=r.index%4,warn=railProblem(r),insert=r.signature.split(',').some(k=>middle.has(k)),key=[owners.join('/'),variant,+warn,+insert].join(':');
-  if(!batches.has(key))batches.set(key,{...buffer(),owners,variant,warn,insert});addRail(batches.get(key),r)
+  const owners=r.owners,warn=railProblem(r),insert=r.signature.split(',').some(k=>middle.has(k));
+  const append=(variant,faces,offset)=>{
+   const key=[owners.join('/'),variant,+warn,+insert].join(':');
+   if(!batches.has(key))batches.set(key,{...buffer(),owners,variant,warn,insert});
+   addRail(batches.get(key),r,faces,offset);
+  };
+  if(r.bundle){
+   const outer=new Set(r.solid.surfaces);
+   for(const [i,piece] of r.solid.pieces.entries())append(i,piece.filter(face=>outer.has(face)),i*.37);
+  }else append(r.index%4);
+
  }
  for(const b of batches.values()){const mesh=new T.Mesh(geometry(b),this.wood[b.variant]);mesh.userData={owners:b.owners,variant:b.variant,warn:b.warn,insert:b.insert,edgeIds:b.edgeIds};mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);this.candidates.push(mesh)}
  if(bad.edgeIds.length){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(bad.positions,3));
@@ -117,9 +127,19 @@ export class ExteriorStage extends Stage{
  else obj.material=this.fills[+(d.id===id)]}this.draw()}
  selectRail(index){
  if(this.contacts){this.group.remove(this.contacts);this.contacts.geometry.dispose();this.contacts=null}
- if(this.highlight){this.group.remove(this.highlight);this.highlight.geometry.dispose();this.highlight=null}
- const r=this.model?.rails.rails[index];if(r?.solid.valid){const b=buffer();addRail(b,r);this.chosen.polygonOffset=true;this.chosen.polygonOffsetFactor=-2;this.chosen.polygonOffsetUnits=-2;
- this.highlight=new T.Mesh(geometry(b),this.chosen);this.group.add(this.highlight)}else if(r){const g=new T.BufferGeometry().setFromPoints([v(r.a),v(r.b)]);this.highlight=new T.Line(g,this.selectedAxis);this.highlight.renderOrder=3;this.group.add(this.highlight)}
+ if(this.highlight){this.group.remove(this.highlight);this.highlight.traverse(o=>o.geometry?.dispose());this.highlight=null}
+ const r=this.model?.rails.rails[index];if(r?.solid.valid){const b=buffer();addRail(b,r);this.chosen.polygonOffset=true;this.chosen.polygonOffsetFactor=r.bundle?0:-2;this.chosen.polygonOffsetUnits=r.bundle?0:-2;
+ this.highlight=new T.Mesh(geometry(b),this.chosen);this.highlight.renderOrder=1;
+ // Preserve the seams between the three blanks even on coplanar faces.
+ if(r.bundle){
+  const outer=new Set(r.solid.surfaces);
+  for(const piece of r.solid.pieces){
+   const faces=buffer();addRail(faces,r,piece.filter(f=>outer.has(f)));
+   const g=geometry(faces),outline=new T.LineSegments(new T.EdgesGeometry(g,.1),this.jointOutline);
+   g.dispose();outline.renderOrder=2;this.highlight.add(outline);
+  }
+ }
+ this.group.add(this.highlight)}else if(r){const g=new T.BufferGeometry().setFromPoints([v(r.a),v(r.b)]);this.highlight=new T.Line(g,this.selectedAxis);this.highlight.renderOrder=3;this.group.add(this.highlight)}
  if(r?.solid.valid){
   const pts=[];
   for(const cap of [...r.solid.endAPlanes,...r.solid.endBPlanes,...(r.solid.sideContacts??[])])for(const p of cap.contactPolygons||[])

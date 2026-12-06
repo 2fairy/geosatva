@@ -1,7 +1,9 @@
+import {materialDefaults,woods,timberStudy,solidMeasure,woodDensity,boardEdge} from './timber.js';
 import {bindLanguage, language, setLanguage, tr} from './locale.js';
 import {domePicker} from './dome-picker.js';
 import {areaControl,areaSetting,cellLimits,panelSizes} from './modular-shell.js';
 import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
+import {inspectBoard} from './board-inspector.js';
 import {frameStudy} from './frame-study.js';
 import {designs,findDesign,makeDesign} from './gallery.js';
 import {append, resizeCount, addWings, syncWings} from './composition.js';
@@ -22,7 +24,6 @@ const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
   ? n.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU', {maximumFractionDigits: digits}) : '—';
 const defaults = {width: 95, depth: 45, proportional: false, compensate: false};
-const materialDefaults = {from: 12, to: 17, kw: .25, kt: .12, kl: .006};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
@@ -77,6 +78,8 @@ try {
     };
     for (const [k, hi] of Object.entries({from: 30, to: 30, kw: .8, kt: .8, kl: .1}))
       material[k] = valid(saved.material?.[k], k === 'from' || k === 'to' ? 5 : 0, hi, materialDefaults[k]);
+    if(Object.hasOwn(woods,saved.material?.species))material.species=saved.material.species;
+    material.density=material.species==='custom'?valid(saved.material?.density,100,1500,500):woods[material.species][2];
     active = c.nodes.some(n => n.id === saved.active) ? saved.active : c.nodes[0].id;
   }
 } catch {}
@@ -193,7 +196,7 @@ function slider(id, parent, label, options) {
   }
   function apply(value) {
     write(value);
-    if (quick) { sync(); renderRailDetails(); }
+    if (quick) { sync(); renderRailDetails(); showStudy(false); }
     else if (dragging && live) {
       const now = performance.now();
       deferred = true;
@@ -438,6 +441,18 @@ for (const [k, label, min] of [['width', 'Ширина рейки', 20], ['depth
     label: k === 'depth' ? () => c.stock.compensate ? 'После скоса' : label : undefined
   });
 }
+const speciesPicker=$('#woodSpecies');
+for(const key of Object.keys(woods))speciesPicker.add(new Option('',key));
+speciesPicker.onchange=()=>{
+  remember();
+  material.species=speciesPicker.value;
+  if(material.species!=='custom')material.density=woods[material.species][2];
+  controls.get('density')();renderRailDetails();showStudy(false);store();
+};
+slider('density','#densityControls','Плотность при 12%',{
+  min:100,max:1500,step:1,unit:'кг/м³',quick:true,read:()=>material.density,
+  write:value=>{material.species=speciesPicker.value='custom';material.density=value}
+});
 for (const [k, parent, label, min, max, step, unit] of [
   ['from', '#moistureControls', 'При сборке', 5, 30, 1, '%'],
   ['to', '#moistureControls', 'В работе', 5, 30, 1, '%'],
@@ -490,6 +505,8 @@ function hexLengths(part) {
   return {min, max};
 }
 function sync() {
+  for(const option of speciesPicker.options)option.textContent=tr(...woods[option.value]);
+  speciesPicker.value=material.species;
   for (const refresh of controls.values()) refresh();
   $('#r-spacing').closest('.slider').hidden=$('#spacingHint').hidden=!lateral(c).length;
   const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
@@ -544,12 +561,18 @@ function profileDiagram(rail) {
   const x = section.map(p => p[0]), y = section.map(p => p[1]);
   const scale = Math.min(196 / (Math.max(...x) - Math.min(...x)), 72 / (Math.max(...y) - Math.min(...y)));
   const cx = (Math.max(...x) + Math.min(...x)) / 2, cy = (Math.max(...y) + Math.min(...y)) / 2;
-  const pts = section.map(([a,b]) => [120 + (a - cx) * scale, 48 - (b - cy) * scale].map(v => v.toFixed(2)).join(',')).join(' ');
+  const point=([a,b])=>[120+(a-cx)*scale,48-(b-cy)*scale].map(v=>v.toFixed(2)).join(',');
+  const pts=section.map(point).join(' ');
+  const seat=rail.bundle?(rail.loss-rail.bundle.width)/1000:0;
+  const seams=rail.bundle?'<path d="M'+point([0,0])+' L'+point([0,seat])+' M'+point([Math.min(...x),seat])+' L'+point([Math.max(...x),seat])+'" stroke="#363636" fill="none"/>':'';
+  const labels=rail.bundle?[[Math.min(...x)/2,seat/2],[Math.max(...x)/2,seat/2],[0,(Math.min(...y)+seat)/2]]
+    .map((p,i)=>'<text transform="translate('+point(p)+')" y="3" text-anchor="middle" font-size="9">'+(i+1)+'</text>').join(''):'';
   return '<svg class="rail-profile" role="img" aria-label="'+tr('Сечение после скоса','Cross section after bevel')+'" viewBox="0 0 240 96">'
-    + '<polygon points="' + pts + '" fill="#d4d4d4" stroke="#363636" stroke-width="1.5"/></svg>';
+    + '<polygon points="' + pts + '" fill="#d4d4d4" stroke="#363636" stroke-width="1.5"/>'+seams+labels+'</svg>';
 }
 function renderRailDetails() {
   const rail = m?.rails.rails[selectedRail];
+  $('#boardActions').hidden=!rail?.solid?.valid;
   if (!rail) {
     $('#railDetails').textContent = tr('Выберите рейку в 3D или в списке.');
     $('#seasonStats').textContent = tr('Выберите рейку в разделе «Рейки».');
@@ -558,12 +581,29 @@ function renderRailDetails() {
   const metrics = [
     row(tr('Длина по контуру'), mm(dist(rail.a, rail.b) * 1000)),
     row(tr('Сечение в модели'), stockLabel(rail.width, rail.depth) + tr(' мм')),
-    row(tr('Угол между гранями'), Number.isFinite(rail.fold)?degrees(Math.abs(rail.fold)) + (rail.fold < -.01 ? tr(' внутрь') : ''):'—'),
+    row(tr('Излом граней','Face fold'), Number.isFinite(rail.fold)?degrees(Math.abs(rail.fold)) + (rail.fold < -.01 ? tr(' внутрь') : ''):'—'),
     row(tr('Продольный скос'), degrees(rail.bevel)),
     row(tr('Потеря глубины'), mm(rail.loss)),
     row(tr('Осталось'), mm(rail.remaining))
   ];
-  if(rail.edgewise)metrics.splice(1,0,row(tr('Брус на ребро','Stock on edge'),stockLabel(rail.depth,rail.width)+tr(' мм')));
+  if(rail.solid?.valid){
+    const mass=rail.solid.pieces.reduce((total,p)=>total+solidMeasure(p).volume,0)*woodDensity(material);
+    metrics.push(row(tr('Масса при сборке','Assembly mass'),'≈ '+format(mass,2)+tr(' кг')));
+    const boards=rail.bundle?rail.solid.pieces:[rail.solid.surfaces];
+    for(const [i,faces] of boards.entries()){
+      const edge=boardEdge(faces,rail.frame.u);
+      if(!edge)continue;
+      const label=rail.bundle?[tr('Верх 1','Top 1'),tr('Верх 2','Top 2'),tr('Низ','Bottom')][i]:tr('Кромка','Edge');
+      metrics.push(row(label+tr(' · PDF, А / Б',' · PDF, A / B'),degrees(edge.a)+' / '+degrees(edge.b)));
+    }
+  }
+  if(rail.bundle){
+    const {width,depth}=rail.bundle;
+    metrics.splice(1,0,row(tr('Составная арка','Built-up arch'),'3 × ('+stockLabel(width,depth)+tr(' мм')+')'));
+    metrics.push(row(tr('Нижняя деталь','Bottom member'),stockLabel(rail.width,depth)+tr(' мм')));
+    if(rail.pieceLengths)metrics.push(row(tr('Длины деталей, мм','Piece lengths, mm'),rail.pieceLengths.map(n=>format(n,1)).join(' / ')));
+    metrics.push('<small class="notice">'+tr('Крепление трёх деталей и нагрузка на арку не рассчитаны.','Fasteners and arch load capacity have not been calculated.')+'</small>');
+  }else if(rail.edgewise)metrics.splice(1,0,row(tr('Брус на ребро','Stock on edge'),stockLabel(rail.depth,rail.width)+tr(' мм')));
   if(rail.solid?.sideContacts?.length){
     const area=rail.solid.sideContacts.reduce((sum,p)=>sum+p.contactArea,0);
     metrics.push(row(tr('Боковой контакт','Side contact'),format(area,0)+tr(' мм²',' mm²')));
@@ -573,10 +613,14 @@ function renderRailDetails() {
   const angles=new Map();
   for(const f of m.faces)if(keys.has(f.faceKey))angles.set(f.faceKey,Math.atan2(Math.hypot(f.n[0],f.n[2]),f.n[1])*180/Math.PI);
   if(angles.size)metrics.push(row(tr('Наклон смежных граней'),Array.from(angles.values(),degrees).join(' / ')));
-  if (Number.isFinite(rail.stockLength)) metrics.splice(1, 0, row(tr('Длина рейки'), mm(rail.stockLength)));
+  if (Number.isFinite(rail.stockLength)) metrics.splice(1, 0, row(rail.bundle?tr('Длина сборки','Assembly length'):tr('Длина рейки'), mm(rail.stockLength)));
   for (const [label, planes, contact] of [[tr('Торец А'), rail.solid?.endAPlanes,rail.solid?.endAContact], [tr('Торец Б'), rail.solid?.endBPlanes,rail.solid?.endBContact]]) {
     const cuts = planes?.map(plane => degrees(plane.cut));
-    if (cuts?.length) metrics.push(row(label+(planes.some(p=>p.butt)?tr(' · в упор',' · butt joint'):''), [...new Set(cuts)].join(' / ')));
+    if (cuts?.length) {
+      metrics.push(row(label+tr(' · от прямого реза',' · off square'),[...new Set(cuts)].join(' / ')));
+      metrics.push(row(tr('К оси рейки','To rail axis'),[...new Set(planes.map(p=>degrees(90-p.cut)))].join(' / ')));
+      if(planes.some(p=>p.butt))metrics.push(row(label,tr('В упор','Butt joint')));
+    }
     if(Number.isFinite(contact?.contactRatio)) metrics.push(row(tr('Контакт · ')+label.toLowerCase(),format(contact.contactArea,0)+tr(' мм² · ')+format(contact.contactRatio*100,1)+'%'));
   }
   const problems = (rail.issues || []).map(issue => tr(issueLabel[issue])).filter(Boolean);
@@ -592,6 +636,10 @@ function renderRailDetails() {
     const value = season(n, material.from, material.to, material[k]);
     return (value > 0 ? '+' : '') + format(value, 3) + tr(' мм');
   };
+  if(rail.bundle){
+    $('#seasonStats').textContent=tr('Для составной арки нужен расчёт каждой детали и креплений.','Check moisture movement for each member and its fasteners separately.');
+    return;
+  }
   $('#seasonStats').innerHTML = row(tr('Ширина'), delta(rail.width, rail.edgewise?'kt':'kw'))
     + row(tr('Глубина'), delta(rail.depth, rail.edgewise?'kw':'kt')) + row(tr('Длина'), delta(rail.stockLength ?? dist(rail.a, rail.b) * 1000, 'kl'));
 }
@@ -610,7 +658,8 @@ function rails(part) {
   const validation = m.rails.validation || {};
   const trouble = summary.insufficient || validation.invalid || validation.clashes;
   $('#stockValue').classList.toggle('notice', !!trouble);
-  $('#railChecks').innerHTML = row(tr('Сечение купола'), stockLabel(summary.width, summary.depth) + tr(' мм'))
+  const arch=all.find(r=>r.bundle&&r.owners.includes(part.id));
+  $('#railChecks').innerHTML = (arch?row(tr('Арка · три детали','Arch · three pieces'),stockLabel(arch.width,arch.depth)+tr(' мм')):'') + row(tr('Сечение купола'), stockLabel(summary.width, summary.depth) + tr(' мм'))
     + (c.stock.compensate && Number.isFinite(m.rails.effectiveDepth)
       ? row(tr('Глубина заготовки'), mm(m.rails.effectiveDepth)) : '')
     + row(tr('Макс. скос / потеря глубины'), degrees(summary.maxBevel) + ' / ' + mm(summary.maxLoss))
@@ -785,18 +834,27 @@ function busySeam(label=''){
   $('#snapJoint').disabled=!!dockWorker;
   exportState();
 }
+let studyLayout={sites:[],upperFraction:0};
 function showStudy(redraw=true){
   const info=$('#studyInfo');
   if(!m)return;
   const visible=$('#studyView').checked;
   info.hidden=false;
-  const study=frameStudy(m);
+  const study=redraw?frameStudy(m,material):timberStudy(m,material);
+  if(redraw)studyLayout={sites:study.sites,detached:study.detached,upperFraction:study.mass?study.upperMass/study.mass:0};
+  const kg=n=>'≈ '+format(n,1)+tr(' кг');
+  $('#timberStats').innerHTML=row(tr('После запилов','Cut volume'),format(study.volume,4)+tr(' м³',' m³'))
+    +row(tr('При сборке','At assembly'),kg(study.mass))
+    +row(tr('В работе','In service'),kg(study.serviceMass))
+    +(study.postMass?row(tr('В том числе стойки','Posts included'),kg(study.postMass)):'')
+    +(study.missing?'<small class="notice">'+tr('Не учтены рёбра без тела · ','Excluded unbuilt rails · ')+study.missing+'</small>':'');
   if (redraw) stage?.showStudy(visible?study:null);
-  const lines=[tr('Рейки ≈ ')+format(study.mass,0)+tr(' кг')];
-  if(study.upperMass)lines.push(tr('верх ≈ ')+format(study.upperMass,0)+tr(' кг'));
-  if(study.detached)lines.push(tr('Ярус без опоры. Проверьте стык'));
+  const lines=[tr('Древесина ≈ ','Timber ≈ ')+format(study.mass,0)+tr(' кг')];
+  if(study.missing)lines.push(tr('Не учтено рёбер · ','Excluded rails · ')+study.missing);
+  if(studyLayout.upperFraction)lines.push(tr('верх ≈ ')+format(studyLayout.upperFraction*study.mass,0)+tr(' кг'));
+  if(studyLayout.detached)lines.push(tr('Ярус без опоры. Проверьте стык'));
   else if(m.strictPanels?.complete===false)lines.push(tr('Стык открыт'));
-  else if(study.sites.length)lines.push(tr('мест для проверки ')+study.sites.length);
+  else if(studyLayout.sites.length)lines.push(tr('мест для проверки ')+studyLayout.sites.length);
   else if(!m.postStudy?.posts.length)lines.push(tr('Жёсткость не оценена'));
   lines.push(tr('Прочность не проверена'));
   info.textContent=lines.join(' · ');
@@ -1023,7 +1081,7 @@ function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!do
 function exportState(){
   const pending=pendingFrame();
   $('#rebuild').disabled=pending;
-  $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
+  $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
   const indicator=$('#calculation');
   const label=positionWorker?tr('Проверяем стык…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
@@ -1056,13 +1114,14 @@ function renderExport(){
 async function exportFrame(kind){
   if(pendingFrame()||exporting)return;
   // Capture before the first await. Camera, selection and frame may change while fonts load.
-  const snapshot=m,edgeIndex=selectedRail,pdf=kind==='pdf';
+  const snapshot=m,edgeIndex=selectedRail,pdf=kind!=='skp',detailOnly=kind==='detail',wood={...material};
   exporting=true;exportState();exportMessage=()=>pdf?tr('Готовим PDF…'):tr('Готовим модель…');renderExport();
   try{
     if(pdf){
-      let sceneImage=null;try{sceneImage=stage?.capture(snapshot)}catch{}
+      let sceneImage=null;try{if(!detailOnly)sceneImage=stage?.capture(snapshot)}catch{}
       const {makeReport}=await import('./report.js');
-      download(await makeReport(snapshot,{edgeIndex,sceneImage}),tr('Грань — чертежи.pdf'));
+      download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly}),
+        detailOnly?tr('Ребро № ','Rail ')+(edgeIndex+1)+'.pdf':tr('Грань — чертежи.pdf'));
     }else{
       const [{modelSKP},writer]=await Promise.all([import('./model-skp.js'),import('openskp')]);
       const bytes=await modelSKP(snapshot,writer);
@@ -1072,6 +1131,8 @@ async function exportFrame(kind){
   }catch(error){console.error(error);exportMessage=()=>(pdf?tr('Ошибка PDF. '):tr('Ошибка экспорта SKP. '))+tr('Повторите скачивание.')}
   finally{exporting=false;renderExport();exportState()}
 }
+$('#viewBoard').onclick=()=>inspectBoard(m.rails.rails[selectedRail],woodDensity(material),format);
+$('#boardPdf').onclick=()=>exportFrame('detail');
 $('#sheetsPdf').onclick=()=>exportFrame('pdf');
 $('#saveModel').onclick=()=>exportFrame('skp');
 

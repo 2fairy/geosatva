@@ -210,6 +210,14 @@ export function buildRails(model, settings = {}) {
   // A deep valley can leave only a sliver below the V. Rotate the same
   // blank about the edge, keeping the panel lines and both outer slopes.
   if(model.strictPanels && edge.seam && !edge.owners.some(id=>upper.has(id)) && section.fold<0 && section.width>section.depth){
+   // Two upright blanks form the V. A third lies flat below them, trimmed
+   // to their combined width. The groove must stay in the upright pair.
+   const {width,depth}=section;
+   if(2*depth<=width){
+    const beam=railSection(edge,faces,2*depth,width+depth);
+    if(beam.fold<0 && beam.remaining>depth+GEOMETRY_TOLERANCE*1000)
+     return {...edge,...beam,index,scale,edgewise:true,bundle:{width,depth}};
+   }
    const upright=railSection(edge,faces,section.depth,section.width);
    if(upright.remaining>section.remaining && (!options.compensate || upright.remaining>=options.depth*scale))
     return {...edge,...upright,index,scale,edgewise:true};

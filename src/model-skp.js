@@ -42,14 +42,22 @@ export function modelSKP(m,writer){
  for(const r of rails){
   const s=r.solid,number=r.index+1,issue=railProblem(r),name=(s.valid?'Рейка ':'Ось рейки ')+number;
   const attributes={type:'rail',number,status:!s.valid?'axis-only':issue?'review':'ok',
-   ...(r.edgewise?{edgewise:1,blankWidthMM:r.depth,blankDepthMM:r.width}:{}),
+   ...(r.edgewise?{edgewise:1,blankWidthMM:r.bundle?.width??r.depth,blankDepthMM:r.bundle?.depth??r.width}:{}),
+   ...(r.bundle?{memberCount:3,pieceLengthsMM:JSON.stringify(r.pieceLengths??[]),fastenersChecked:0}:{}),
    owners:r.owners.join(','),widthMM:r.width,depthMM:r.depth,axisLengthMM:dist(r.a,r.b)*1000,
    issues:r.issues.join(','),clashes:r.clashes.map(i=>i+1).join(','),noContact:r.noContact,
    unsupportedEnds:[s.endAContact,s.endBContact].filter(e=>e?.contactArea===0).length,
    limitedSection:Number(!!s.limitedSection),groundCut:Number(!!s.groundCut),
    ...(s.valid?{stockLengthMM:r.stockLength,endA:JSON.stringify(cuts(s,'A')),endB:JSON.stringify(cuts(s,'B'))}:{})};
   b.addGroup(g=>{
-   if(s.valid)body(g,s.surfaces,issue?warning:wood);
+   if(s.valid&&r.bundle){
+    for(const [i,piece] of s.pieces.entries()){
+     g.addGroup(part=>body(part,piece,issue?warning:wood),{
+      name:name+' · '+(i===2?'низ':'ребро '+(i+1)),
+      ...data({member:i+1,lengthMM:r.pieceLengths[i],widthMM:i===2?r.width:r.bundle.depth,depthMM:i===2?r.bundle.depth:r.bundle.width})
+     });
+    }
+   }else if(s.valid)body(g,s.surfaces,issue?warning:wood);
    else g.addPolyline([skp(r.a),skp(r.b)])
   },{name,layer:s.valid?timber:axes,...data(attributes)})
  }

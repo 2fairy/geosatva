@@ -1,7 +1,7 @@
 import {tr} from './locale.js';
 
 const hints = {
-  studyView:['Голубая точка — центр тяжести реек. Пунктир — где проверить опоры. Учтено только дерево, 500 кг/м³.','Blue marks the centre of mass. Dashed lines show where to check supports. Timber only, 500 kg/m³.'],
+  studyView:['Голубая точка — центр тяжести древесины. Пунктир — где проверить опоры. Учитываются готовые рейки и стойки.','Blue marks the centre of mass. Dashed lines show where to check supports. Includes cut rails and posts.'],
   extendMiddle:['При удлинении добавляет ряды ячеек между торцами, если форма позволяет.','Adds rows between the ends as the dome gets longer, if the shape allows.'],
   quarterPosts:['Ищет четыре места, где стойки от пола упрутся в рейки без пересечений.','Finds four places where posts can reach the rails from the floor without crossing other rails.'],
   shedCrown:['Наклоняет верхнюю грань для стока воды. Соседние грани могут ограничить уклон.','Tilts the top face to drain water. Adjacent faces may limit the slope.'],
@@ -17,6 +17,7 @@ const hints = {
   summit:['Меняет высоту верхнего купола. Проверьте, замкнулся ли стык.','Changes the upper dome height. Check that the joint closes.'],
   width:['Ширина рейки поперёк шва между гранями.','Rail width across the seam between faces.'],
   depth:['Толщина рейки от наружной стороны к внутренней. С запасом укажите размер после скоса.','Thickness from outside to inside. With bevel allowance, enter the finished depth.'],
+  density:['Средняя плотность при влажности 12%. Для своей партии введите значение при той же влажности.','Average density at 12% moisture. Enter your batch density at the same moisture level.'],
   from:['Влажность дерева в момент сборки.','Wood moisture when the frame is assembled.'],
   to:['Ожидаемая влажность дерева в готовом доме.','Expected wood moisture in the finished house.']
 };

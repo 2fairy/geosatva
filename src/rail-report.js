@@ -33,9 +33,18 @@ export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,mute
  for(const [i,q] of box.entries())line(map(q),map(box[(i+1)%box.length]),muted,.25);
  if(r.solid.valid){for(const [i,q] of ring.entries())line(map(q),map(ring[(i+1)%ring.length]),green,.65)}
  else if(r.fold){for(let i=1;i<roof.length;i++)line(map(roof[i-1]),map(roof[i]),[170,65,41],.65)}
- const desc=[[r.edgewise?'Брус на ребро':'Сечение заготовки',num(r.edgewise?D:w)+' × '+num(r.edgewise?w:D)+' мм'],['Скос каждой стороны',num(r.bevel)+'°'],['Снято по глубине',num(r.loss)+' мм'],[r.remaining<0?'Дефицит глубины':'Остаток',num(r.remaining<0?-r.remaining:r.remaining)+' мм'],['Длина по оси',num(Math.hypot(...r.a.map((x,i)=>x-r.b[i]))*1000)+' мм'],['Габарит детали вдоль ребра',!r.solid.valid||!Number.isFinite(r.stockLength)?'—':num(r.stockLength)+' мм']];
+ if(r.bundle&&r.solid.valid){
+  const seat=hi-r.bundle.width;
+  line(map([0,0]),map([0,seat]),green,.4);
+  line(map([-w/2,seat]),map([w/2,seat]),green,.4);
+  for(const [i,p] of [[-w/4,seat/2],[w/4,seat/2],[0,(lo+seat)/2]].entries()){
+   const [x,y]=map(p);
+   text((r.index+1)+'.'+(i+1),x,y+1,8,ink,'center');
+  }
+ }
+ const desc=[r.bundle?['Сечение сборки',num(w)+' × '+num(D)+' мм']:[r.edgewise?'Брус на ребро':'Сечение заготовки',num(r.edgewise?D:w)+' × '+num(r.edgewise?w:D)+' мм'],['Скос каждой стороны',num(r.bevel)+'°'],['Снято по глубине',num(r.loss)+' мм'],[r.remaining<0?'Дефицит глубины':'Остаток',num(r.remaining<0?-r.remaining:r.remaining)+' мм'],['Длина по оси',num(Math.hypot(...r.a.map((x,i)=>x-r.b[i]))*1000)+' мм'],['Габарит детали вдоль ребра',!r.solid.valid||!Number.isFinite(r.stockLength)?'—':num(r.stockLength)+' мм']];
  desc.forEach(([a,b],i)=>{const y=55+i*12;text(a,147,y,10,muted);text(b,280,y,11,ink,'right');line([147,y+3],[280,y+3])});
- text(r.solid.limitedSection?'Запилы сошлись на верхней кромке. Потеря ширины '+num(r.solid.sectionWidthLoss)+' мм. Показано сечение до запилов.':r.solid.valid?'Поперечное сечение до обработки торцов':'Готовое тело отсутствует. Показана заготовка.',14,134,9,muted);
+ text(r.bundle&&r.solid.valid?'3 заготовки '+num(r.bundle.width)+' × '+num(r.bundle.depth)+' мм. Нижняя деталь '+num(w)+' × '+num(r.bundle.depth)+' мм. Крепление и несущая способность не рассчитаны.':r.solid.limitedSection?'Запилы сошлись на верхней кромке. Потеря ширины '+num(r.solid.sectionWidthLoss)+' мм. Показано сечение до запилов.':r.solid.valid?'Поперечное сечение до обработки торцов':'Готовое тело отсутствует. Показана заготовка.',14,134,9,muted);
  for(const [i,key] of ['endAPlanes','endBPlanes'].entries()){
   const x=14+i*140; text('Торец '+(i?'B':'A')+' · поворот / наклон нормали',x,148,10);
   const planes=r.solid.valid?r.solid[key]??[]:[];

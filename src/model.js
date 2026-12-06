@@ -25,8 +25,12 @@ export function buildFrame(config,options){
   r.fit=r.solid.valid&&!r.issues.length;
   if(!r.solid.valid)return;
   const {u,side,n}=r.frame;
-  const xs=r.solid.surfaces.flat().map(p=>dot(u,sub(p,r.a)));
-  r.stockLength=(Math.max(...xs)-Math.min(...xs))*1000;
+  const span=faces=>{
+   const xs=faces.flat().map(p=>dot(u,sub(p,r.a)));
+   return (Math.max(...xs)-Math.min(...xs))*1000;
+  };
+  r.stockLength=span(r.solid.surfaces);
+  if(r.bundle)r.pieceLengths=r.solid.pieces.map(span);
   for(const [sign,planes] of [[-1,r.solid.endAPlanes],[1,r.solid.endBPlanes]])for(const pl of planes){
    const x=sign*dot(pl.normal,u),y=dot(pl.normal,side),z=dot(pl.normal,n);
    pl.miter=Math.atan2(y,x)*180/Math.PI;pl.tilt=Math.atan2(z,Math.hypot(x,y))*180/Math.PI;

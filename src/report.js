@@ -1,5 +1,6 @@
 import {dist,sub,dot,cross,unit,mean,mag} from './geometry.js';
 import {edgeRows,edgeSheets,sceneCover} from './pdf-edges.js';
+import {timberSheet,boardAlbum} from './timber-report.js';
 import {railSheets} from './rail-report.js';
 import {catalogue,projection,basis} from './sheets.js';
 const fmt=(x,d=1)=>Number.isFinite(x)?x.toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:d}):'—';
@@ -18,7 +19,7 @@ function fit(points,[x,y,w,h]){
  const s=Math.min(w/Math.max(hi[0]-lo[0],1e-8),h/Math.max(hi[1]-lo[1],1e-8));
  return p=>[x+w/2+(p[0]-(lo[0]+hi[0])/2)*s,y+h/2-(p[1]-(lo[1]+hi[1])/2)*s]
 }
-export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
+export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false}={}){
  const [PDF,font]=await load(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Грань. Геометрия купольной композиции',subject:'Общие виды, маркировка и размеры модулей',author:'Грань'});
  const cat=catalogue(m),rows=edgeRows(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
@@ -41,6 +42,10 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
  }
  const area=p=>p.slice(1,-1).reduce((a,v,i)=>a+mag(cross(sub(v,p[0]),sub(p[i+2],p[0])))/2,0);
  const api={doc,head,text,line,poly,fit,fmt,ink,muted,green,paper};
+ if(detailOnly){
+  timberSheet(m,edgeIndex,material,api);
+  railSheets(m,edgeIndex,api);
+ }else{
  head('Купольная композиция','ОБЩИЙ ВИД');
  const captured=sceneCover(rows,sceneImage,api),bad=rows.filter(r=>r.bad).length;
  text(captured?'Вид из редактора':rows.length?'Каркас · аксонометрия':'В текущей модели нет рёбер',15,166,9,muted);
@@ -53,6 +58,7 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
  const dimensions=d=>[d?.w,d?.l,d?.h].every(Number.isFinite)?[d.w,d.l,d.h].map(x=>fmt(x,3)).join(' × ')+' м':'—';
  const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь блоков',fmt(m.area,2)+' м²'],['Объём огибающей',Number.isFinite(m.volume)?fmt(m.volume,2)+' м³':'Не замкнут'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=43+i*15.6;text(k,200,y,8,muted);doc.setFontSize(13);text(v,200,y+7,Math.min(13,13*81/doc.getTextWidth(String(v))));line([200,y+10],[282,y+10])});
+ timberSheet(m,edgeIndex,material,api);
  edgeSheets(rows,edgeIndex,api);
  head('Состав куполов','БЛОКИ');const xs=[14,35,102,142,177,208,248];
  const merged=m.joints.find(j=>j.mergedShell)?.mergedShell;
@@ -130,6 +136,8 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
  p.edges.slice(start,start+16).forEach((e,i)=>{const y=62+i*7.2;line([192,y+2],[277,y+2]);text(start+i+1,192,y,10);text(fmt(dist(e.a,e.b)*1000),244,y,10,ink,'right');text(e.angle==null?'—':fmt(e.angle),277,y,10,ink,'right')});
  text('Вид по нормали к модулю. Угол измерен внутри контура между указанной стороной и предыдущей.',14,181,9,muted)
  }}
+ if(m.rails?.rails?.length)boardAlbum(m,material,api);
+ }
  for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text('Геометрическая схема · без припусков, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
  return doc.output('blob')
 }

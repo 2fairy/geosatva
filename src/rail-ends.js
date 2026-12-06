@@ -139,11 +139,23 @@ function sections(section) {
  return halves.map(ring => ({ring, split: true}));
 }
 
-function prism({ring, split}, min, max) {
+// Keep each blank closed for contact tests, collisions and SketchUp.
+// In the scene only the outer surfaces of the assembly are visible.
+function beamSections(rail){
+ const seat=(rail.loss-rail.bundle.width)/1000;
+ const halves=sections(rail.section);
+ if(halves.length!==2)return [];
+ const top=halves.map(({ring})=>({ring:clipRing(ring,p=>seat-p[2]),split:true,seat}));
+ const w=rail.width/2000,bottom=seat-rail.bundle.depth/1000;
+ return [...top,{ring:[[0,-w,bottom],[0,w,bottom],[0,w,seat],[0,-w,seat]],seat}];
+}
+
+function prism({ring, split, seat}, min, max) {
  const a = ring.map(p => [min, p[1], p[2]]), b = ring.map(p => [max, p[1], p[2]]);
  return [{p: a.toReversed(), stockEnd: true}, {p: b, stockEnd: true}, ...ring.map((_, i) => {
   const j = (i + 1) % ring.length;
-  return {p: [a[i], a[j], b[j], b[i]], interior: split && Math.abs(a[i][1]) < EPS && Math.abs(a[j][1]) < EPS};
+  return {p: [a[i], a[j], b[j], b[i]], interior: (split && Math.abs(a[i][1]) < EPS && Math.abs(a[j][1]) < EPS)
+   || (seat!=null && Math.abs(a[i][2]-seat)<EPS && Math.abs(a[j][2]-seat)<EPS)};
  })];
 }
 
@@ -190,7 +202,7 @@ function finish(rail, ends, index) {
  if (!rail.section?.length || rail.issues?.some(issue => INVALID_SECTION.has(issue))) return bad('section');
  if (!rail.frame) return bad('section');
  const {u, side, n} = rail.frame, axes = [u, side, n];
- const pieces = sections(rail.section);
+ const pieces = rail.bundle?beamSections(rail):sections(rail.section);
  if (!pieces.length) return bad('section');
  const caps = ends.map(e => endPlanes(e, index));
  if (caps.flat().includes(null)) return bad('parallel');
@@ -242,6 +254,7 @@ function finish(rail, ends, index) {
   const visible=f.p.some(v=>signed(v)<-EPS)?world(clipRing(f.p,signed)):[];
   return {...f,p,visible};
  }));
+ if(rail.bundle && cells.length!==3)return bad('ends',...caps);
  if (!cells.length) return bad(cutFloor ? 'ground' : 'ends', ...caps);
  const all = cells.flat();
  if (all.some(f => f.stockEnd)) return bad('ends', ...caps);

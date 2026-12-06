@@ -1,6 +1,8 @@
 // Relative vertical compliance only. Horizontal motion and end rotations
 // are restrained. Common E and gravity cancel in the ranking.
-export function frameStudy(model) {
+import {timberStudy} from './timber.js';
+export function frameStudy(model,material) {
+  const timber=timberStudy(model,material);
   const nodes = new Map();
   function vertex(p) {
     const key = p.map(x => Math.round(x * 1e6)).join('/');
@@ -14,20 +16,23 @@ export function frameStudy(model) {
     const length = Math.hypot(...a.p.map((x,i) => x-b.p[i]));
     if (!length) continue;
     const area = rail.width * rail.depth / 1e6;
-    const mass = length * area * 500;
+    const mass = timber.rails[rail.index].mass;
     a.mass += mass/2;
     b.mass += mass/2;
     if (rail.owners.length && rail.owners.every(id => upper.has(id))) upperMass += mass;
     const vertical = ((a.p[1]-b.p[1])/length)**2;
-    const inertia = area * (Math.min(rail.width,rail.depth)/1000)**2 / 12;
+    // Do not assume composite action between the three blanks. The ranking
+    // uses the sum of their individual weak-axis inertias, without fasteners.
+    const weak=rail.bundle?.depth??Math.min(rail.width,rail.depth);
+    const inertia = area * (weak/1000)**2 / 12;
     const stiffness = vertical*area/length + (1-vertical)*12*inertia/length**3;
     a.links.push({node:b, stiffness});
     b.links.push({node:a, stiffness});
   }
   const all = [...nodes.values()];
-  const mass = all.reduce((sum,n) => sum+n.mass,0);
-  const center = [0,1,2].map(i => all.reduce((sum,n) => sum+n.mass*n.p[i],0)/mass);
-  const result = {mass,center,upperMass,sites:[],resolved:false};
+  const {mass}=timber;
+  const result = {...timber,upperMass,sites:[],resolved:false};
+  if(timber.missing)return result;
   const grounded = new Set(all.filter(n => n.p[1] <= 1e-5));
   for (const n of grounded) for (const link of n.links) grounded.add(link.node);
   if (!mass || model.postStudy?.posts.length) return result;

@@ -79,3 +79,24 @@ test('native SKP keeps gaps and exports each failed rail only as its axis',()=>{
  const m=buildFrame(c);
  assert.ok(m.strictPanels.missing>0&&m.rails.validation.invalid>0);roundTrip(m)
 });
+
+test('Duet exports three closed members per valley segment with individual lengths',async()=>{
+ const {makeDesign}=await import('../src/gallery.js');
+ const m=buildFrame(makeDesign('duet'));
+ const bytes=modelSKP(m,writer);
+ assert.ok(writer.checkIntegrity(bytes));
+ const file=writer.parseSkp(bytes);
+ const beams=file.root.instances.filter(i=>i.attributeDictionaries['Грань']?.memberCount===3);
+ assert.equal(beams.length,9);
+ for(const beam of beams){
+  const r=m.rails.rails[beam.attributeDictionaries['Грань'].number-1];
+  const children=file.definitions.get(beam.refIdx).instances;
+  assert.equal(children.length,3);
+  for(const child of children){
+   const def=file.definitions.get(child.refIdx),meta=child.attributeDictionaries['Грань'];
+   checkSolid(def);
+   checkVertices(def,r.solid.pieces[meta.member-1].flat());
+   assert.ok(Math.abs(meta.lengthMM-r.pieceLengths[meta.member-1])<1e-6);
+  }
+ }
+});

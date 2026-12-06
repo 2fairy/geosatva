@@ -133,6 +133,10 @@
             <div class="inspection">
               <label class="inline-field">Рейка <select id="railSelect"></select></label>
               <button id="worstRail" class="linkbtn" type="button">Показать макс. скос</button>
+              <div id="boardActions" class="export-actions" hidden>
+                <button type="button" id="viewBoard">Деталь в 3D</button>
+                <button type="button" id="boardPdf">PDF ребра</button>
+              </div>
               <div id="railDetails"></div>
             </div>
             <small>Красным отмечены ошибки реек.</small>
@@ -140,10 +144,14 @@
           </div>
         </details>
         <details class="stage" id="seasonStage">
-          <summary><span data-icon="drop" aria-hidden="true"></span>Влажность древесины</summary>
+          <summary><span data-icon="drop" aria-hidden="true"></span>Древесина</summary>
           <div class="stage-content">
+            <label class="inline-field">Порода <select id="woodSpecies"></select></label>
+            <div id="densityControls"></div>
+            <div id="timberStats"></div>
+            <small>Только древесина после запилов. Обшивка и крепёж не учтены.</small>
             <div id="moistureControls"></div>
-            <small>Изменение размера при росте влажности на 1 п. п.</small>
+            <small>Коэффициенты задаются отдельно от породы. Изменение размера на 1 п. п. влажности.</small>
             <div id="coefficientControls"></div>
             <div id="seasonStats"></div>
             <small>Расчёт для свободной рейки. Крепления проверьте отдельно.</small>
@@ -165,6 +173,14 @@
         <small id="pdfStatus" role="status"></small>
       </footer>
     </aside>
+    <dialog id="boardDialog" aria-labelledby="boardTitle">
+      <header><strong id="boardTitle"></strong><form method="dialog"><button>Закрыть</button></form></header>
+      <div id="boardParts"></div>
+      <svg id="boardView" tabindex="0" role="img" aria-label="Вращайте деталь мышью или стрелками"></svg>
+      <div id="boardViews"><button type="button">Торец А</button><button type="button">Как в PDF</button><button type="button">Торец Б</button></div>
+      <div id="boardMeasures"></div>
+      <small>Тяните для поворота или используйте стрелки. Углы измерены на выделенной грани.</small>
+    </dialog>
   </main>
   <script type="module" src="./src/entry.js"></script>
 </body>
