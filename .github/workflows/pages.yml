@@ -27,7 +27,7 @@ jobs:
           cp --parents node_modules/earcut/{LICENSE,src/earcut.js} site/
           cp --parents node_modules/flatbuffers/{LICENSE,mjs/*.js} site/
           cp --parents node_modules/jspdf/{LICENSE,dist/jspdf.umd.min.js} site/
-          cp --parents node_modules/three/{LICENSE,build/three.module.js,build/three.core.js,examples/jsm/controls/OrbitControls.js} site/
+          cp --parents node_modules/three/{LICENSE,build/three.module.js,build/three.core.js,examples/jsm/controls/OrbitControls.js,examples/jsm/objects/GroundedSkybox.js} site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

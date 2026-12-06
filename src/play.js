@@ -1377,17 +1377,24 @@ try {
   console.warn(error);
   $('.viewer').insertAdjacentHTML('beforeend', '<small class="fallback"></small>');
 }
+let refreshScale;
 for (const [id, key, method, initial=false] of [
   ['surfaceView', 'gran-play-faces', 'setFilled'],
   ['cutawayView', 'gran-play-cutaway', 'setCutaway'],
   ['scaleView', 'gran-play-scale', 'setScaleVisible', true]
 ]) {
   const button = $('#' + id);
-  let on = initial;
-  try { const saved=localStorage.getItem(key); if(saved!==null)on=saved==='1'; } catch {}
+  let on;
+  const preference=()=>id==='scaleView'&&stage?.filled?'gran-play-scale-filled':key;
+  function restore(){
+    on=initial&&!(id==='scaleView'&&stage?.filled);
+    try { const saved=localStorage.getItem(preference()); if(saved!==null)on=saved==='1'; } catch {}
+  }
+  restore();
+  if(id==='scaleView')refreshScale=()=>{restore();apply()};
   function apply() {
     stage?.[method](on);
-    if(id==='surfaceView')glassControls();
+    if(id==='surfaceView'){glassControls();refreshScale?.()}
     viewLabel(button,on);
     button.setAttribute('aria-pressed', String(on));
   }
@@ -1395,7 +1402,7 @@ for (const [id, key, method, initial=false] of [
   button.onclick = () => {
     on = !on;
     apply();
-    try { localStorage.setItem(key, on ? '1' : '0'); } catch {}
+    try { localStorage.setItem(preference(), on ? '1' : '0'); } catch {}
   };
 }
 $('#fit').onclick = () => stage?.fit(true);

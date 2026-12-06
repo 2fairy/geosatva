@@ -65,3 +65,16 @@ test('one picked cell changes finish without rebuilding rails or losing face ide
  assert.equal(stage.candidates.length,1);
  assert.equal(stage.panels[0].material,fills[1]);
 });
+
+test('reflective panels retain partial transparency after switching views',async()=>{
+ const {cladding}=await import('../src/exterior-materials.js');
+ const stage=Object.assign(Object.create(ExteriorStage.prototype),{
+  fills:cladding(),r:{shadowMap:{}},draw(){}
+ });
+ stage.setFilled(false);stage.setFilled(true);
+ for(const mat of stage.fills.slice(2)){
+  assert.ok(mat.transparent&&mat.opacity>0&&mat.opacity<1);
+  assert.equal(mat.depthWrite,false);
+ }
+ assert.ok(stage.fills.slice(0,2).every(m=>m.depthWrite&&!m.transparent));
+});

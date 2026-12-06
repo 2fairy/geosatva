@@ -47,18 +47,19 @@ export function deckPlan(model){
  const rings=outlines(edges);
  return rings.map(ring=>{
   const centres=model.parts.filter(p=>p.dir!=='top').map(p=>new T.Vector2(p.x,p.z)).filter(p=>contains(ring,p));
-  const rim=offset(ring,rings.length===1?.33:.12);
-  const length=ring.map((p,i)=>p.distanceTo(next(ring,i)));
+  const rim=offset(ring,1);
+  const support=offset(ring,.78);
+  const length=support.map((p,i)=>p.distanceTo(next(support,i)));
   const perimeter=length.reduce((a,b)=>a+b,0);
   const count=Math.min(256,Math.max(8,Math.ceil(perimeter/2.5)));
   const piles=[];
   let edge=0,start=0;
   for(let i=0;i<count;i++){
    const s=perimeter*(i+.5)/count;
-   while(edge<ring.length-1&&start+length[edge]<s)start+=length[edge++];
-   piles.push(ring[edge].clone().lerp(next(ring,edge),(s-start)/length[edge]));
+   while(edge<support.length-1&&start+length[edge]<s)start+=length[edge++];
+   piles.push(support[edge].clone().lerp(next(support,edge),(s-start)/length[edge]));
   }
-  return {rim,piles,centres};
+  return {rim,piles,centres,ring};
  });
 }
 

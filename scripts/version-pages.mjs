@@ -9,7 +9,7 @@ const files=['index.html',...(await readdir('site/src')).filter(f=>f.endsWith('.
 for(const file of files){
   const path=join('site',file);
   const source=await readFile(path,'utf8');
-  const stamped=source.replace(/(['"])(\.\.?\/[\w./-]+\.(?:m?js|css|svg|ttf))(?=['"#])/g,
+  const stamped=source.replace(/(['"])(\.\.?\/[\w./-]+\.(?:m?js|css|svg|ttf|jpg))(?=['"#])/g,
     (_,quote,url)=>quote+url+'?v='+version);
   if(stamped!==source)await writeFile(path,stamped);
 }

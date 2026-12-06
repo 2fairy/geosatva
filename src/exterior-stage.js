@@ -1,7 +1,8 @@
 import {railProblem} from './joint-focus.js';
 import * as T from 'three';
 import {waterOverlay} from './water-view.js';
-import {softwood,cladding} from './exterior-materials.js';
+import {GroundedSkybox} from '../node_modules/three/examples/jsm/objects/GroundedSkybox.js';
+import {softwood,cladding,panorama} from './exterior-materials.js';
 import {deckPlan,deckMaterials,buildDeck,deckGround} from './deck.js';
 import {Stage} from './scene.js';
 import {scaleBlocks} from './scale-blocks.js';
@@ -70,7 +71,36 @@ export class ExteriorStage extends Stage{
   this.scaleGuide.group.visible=on;
   this.draw();
  }
+ syncLandscape(){
+  if(!this.cam)return;
+  if(this.filled&&!this.landscapeRequested){
+   this.landscapeRequested=true;
+   new T.ImageLoader().load(new URL('../assets/forest-meadow.jpg',import.meta.url).href,image=>{
+    const map=panorama(image),reflection=map.clone();
+    reflection.mapping=T.EquirectangularReflectionMapping;
+    for(const mat of this.fills.slice(2)){mat.envMap=reflection;mat.needsUpdate=true}
+    this.landscape=new GroundedSkybox(map,5.5,100);
+    // Keep the top of the sky above the camera at maximum zoom-out.
+    const positions=this.landscape.geometry.attributes.position;
+    for(let i=0;i<positions.count;i++){
+     const y=positions.getY(i);
+     if(y>50)positions.setY(i,y+1.8*(y-50));
+    }
+    this.landscape.renderOrder=-10;
+    this.scene.add(this.landscape);
+    this.syncLandscape();this.draw();
+   },undefined,()=>{this.landscapeRequested=false});
+  }
+  if(!this.landscape)return;
+  this.landscape.visible=this.filled;
+  if(!this.model)return;
+  const [x,,z]=this.model.bounds;
+  const scale=Math.max(1,this.controls.maxDistance/65);
+  this.landscape.scale.set(scale,.4*scale,scale);
+  this.landscape.position.set((x[0]+x[1])/2,deckGround+2.2*scale,(z[0]+z[1])/2);
+ }
  syncDeck(){
+  this.syncLandscape();
   if(this.grid)this.grid.visible=!this.filled;
   if(this.filled&&this.model&&!this.deck){
    this.plans=deckPlan(this.model);
@@ -81,18 +111,23 @@ export class ExteriorStage extends Stage{
    }
   }
   if(this.deck)this.deck.visible=this.filled;
-  if(this.shadowGround)this.shadowGround.position.y=this.filled&&this.deck?deckGround:-.021;
+  if(this.shadowGround){
+   this.shadowGround.position.y=this.filled&&this.deck?deckGround:-.021;
+   this.shadowGround.material.opacity=this.filled ? .46 : .22;
+  }
  }
  setFilled(on){
   const refit=this.cam&&this.model&&Math.abs(this.controls.getDistance()-this.fitDistance)<.001;
+  const initialView=refit&&Math.abs(this.controls.getPolarAngle()-this.initialPolar)<.001&&
+    Math.abs(this.controls.getAzimuthalAngle()-this.initialAzimuth)<.001;
   this.filled=on;
   this.syncDeck();
-  for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}
+  for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on&&!mat.transparent}
   // Keep invisible panels available for ray picking, but out of the shadow pass.
   for(const panel of this.panels??[])panel.castShadow=on;
   this.r.shadowMap.needsUpdate=true;
   this.selectDome(this.selected);
-  if(refit)this.fit(false)
+  if(refit)this.fit(initialView)
  }
  clearWaterView(){
   const g=this.waterGroup;if(!g)return;
@@ -108,6 +143,7 @@ export class ExteriorStage extends Stage{
   this.draw()
  }
  show(m,selected,fit=false,keepView=false,glazing=null){
+ const finishingDeck=this.filled&&!this.deck&&this.model?.strictPanels?.complete===false&&m.strictPanels?.complete;
  this.clearWaterView();
  this.scaleGuide??=scaleBlocks(this);
  this.scaleGuide.update(m.parts);
@@ -143,7 +179,7 @@ export class ExteriorStage extends Stage{
   const mesh=new T.Mesh(geometry(b),this.postWood);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
  }
  this.r.shadowMap.needsUpdate=true;
- this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit)this.fit(!this.started||fit);this.started=true;
+ this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit||finishingDeck)this.fit(!this.started||fit||finishingDeck);this.started=true;
  }
  setGlazing(glazing){
  const old=new Set(this.panels);
@@ -254,7 +290,7 @@ export class ExteriorStage extends Stage{
  const m=this.model;if(!m)return;const c=this.controls,ctr=m.bounds.map(([a,b])=>(a+b)/2),target=v(ctr);target.y*=.59;
  const elevated=this.filled&&this.deck;
  if(elevated)target.y+=deckGround*.56;
- const dir=reset?(this.mode==='plan'?new T.Vector3(0,1,.001):new T.Vector3(.48,.33,1)):this.cam.position.clone().sub(c.target);dir.normalize();
+ const dir=reset?(this.mode==='plan'?new T.Vector3(0,1,.001):new T.Vector3(.48,elevated ? .135 : .33,1)):this.cam.position.clone().sub(c.target);dir.normalize();
  c.target.copy(target);this.cam.position.copy(target).addScaledVector(dir,14);this.cam.lookAt(target);this.cam.updateMatrixWorld();
  const right=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,0),up=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,1),y=Math.tan(this.cam.fov*Math.PI/360);
  let d=1;
@@ -265,6 +301,8 @@ export class ExteriorStage extends Stage{
   for(const p of piles)include([p.x,deckGround,p.y]);
  }
  this.fitDistance=d;
- c.maxDistance=Math.max(60,d*3);this.cam.far=c.maxDistance*3;this.cam.updateProjectionMatrix();this.cam.position.copy(target).addScaledVector(dir,d);c.update();this.draw()
+ c.maxDistance=Math.max(60,d*3);this.syncLandscape();this.cam.far=c.maxDistance*3;this.cam.updateProjectionMatrix();this.cam.position.copy(target).addScaledVector(dir,d);c.update();
+ if(reset){this.initialPolar=c.getPolarAngle();this.initialAzimuth=c.getAzimuthalAngle()}
+ this.draw()
  }
 }

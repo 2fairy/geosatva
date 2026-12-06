@@ -33,61 +33,30 @@ export function softwood(){
  return texture;
 }
 
-// A small panoramic light map for the glass only. The reflected horizon
-// follows the camera as the user orbits, while the workplane stays visible.
-function skyReflection(){
- const canvas=document.createElement('canvas'),w=1024,h=512;
- canvas.width=w;canvas.height=h;
- const ctx=canvas.getContext('2d'),sky=ctx.createLinearGradient(0,0,0,h);
- for(const [stop,color] of [[0,'#526f98'],[.23,'#98aabe'],[.29,'#ffdfb1'],[.345,'#edaa6a'],[.55,'#868273'],[1,'#4d5248']])sky.addColorStop(stop,color);
- ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
- let seed=517;
- const rand=()=>(seed=seed*16807%2147483647)/2147483647;
- for(let i=0;i<100;i++){
-  const x=rand()*w,y=68+rand()*152;
-  ctx.save();ctx.translate(x,y);ctx.scale(25+rand()*110,2+rand()*12);
-  const cloud=ctx.createRadialGradient(0,0,0,0,0,1);
-  cloud.addColorStop(0,i%3?'#fff1d96b':'#68564785');cloud.addColorStop(1,'#ffffff00');
-  ctx.fillStyle=cloud;ctx.fillRect(-1,-1,2,2);ctx.restore();
+// Overlap matching forest edges, with a smooth transition across the join.
+// Both the grounded panorama and window reflections use this same image.
+export function panorama(image){
+ const canvas=document.createElement('canvas');
+ const overlap=Math.round(image.width*.028);
+ const width=canvas.width=image.width-overlap,height=canvas.height=image.height;
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(image,0,0);
+ for(let x=0;x<overlap;x++){
+  ctx.globalAlpha=.5+.5*Math.cos(Math.PI*x/(overlap-1));
+  ctx.drawImage(image,width+x,0,1,height,x,0,1,height);
  }
- for(let j=0;j<3;j++){
-  ctx.fillStyle=['#6b7063','#404b41','#2b352f'][j];
-  ctx.beginPath();ctx.moveTo(0,h);
-  for(let x=0;x<=w;x++){
-   const a=x/w*Math.PI*2;
-   ctx.lineTo(x,181+j*20+8*Math.sin(6*a+j)+6*Math.cos(13*a-j)-rand()*7);
-  }
-  ctx.lineTo(w,h);ctx.fill();
- }
- // Irregular treetops interrupt the bright band near the horizon.
- for(let i=0;i<270;i++){
-  const x=rand()*w,y=218+10*Math.sin(x*.08),height=11+Math.pow(rand(),3)*40;
-  ctx.fillStyle=i%3?'#252e2a':'#303930';
-  ctx.beginPath();ctx.moveTo(x,y-height);
-  for(let j=1;j<=12;j++){
-   const dy=height*j/12;
-   ctx.lineTo(x+dy*(.08+.15*rand()),y-height+dy);
-   ctx.lineTo(x+dy*.06,y-height+dy*.94);
-  }
-  for(let j=12;j>=1;j--){
-   const dy=height*j/12;
-   ctx.lineTo(x-dy*(.08+.15*rand()),y-height+dy);
-   ctx.lineTo(x-dy*.06,y-height+dy*.94);
-  }
-  ctx.fill();
- }
- const map=new T.CanvasTexture(canvas);
- map.colorSpace=T.SRGBColorSpace;
- map.mapping=T.EquirectangularReflectionMapping;
- return map;
+ const texture=new T.CanvasTexture(canvas);
+ texture.colorSpace=T.SRGBColorSpace;
+ texture.wrapS=T.RepeatWrapping;
+ texture.anisotropy=4;
+ return texture;
 }
 
 export function cladding(){
- const envMap=skyReflection();
  const surface={side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
  const panels=[0x393e46,0x484e57].map(color=>new T.MeshStandardMaterial({...surface,color,roughness:.52,metalness:.18}));
- const glass=[0xb6b8bb,0xcac6c1].map(color=>new T.MeshBasicMaterial({
-  ...surface,color,envMap
+ const glass=[0xb6c6ce,0xd4e0e4].map(color=>new T.MeshBasicMaterial({
+  ...surface,color,transparent:true,opacity:.42,depthWrite:false
  }));
  return [...panels,...glass];
 }
