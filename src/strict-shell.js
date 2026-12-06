@@ -2,7 +2,7 @@
 // remains a plane. The bounded fit can also move support planes inward. The
 // final affine fit restores exact extents and is checked in both directions.
 import {add,sub,mul,cross,dot,mag,mean,dist,unit} from './geometry.js';
-import {adaptiveShell} from './modular-shell.js';
+import {adaptiveShell,gridSeed,panelSizes} from './modular-shell.js';
 import {applyCrownSlope} from './crown-slope.js';
 import {freeUnionCells} from './free-union.js';
 import {analyzeDrainage} from './roof-drainage.js';
@@ -136,7 +136,8 @@ function solveShell(parts,solids,contours,retry){
  if(connected.size!==parts.length)return null;
  const pts=[...new Map(solids.flat(1).flatMap(f=>f.p.map(p=>[key(p),p]))).values()];
  const bb=bounds(pts),dims=bb.map(([a,b])=>b-a),reference=measure(freeUnionCells(solids));
- const native=parts[0].local.meshInfo?.template??'3/1',target=adaptiveShell(dims[0],dims[2],dims[1]).meshInfo.template;
+ const {maxCellArea}=parts[0];
+ const native=parts[0].local.meshInfo?.template??'3/1',target=adaptiveShell(dims[0],dims[2],dims[1],undefined,maxCellArea).meshInfo.template;
  const edgesOfModules=parts.flatMap(p=>p.local.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((q,i)=>dist(q,f.p[(i+1)%f.p.length])))).sort((a,b)=>a-b);
  const moduleEdge=edgesOfModules[edgesOfModules.length>>1];if(!(moduleEdge>eps))return null;
  // Design limits, not workshop tolerances. An inward change is limited to
@@ -154,8 +155,14 @@ function solveShell(parts,solids,contours,retry){
  if(retry&&!closePair)return null;
  const relaxed=retry&&closePair;
  const pair=parts.length===2&&parts.some(p=>p.extendMiddle);
- const maxIn=unequal?Math.min(moduleEdge,.14*span):relaxed?Math.min(.8*moduleEdge,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
- const maxOut=unequal?Math.min(1.6*moduleEdge,.2*span):relaxed?Math.min(1.3*moduleEdge,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);
+ // Retessellating one host must not let it dominate the seam budget by
+ // sheer face count. Use the coarser host's pitch for mismatched grids.
+ // A finer manufacturing grid must not shrink the available saddle.
+ // Anchor the retry to the same homes at their original panel setting.
+ const seamPitch=maxCellArea==null?moduleEdge:Math.max(...parts.map(p=>adaptiveShell(p.w,p.l,p.h).meshInfo.median));
+ const jointPitch=maxCellArea!=null?seamPitch:unequal?Math.max(...parts.map(p=>p.local.meshInfo?.median??moduleEdge)):moduleEdge;
+ const maxIn=unequal?Math.min(jointPitch,.14*span):relaxed?Math.min(.8*jointPitch,.14*span):twin?Math.min(.7*moduleEdge,.12*span):pair?Math.min(.4*moduleEdge,.06*span):Math.min(.30*moduleEdge,.055*span);
+ const maxOut=unequal?Math.min(1.6*jointPitch,.2*span):relaxed?Math.min(1.3*jointPitch,.22*span):twin?Math.min(moduleEdge,.17*span):pair?Math.min(moduleEdge,.14*span):Math.min(.80*moduleEdge,.11*span);
  const templates=[...new Set([target,native,'3/1','2/1','4/2','3/2','5/2',...(twin||relaxed?['5/3','6/3']:[])])];
  const direction=Math.atan2(parts[1].z-parts[0].z,parts[1].x-parts[0].x);
  const candidates=[],distances=solids.map(distanceTo);
@@ -166,16 +173,16 @@ function solveShell(parts,solids,contours,retry){
   const signature=[t,dv.toFixed(7),df.toFixed(7)].join('/');if(candidates.some(c=>c.signature===signature))return;
   // A close fit to the saddle alone can stretch one cell over the whole roof.
   // Compare the worst panel and span against the original 6 m dome kit.
-  let longest=0,largest=0;
+  const sizes=panelSizes(body,maxCellArea);if(!sizes.within)return;
+  let longest=0;
   for(const f of body)if(!f.bottom){
    const p=f.p;
    for(let i=0;i<p.length;i++)longest=Math.max(longest,dist(p[i],p[(i+1)%p.length]));
-   largest=Math.max(largest,p.slice(1,-1).reduce((s,q,i)=>s+mag(cross(sub(q,p[0]),sub(p[i+2],p[0])))/2,0));
   }
   if((twin||relaxed)&&body.some(f=>f.p.some((p,i)=>dist(p,f.p[(i+1)%f.p.length])<.14)))return;
-  if(longest>2.1||largest>3.3)return;
-  const penalty=2*Math.max(0,longest-2.05)+Math.max(0,largest-3.15)+.13*longest;
-  candidates.push({body,t,dv,df,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
+  if(longest>2.1)return;
+  const penalty=2*Math.max(0,longest-2.05)+sizes.areaCV**2+.13*longest;
+  candidates.push({body,t,dv,df,sizes,signature,style,score:Math.abs(dv)+Math.abs(df)+penalty})
  };
  const symmetric=twin||parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
  const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10,...(unequal?[Math.PI/2,-Math.PI/10]:[])].map(v=>Math.round(v*1e8)/1e8))];
@@ -185,11 +192,26 @@ function solveShell(parts,solids,contours,retry){
   const bx=bounds(pts.map(inv)),d=bx.map(([a,b])=>b-a),center=turn(bx.map(([a,b],k)=>k===1?a:(a+b)/2));
   const dimsOf=solids.map(b=>bounds(b.flatMap(f=>f.p).map(inv)).map(([a,b])=>b-a));
   const normDim=d.map((v,k)=>(1-fraction)*v+fraction*dimsOf.reduce((s,d)=>s+d[k],0)/dimsOf.length);
-  let s=adaptiveShell(normDim[0],normDim[2],normDim[1],t);
-  if(parts.some(p=>p.local.crownSlope?.actualPercent>0))s=applyCrownSlope(s,5);
+  let s=gridSeed(normDim[0],normDim[2],normDim[1],t,maxCellArea);
+  if(parts.some(p=>p.local.crownSlope?.actualPercent>0)){
+   const seed=s;
+   for(const grade of [5,2.5,1.25,.625]){
+    s=applyCrownSlope(seed,grade);
+    if(maxCellArea==null||!s.faces.some(f=>f.crownAdjusted&&f.p.some((p,i)=>dist(p,f.p[(i+1)%f.p.length])<.17)))break
+   }
+  }
   const point=q=>add(turn(q),center);
   s={...s,faces:s.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(point)})),floor:s.floor.map(point)};
   const original=[...s.faces,{p:s.floor,n:[0,-1,0],bottom:true}];
+  // Compress across the first oblique axis (the centre line when angled).
+  // All rows share the affine deformation and retain common vertices.
+  if(relaxed&&!fraction&&!symmetric&&angle===angles[1]){
+   for(const ratio of [.65,.7,.75,.8,.85,.9]){
+    const scale=[1,1,ratio];
+    const oriented=original.map(f=>({...f,n:turn(unit(inv(f.n).map((x,k)=>x/scale[k]))),p:f.p.map(p=>point(inv(sub(p,center)).map((x,k)=>x*scale[k])))}));
+    addCandidate(exactBounds(oriented,bb),t,'oriented')
+   }
+  }
   if(!fraction)addCandidate(exactBounds(original,bb),t,'affine');
   for(const cap of [0,1.85]){
    const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap,symmetric);
@@ -217,18 +239,27 @@ function solveShell(parts,solids,contours,retry){
   for(const [i,f] of body.entries()){
    const q=mean(f.p),residuals=solids.map(s=>Math.max(...s.map(g=>dot(sub(q,g.p[0]),g.n))));
    const id=parts[residuals.indexOf(Math.min(...residuals))].id;
-   f.id=id;f.faceKey=id+'/strict/'+i;if(!f.bottom){f.kind=f.p.length===5?'pent':'hex';counts[id]=(counts[id]??0)+1}
+   f.id=id;f.faceKey=id+'/strict/'+i;if(!f.bottom)counts[id]=(counts[id]??0)+1;
+   // The assembled panel no longer has a native face key. Keep its full
+   // reflected outline so the exterior classifier can verify the bisection.
+   if(f.kind==='half'){
+    const start=f.p.findIndex((p,j)=>Math.abs(p[1])<eps&&f.p[(j+1)%f.p.length][1]>eps);
+    const arch=f.p.map((_,j)=>f.p[(start+j)%f.p.length]);
+    f.sourcePanel=[...arch,...arch.slice(1,-1).reverse().map(([x,y,z])=>[x,-y,z])]
+   }
   }
   if(Object.keys(counts).length!==parts.length)continue;
   const faces=body.slice(0,-1);
   if(!faces.every(f=>[5,6].includes(f.p.length)&&positiveRing(f.p,f.n)&&f.p.every(p=>Math.abs(dot(sub(p,f.p[0]),f.n))<eps)))continue;
-  const edges=contours(faces),water=analyzeDrainage({faces}).counts;
+  const edges=contours(faces);
+  if(edges.some(e=>e.signature.split(',').length!==(Math.max(Math.abs(e.a[1]),Math.abs(e.b[1]))<eps?1:2)))continue;
+  const water=analyzeDrainage({faces}).counts;
   const builtLengths=edges.map(e=>dist(e.a,e.b)).sort((a,b)=>a-b);
   const actualBounds=bounds(body.flatMap(f=>f.p)),boundsChange=bb.map(([a,b],k)=>Math.max(Math.abs(actualBounds[k][0]-a),Math.abs(actualBounds[k][1]-b)));
   if(boundsChange.some(d=>d>eps))continue;
   if(water.basins||parts.some(p=>p.local.crownSlope?.actualPercent>0)&&water.flatFaces||!stocks(parts,faces,edges))continue;
-  return {body,info:{kind:'strict',template:t,method:style,counts,panels:faces.length,volumeChange:dv,footprintChange:df,...deviation,
-   containsInput:deviation.inwardDeviation<eps,moduleEdge,builtMedian:builtLengths[builtLengths.length>>1],limits:{inward:maxIn,outward:maxOut,relativeVolume:.13,relativeFootprint:.10},bounds:actualBounds,boundsChange}}
+  return {body,info:{kind:'strict',panelSizes:c.sizes,template:t,method:style,counts,panels:faces.length,volumeChange:dv,footprintChange:df,...deviation,
+   containsInput:deviation.inwardDeviation<eps,moduleEdge,jointPitch,builtMedian:builtLengths[builtLengths.length>>1],limits:{inward:maxIn,outward:maxOut,relativeVolume:.13,relativeFootprint:.10},bounds:actualBounds,boundsChange}}
  }
  return null
 }

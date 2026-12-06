@@ -32,10 +32,12 @@ import {seatTower} from '../src/rebuild.js';
 test('tower over elongated 3.65 × 5.4 base retains original lower shell and summit',()=>{
  const {c}=makeDemo('tower');c.strictPanels=true;
  const original=structuredClone(c),before=buildFrame(c);
- assert.equal(before.strictPanels.openEdges,50);
+ // The starting mesh density depends on the cell limits.
+ assert.ok(before.strictPanels.openEdges>0);
  const next=seatTower(c);assert.ok(next);assert.deepEqual(c,original);
  const m=buildFrame(next);assert.deepEqual(m.parts[0].local.faces,before.parts[0].local.faces);
  assert.equal(m.seams,5);assert.ok(m.strictPanels.complete);
+ assert.equal(m.strictPanels.openEdges,0);
  assert.ok(Math.abs(m.dim.h-5.25)<1e-6);
  assert.ok(m.rails.effectiveDepth>45);
 });

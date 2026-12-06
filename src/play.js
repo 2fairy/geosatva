@@ -1,5 +1,9 @@
+import {domePicker} from './dome-picker.js';
+import {areaControl,areaSetting,cellLimits,panelSizes} from './modular-shell.js';
+import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
 import {frameStudy} from './frame-study.js';
-import {preset, append, resizeCount, addWings, syncWings} from './composition.js';
+import {designs,makeDesign} from './gallery.js';
+import {append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
 import {makeDemo, migrateComposition} from './design-state.js';
 import {defaultBearing} from './docking.js';
@@ -7,6 +11,7 @@ import {dist, season} from './geometry.js';
 import {buildFrame,jointConflict} from './model.js';
 import {findTrial,trialConfig} from './joint-trials.js';
 import './ui-icons.js';
+import './panel-help.js';
 import {scene} from './ten-scenes.js';
 import {footprintChange} from './footprint-change.js';
 import {rebuild,autoTower} from './rebuild.js';
@@ -59,6 +64,7 @@ try {
         && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
     c = {...composition,freePlacement:true,strictPanels:true};
+    if(c.maxCellArea!=null)c.maxCellArea=areaSetting(c.maxCellArea);
     c.serial = Math.max(Number.isInteger(c.serial) ? c.serial : 1, ...c.nodes.map(n => n.id));
     const valid = (value, min, max, fallback) => Number.isFinite(value) && value >= min && value <= max ? value : fallback;
     c.stock = {
@@ -90,6 +96,7 @@ function remember() {
   $('#undo').disabled = !history.length;
 }
 $('#undo').onclick = () => {
+  if(positionWorker){cancelPosition();return}
   if (!history.length) return;
   if(!$('#resetNote').hidden){refitModel=true;$('#resetNote').hidden=true}
   ({c, active, material} = JSON.parse(history.pop()));
@@ -192,6 +199,57 @@ function slider(id, parent, label, options) {
       sync();
     } else update();
   }
+  if(id==='cellArea'){
+    range.setAttribute('aria-describedby','cellSummary');
+    number.step=step;
+    // A pointer drag previews the limit immediately. Rebuild complex joints
+    // only on release, and keep one undo entry per gesture.
+    const commit=value=>{
+      if(value!==read()||positionWorker?.area)write(value);
+      else sync()
+    };
+    range.oninput=()=>{
+      const value=range.valueAsNumber;
+      number.value=value;
+      range.style.setProperty('--fill',100*(value-min)/(max-min)+'%');
+      range.setAttribute('aria-valuetext',format(value)+' '+unit);
+    };
+    range.onchange=()=>commit(range.valueAsNumber);
+    range.onpointercancel=sync;
+    number.onchange=()=>{
+      if(!number.validity.valid||!Number.isFinite(number.valueAsNumber)){number.reportValidity();sync();return}
+      commit(number.valueAsNumber)
+    };
+    controls.set(id,sync);
+    return
+  }
+  if(id==='spacing' || jointKeys[id]){
+    if(id==='spacing')range.setAttribute('aria-describedby','spacingHint');
+    range.onkeydown=e=>{if(e.key==='Escape'){cancelPosition();sync()}};
+    number.oninput=()=>{if(positionWorker){const draft=number.value;cancelPosition();number.value=draft}};
+    const preview=()=>{
+      const value=range.valueAsNumber;
+      cancelPosition();
+      range.value=value;
+      number.value=value;
+      range.setAttribute('aria-valuetext',format(value,3)+' '+unit);
+      range.style.setProperty('--fill',100*(value-range.min)/(range.max-range.min)+'%');
+    };
+    range.oninput=preview;
+    range.onchange=()=>checkJointPosition(jointNode(),jointKeys[id],range.valueAsNumber);
+    range.onpointercancel=()=>{cancelPosition();sync()};
+    number.onchange=()=>{
+      if(!Number.isFinite(number.valueAsNumber)||!number.validity.valid){
+        number.reportValidity();sync();return;
+      }
+      const value=number.valueAsNumber;
+      cancelPosition();
+      number.value=value;
+      checkJointPosition(jointNode(),jointKeys[id],value);
+    };
+    controls.set(id,sync);
+    return;
+  }
   range.onpointerdown = () => {
     remember();
     dragging = true;
@@ -233,16 +291,109 @@ const jointNode = () => sideNodes().find(n => n.id===focusedLink && (n.parent===
 const jointPart = () => m?.parts.find(p => p.id === jointNode()?.id);
 const travelRange = k => Math.max(6, jointNode()?.w??0, jointNode()?.l??0, Math.abs(jointNode()?.[k]??0));
 const bearing = () => jointNode()?.bearing ?? defaultBearing[jointNode()?.dir] ?? 0;
+const jointKeys={bearing:'bearing',depthOffset:'depth',shiftX:'shiftX',shiftZ:'shiftZ'};
+let positionWorker=null;
+function cancelPosition(){
+  if(!positionWorker)return;
+  clearTimeout(positionWorker.timer);
+  positionWorker.worker?.terminate();
+  if(positionWorker.area)$('#cellPending').hidden=true;
+  positionWorker=null;
+  sync();
+  exportState();
+}
+window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelPosition()});
+function checkJointPosition(joint,key,value){
+  cancelPosition();
+  if(!m || frame || seamWorker || dockWorker){
+    sync();calculationNotice('Дождитесь окончания расчёта.');return;
+  }
+  const candidate=structuredClone(c);
+  delete candidate.change;
+  const area=key==='maxCellArea';
+  if(area)applyCellArea(candidate,value);
+  else if(!key)setSpacing(candidate,value);
+  else {
+    const next=candidate.nodes.find(n=>n.id===joint?.id);
+    if(!next){sync();return}
+    if(key==='center')next.shiftX=next.shiftZ=next.offset=0;
+    else next[key]=value;
+    syncWings(candidate,next);
+  }
+  if(area?areaSetting(c.maxCellArea)===value:JSON.stringify(candidate.nodes)===JSON.stringify(c.nodes)){sync();return}
+  const base=stamp();
+  const job=positionWorker={area};
+  if(area){
+    $('#cellPending').hidden=false;
+    $('#r-cellArea').value=value;
+    $('#r-cellArea').oninput();
+  }
+  $('#undo').disabled=false;
+  exportState();
+  function finish(result){
+    if(positionWorker!==job)return;
+    cancelPosition();
+    if(stamp()!==base)return;
+    if(!result?.strictPanels || !Array.isArray(result.joints)){
+      calculationNotice(area?'Не удалось проверить площадь. Сохранена прежняя сетка.':'Не удалось проверить стык. Положение не изменено.');return;
+    }
+    if(area&&(!preservesJoints(m,result)||!panelSizes(result.faces,candidate.maxCellArea).within)){
+      calculationNotice('Для этой площади не удалось сохранить стык. Оставлена прежняя сетка.');return
+    }
+    if(!preservesJoints(m,result)){
+      calculationNotice('Здесь стык разомкнётся. Оставлено прежнее положение.');return;
+    }
+    remember();
+    c=candidate;
+    if(area)selectedRail=null;
+    valid=stamp();
+    sync();
+    showFrame(result,true);
+    store();
+    checkResult();
+  }
+  job.timer=setTimeout(()=>{
+    try{
+      const worker=job.worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
+      worker.onmessage=event=>finish(event.data?.frame);
+      worker.onerror=worker.onmessageerror=()=>finish(null);
+      job.timer=setTimeout(()=>finish(null),60000);
+      worker.postMessage({position:candidate});
+    }catch{finish(null)}
+  },100);
+}
 const writeJoint = k => value => { const n = jointNode(); if (n){n[k] = value;syncWings(c,n)} };
 
 slider('count', '#compositionControls', 'Количество куполов', {
   min: 1, max: 8, unit: 'шт.', exact: false, read: () => c.nodes.length,
   write: value => {
-    if (c.nodes.length === 1 && value > 1) $('#jointSettings').open = true;
+    $('#jointSettings').open=false;
     resizeCount(c, value);
     if (!node()) active = c.nodes.at(-1).id;
   }
 });
+const spacingLimit=()=>Math.ceil(Math.max(6,Math.abs(spacing(c)),...lateral(c).flatMap(n=>[n.w,n.l])));
+slider('spacing','#compositionControls','Ближе / дальше',{
+  min:()=>-spacingLimit(),max:spacingLimit,step:.05,unit:'м',read:()=>spacing(c)
+});
+function applyCellArea(config,value){
+  if(value===areaControl.initial)delete config.maxCellArea;
+  else config.maxCellArea=value;
+  for(const n of config.nodes){delete n.fitGrid;delete n.hostKey}
+}
+function setCellArea(value){
+  if(c.nodes.length>1)return checkJointPosition(null,'maxCellArea',value);
+  edit(()=>{applyCellArea(c,value);selectedRail=null})
+}
+slider('cellArea','#cellAreaSlider','Макс. площадь ячейки',{
+  ...areaControl,unit:'м²',read:()=>areaSetting(c.maxCellArea),write:setCellArea
+});
+const referenceLabel='Исходный дом 6 × 6 × 3,2 м · максимум '+format(cellLimits.maxArea)+' м² · средняя '+format(cellLimits.meanArea)+' м²';
+$('#resetCellArea').title=referenceLabel;
+$('#resetCellArea').setAttribute('aria-label','Вернуть эталонную площадь. '+referenceLabel);
+$('#resetCellArea').onclick=()=>{
+  if(positionWorker?.area||areaSetting(c.maxCellArea)!==areaControl.initial)setCellArea(areaControl.initial)
+};
 for (const [k, label, max] of [['w', 'Ширина', 18], ['l', 'Длина основания', 22], ['h', 'Высота', 12]]) {
   slider(k, '#dimensions', label, {
     min: .1, max, exactMax: () => Math.max(1000, node()[k]),
@@ -266,12 +417,10 @@ for(const [axis,label] of [['shiftX','Влево / вправо'],['shiftZ','В�
   read:()=>jointNode()?.[axis]??0,write:writeJoint(axis),live:true
  })
 }
-$('#centerShift').onclick=()=>edit(()=>{
- const n=jointNode();n.shiftX=n.shiftZ=n.offset=0;syncWings(c,n)
-});
+$('#centerShift').onclick=()=>checkJointPosition(jointNode(),'center',0);
 $('#wings').onclick=()=>edit(()=>{
  const wing=addWings(c,active);if(!wing)return;
- active=wing.id;focusedLink=null;selectedRail=null;refitModel=true;$('#jointSettings').open=true
+ active=wing.id;focusedLink=null;selectedRail=null;refitModel=true;$('#jointSettings').open=false
 });
 for (const [k, label, min] of [['width', 'Ширина поперёк шва', 20], ['depth', 'Глубина по нормали', 10]]) {
   slider(k, '#stockControls', label, {
@@ -332,6 +481,7 @@ function hexLengths(part) {
 }
 function sync() {
   for (const refresh of controls.values()) refresh();
+  $('#r-spacing').closest('.slider').hidden=$('#spacingHint').hidden=!lateral(c).length;
   const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
   for (const id of ['jointPicker', 'jointAngle', 'jointDepth', 'jointOffset']) $('#' + id).hidden = !link;
   $('#centerShift').hidden=!link||!(link.shiftX||link.shiftZ||link.offset);
@@ -356,14 +506,12 @@ function sync() {
   $('#growTop').disabled = occupied || c.nodes.length >= 8;
   $('#growTop').title = occupied ? 'Здесь уже есть верхний купол' : 'Добавить купол сверху';
   $('#undo').disabled = !history.length;
-  for (const el of document.querySelectorAll('#presets button'))
-    el.setAttribute('aria-pressed', String(el.dataset.form === c.type));
-  const picker = $('#domeSelect');
-  const choices = c.nodes.map(n => [n.id, (n.dir === 'top' ? 'Верхний' : 'Купол') + ' ' + n.id]);
-  if (choices.some(([id, name], i) => picker.options[i]?.value !== String(id)
-    || picker.options[i]?.textContent !== name) || choices.length !== picker.options.length)
-    picker.replaceChildren(...choices.map(([id, name]) => new Option(name, id)));
-  picker.value = active;
+  const selected=designs.find(([id])=>id===c.design);
+  $('#designName').textContent=selected?.[1]??'Выбрать форму';
+  $('#gallery summary use').setAttribute('href','./assets/shapes.svg#'+(selected?.[0]??'home'));
+  for(const button of $('#presets').children)
+    button.setAttribute('aria-pressed',String(button.dataset.design===c.design));
+  syncDomePicker(m,active);
 }
 
 const row = (label, value) => '<div class="row"><span>' + label + '</span><strong>' + value + '</strong></div>';
@@ -459,20 +607,25 @@ function rails(part) {
   renderRailDetails();
 }
 function render() {
+  syncDomePicker(m,active);
   const part = m?.parts.find(p => p.id === active);
   if (!part) return;
   exportState();
+  const sizes=panelSizes(m.faces,c.maxCellArea);
+  $('#cellSummary').textContent='Ячеек '+m.faces.length+' · в среднем '+(m.faces.length?format(sizes.meanArea)+' м²':'—');
+  $('#cellWarning').hidden=sizes.within;
+  $('#cellWarning').textContent=sizes.within?'':'Стык выходит за пределы ячейки. Макс. площадь '+format(sizes.maxArea)+' м².';
   const strict=m.strictPanels,notice=$('#strictResult');
   $('#rebuild').hidden=!strict||strict.complete||m.parts.length<2;
   const reports=[];
   if(c.nodes[1]?.fitSeat&&strict?.unified?.some(g=>g.kind==='strict-roof'))reports.push('Основание башни '+format(c.nodes[1].w)+' × '+format(c.nodes[1].l)+' м · глубина рейки '+format(m.rails.effectiveDepth,1)+' мм.');
   if(c.change)reports.push('После сборки из исходного основания выбыло ≈ '+format(c.change.lost,1)+' м², добавилось ≈ '+format(c.change.gained,1)+' м².');
-  if(!$('#rebuild').hidden)reports.push('Каждая группа получит свой свод. Очертания основания изменятся. Верхний ярус сохранится, если подойдёт посадка.');
+  if(!$('#rebuild').hidden)reports.push('Общая крыша изменит основание и может убрать башню.');
   if(strict&&!strict.complete)reports.push('Оболочка не замкнута. Без модулей осталось '+format(strict.missingArea)+' м².');
   for(const g of strict?.unified??[]){
     const delta=g.volumeChange??g.volumeFraction;
     const err=g.maxDeviation;
-    if(g.kind==='strict-roof'){reports.push('Посадка по общей пятиугольной кромке · верх из 11 пятиугольников. Изменение объёма относительно купола с тем же основанием по габаритам '+format(delta*100,1)+'%.');continue}
+    if(g.kind==='strict-roof'){reports.push('Башня на пятиугольном основании · '+g.panels+' панелей.');continue}
     reports.push('Общая оболочка '+g.ids.slice().sort((a,b)=>a-b).join('–')+' · панелей '+g.panels+'.'+
       (Number.isFinite(delta)?' Объём '+(delta>=0?'+':'')+format(delta*100,1)+'%.':'')+
       (Number.isFinite(err)?' Отклонение по замерам до '+format(err)+' м.':''));
@@ -498,10 +651,14 @@ function render() {
     if(panels&&!panels.within)lines.push('Размеры панели выходят за ориентир исходного купола.');
   }
   $('#postInfo').hidden=!m.postStudy;
-  if(m.postStudy)$('#postInfo').textContent=m.postStudy.posts.length?'Четыре стойки у четвертей плана. Сдвиг до реек · '+format(m.postStudy.posts[0].displacement*100,0)+' см. Необходимость и сечение требуют расчёта.':'Для этой формы четыре подходящих места опирания не найдены.';
+  if(m.postStudy?.type==='tower'){
+    const {posts,reason}=m.postStudy;
+    $('#postInfo').textContent='Стойки башни · '+posts.length+' шт. '+(posts.length?'Необходимость и сечение требуют расчёта.':reason||'Подходящие места опирания не найдены.');
+  }else if(m.postStudy)$('#postInfo').textContent=m.postStudy.posts.length?'Четыре стойки у четвертей плана. Сдвиг до реек · '+format(m.postStudy.posts[0].displacement*100,0)+' см. Необходимость и сечение требуют расчёта.':'Для этой формы четыре подходящих места опирания не найдены.';
   if(t.cut||t.transition)lines.push('Подрезанные модули '+(t.cut||0)+' · Доборные панели '+(t.transition||0));
   if (grid?.atLimit) lines.push('Достигнут предел числа блоков. Диапазон сторон может вырасти.');
-  $('#templateInfo').replaceChildren(...lines.flatMap((line, i) => i ? [document.createElement('br'), line] : [line]));
+  $('#cellCounts').textContent='Шестиугольников '+t.hex+' · Пятиугольников '+t.pent+(t.half?' · Половинок '+t.half:'');
+  $('#templateInfo').replaceChildren(...lines.slice(1).flatMap((line, i) => i ? [document.createElement('br'), line] : [line]));
 
   const link = jointNode();
   const current = link ? jointPart() : part;
@@ -599,6 +756,7 @@ function render() {
 
 let valid = defaultState, seamWorker=null, dockWorker=null, seamMessage='', dockNote=null;
 function cancelDock(){
+ if(positionWorker){cancelPosition();exportState()}
  if(dockWorker){dockWorker.terminate();dockWorker=null;busySeam(seamMessage)}
 }
 
@@ -611,18 +769,19 @@ function busySeam(label=''){
 }
 function showStudy(){
   const info=$('#studyInfo');
-  info.hidden=!$('#studyView').checked;
-  if(!m || info.hidden){stage?.showStudy(null);return}
+  if(!m)return;
+  const visible=$('#studyView').checked;
+  info.hidden=false;
   const study=frameStudy(m);
-  stage?.showStudy(study);
-  const lines=['Рейки ≈ '+format(study.mass,0)+' кг при 500 кг/м³. Голубая точка — центр массы реек.'];
-  if(study.upperMass)lines.push('Верхний ярус без общих рёбер ≈ '+format(study.upperMass,0)+' кг.');
-  if(m.strictPanels?.complete===false)lines.push('Открытые стыки. Оценка по оставшимся рёбрам.');
-  if(study.detached)lines.push('Часть каркаса висит без связи с основанием. Пунктир показывает проекции нижних узлов. Сначала нужен стык.');
-  else if(study.sites.length)lines.push('Пунктир — места для проверки подпорок под наиболее податливыми узлами.');
-  else lines.push(m.postStudy?.posts.length?'Для оценки отключите готовые стойки.':'Оценка жёсткости недоступна. Проверьте связь с основанием.');
-  lines.push('Только собственный вес. Узлы закреплены от поворота и бокового смещения. Прочность, крепёж, обшивка, снег и ветер требуют отдельного расчёта.');
-  info.textContent=lines.join(' ');
+  stage?.showStudy(visible?study:null);
+  const lines=['Рейки ≈ '+format(study.mass,0)+' кг'];
+  if(study.upperMass)lines.push('верх ≈ '+format(study.upperMass,0)+' кг');
+  if(study.detached)lines.push('Ярус без опоры. Проверьте стык');
+  else if(m.strictPanels?.complete===false)lines.push('Стык открыт');
+  else if(study.sites.length)lines.push('мест для проверки '+study.sites.length);
+  else if(!m.postStudy?.posts.length)lines.push('Жёсткость не оценена');
+  lines.push('Прочность не проверена');
+  info.textContent=lines.join(' · ');
 }
 $('#studyView').onchange=showStudy;
 function showFrame(current,keepView=false){
@@ -701,7 +860,7 @@ function update() {
 function calculateFrame() {
     let failure;
     try {
-      if((!experiment&&!trial)||c.nodes[1]?.autoTop){
+      if(c.design||(!experiment&&!trial)||c.nodes[1]?.autoTop){
         const fitted=autoTower(c);
         if(fitted!==c){c=fitted;sync();store()}
       }
@@ -798,36 +957,48 @@ function snap(n,growing=false){
  }catch{finish();note('Подбор недоступен.')}
 }
 $('#snapJoint').onclick=()=>{const n=jointNode();if(n)snap(n)};
-$('#domeSelect').onchange = e => select(+e.target.value);
+const syncDomePicker=domePicker($('#domeSelect'),select);
 $('#jointSelect').onchange = e => select(+e.target.value);
-for (const el of $('#presets').children) el.onclick = () => edit(() => {
-  const {stock,shedCrown} = c;
-  c = {...preset(el.dataset.form,undefined,true), stock,shedCrown};
-  active = c.type === 'temple' ? c.nodes[1].id : c.nodes[0].id;
-  $('#jointSettings').open = c.nodes.length > 1;
-  selectedRail = null;
-});
+for(const [id,title] of designs){
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.design=id;
+  button.innerHTML='<svg aria-hidden="true"><use href="./assets/shapes.svg#'+id+'"/></svg><span>'+title+'</span>';
+  button.onclick=()=>{
+    edit(()=>{
+      c={...makeDesign(id),stock:c.stock};
+      active=c.nodes[0].id;
+      selectedRail=focusedLink=null;
+      refitModel=true;
+      $('#jointSettings').open=false;
+    });
+    $('#gallery').open=false;
+    $('#gallery summary').focus({preventScroll:true});
+    $('#scrollPanel').scrollTop=0;
+  };
+  $('#presets').append(button);
+}
 for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop', 'top']])
   $('#' + id).onclick = () => {
     let added;
     edit(()=>{
       added=append(c,dir,active);if(dir==='top'){added.autoTop=true;added.offset=added.bearing=0}active=added.id;focusedLink=null;
-      $('#jointSettings').open=true;selectedRail=null;
+      $('#jointSettings').open=false;selectedRail=null;
     });
     if(dir!=='top')snap(added,true);
   };
 
 // A finished frame can have missing panels or failed cuts. Only transient
 // previews are excluded, so all three files describe the same settled frame.
-function pendingFrame(){return !m||!!frame||!!seamWorker||!!dockWorker}
+function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
   $('#rebuild').disabled=pending;
   $('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
   const indicator=$('#calculation');
-  const label=dockWorker?'Подбираем положение…':seamWorker?'Соединяем купола…':'Рассчитываем каркас…';
-  const running=!!(frame||seamWorker||dockWorker);
+  const label=positionWorker?'Проверяем стык…':dockWorker?'Подбираем положение…':seamWorker?'Соединяем купола…':'Рассчитываем каркас…';
+  const running=!!(positionWorker||frame||seamWorker||dockWorker);
   $('#canvas').setAttribute('aria-busy',String(running));
   if(!running && indicator.classList.contains('notice'))return;
   clearTimeout(noticeTimer);
@@ -887,12 +1058,17 @@ try {
   console.warn(error);
   $('.viewer').insertAdjacentHTML('beforeend', '<small class="fallback">Для 3D нужен WebGL 2. Панель расчёта доступна справа.</small>');
 }
-for (const [id, key, method] of [['surfaceView', 'gran-play-faces', 'setFilled'], ['cutawayView', 'gran-play-cutaway', 'setCutaway']]) {
+for (const [id, key, method, initial=false] of [
+  ['surfaceView', 'gran-play-faces', 'setFilled'],
+  ['cutawayView', 'gran-play-cutaway', 'setCutaway'],
+  ['scaleView', 'gran-play-scale', 'setScaleVisible', true]
+]) {
   const button = $('#' + id);
-  let on = false;
-  try { on = localStorage.getItem(key) === '1'; } catch {}
+  let on = initial;
+  try { const saved=localStorage.getItem(key); if(saved!==null)on=saved==='1'; } catch {}
   function apply() {
     stage?.[method](on);
+    if(id==='scaleView')button.title=(on?'Скрыть':'Показать')+' блоки 2 × 2 м';
     button.setAttribute('aria-pressed', String(on));
   }
   apply();

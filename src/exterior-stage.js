@@ -2,6 +2,7 @@ import {railProblem} from './joint-focus.js';
 import * as T from 'three';
 import {waterOverlay} from './water-view.js';
 import {Stage} from './scene.js';
+import {scaleBlocks} from './scale-blocks.js';
 const v=p=>new T.Vector3(...p);
 function buffer(){return {positions:[],uv:[],edgeIds:[]}}
 function addRail(batch,r){
@@ -56,6 +57,11 @@ export class ExteriorStage extends Stage{
   }
   this.draw();
  }
+ setScaleVisible(on){
+  this.scaleGuide??=scaleBlocks(this);
+  this.scaleGuide.group.visible=on;
+  this.draw();
+ }
  setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
  clearWaterView(){
   const g=this.waterGroup;if(!g)return;
@@ -72,6 +78,8 @@ export class ExteriorStage extends Stage{
  }
  show(m,selected,fit=false,keepView=false){
  this.clearWaterView();
+ this.scaleGuide??=scaleBlocks(this);
+ this.scaleGuide.update(m.parts);
  this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
  const g=this.group=new T.Group();this.scene.add(g);
  // The same exposed surfaces support picking in either display mode.
@@ -117,7 +125,9 @@ export class ExteriorStage extends Stage{
  capture(model){
   if(this.model!==model||this.r.getContext().isContextLost()||!this.c.width||!this.c.height)return null;
   // Copy immediately after drawing, before WebGL releases its drawing buffer.
-  this.draw();
+  const visible=this.scaleGuide.group.visible;
+  this.scaleGuide.group.visible=false;
+  try{this.draw()}finally{this.scaleGuide.group.visible=visible;requestAnimationFrame(()=>this.draw())}
   const copy=document.createElement('canvas'),s=Math.min(1,1800/Math.max(this.c.width,this.c.height));
   copy.width=Math.max(1,Math.round(this.c.width*s));copy.height=Math.max(1,Math.round(this.c.height*s));
   const ctx=copy.getContext('2d');if(!ctx)return null;

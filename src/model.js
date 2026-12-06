@@ -1,7 +1,7 @@
 // Shared by scene, inspector and PDF. All use the same set of exterior contours.
 import {railProblem} from './joint-focus.js';
 import {checkWalkStrip,minPassageHeight} from './passage-clearance.js';
-import {planQuarterPosts} from './quarter-posts.js';
+import {planQuarterPosts,planTowerPosts} from './quarter-posts.js';
 import {transitionInventory} from './panel-outline.js';
 import {analyzeDrainage} from './roof-drainage.js';
 import {strictExterior} from './strict-exterior.js';
@@ -53,7 +53,7 @@ export function buildFrame(config,options){
   if(Math.hypot(to[0]-from[0],to[2]-from[2])<1e-6)continue;
   j.passageClearance={...checkWalkStrip({from,to},m.faces,rails,.8),width:.8,min:minPassageHeight}
  }
- m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):null;
+ m.postStudy=m.parts.length===1&&m.parts[0].quarterPosts?planQuarterPosts(m,m.parts[0],config.stock??{}):planTowerPosts(m,config.stock??{});
  const extent=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
  for(const solid of [...solids.filter(s=>s.valid),...(m.postStudy?.posts??[])])for(const face of solid.surfaces)for(const p of face)for(let k=0;k<3;k++){
   extent[k][0]=Math.min(extent[k][0],p[k]);extent[k][1]=Math.max(extent[k][1],p[k]);

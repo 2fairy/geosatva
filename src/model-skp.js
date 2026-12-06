@@ -23,6 +23,7 @@ export function modelSKP(m,writer){
  const rails=m.rails.rails,posts=m.postStudy?.posts??[],panels=classifyPanels(m),labels=catalogue(m).items;
  const create=writer.createVff??writer.create;
  const b=create(data({railCount:rails.length,panelCount:panels.size,postCount:posts.length,
+  ...(m.postStudy?.type==='tower'?{postType:'tower',postStatus:m.postStudy.status,postReason:m.postStudy.reason??''}:{}),
   missingPanels:m.strictPanels?.missing??0,geometryCheckedOnly:1,
   validation:JSON.stringify(m.rails.validation),dimensionsM:JSON.stringify(m.dim),
   unified:JSON.stringify(m.strictPanels?.unified??[])}));
@@ -65,7 +66,7 @@ export function modelSKP(m,writer){
  }
  for(const [i,p] of posts.entries()){
   b.addGroup(g=>body(g,p.surfaces,support),{name:'Стойка '+(i+1),layer:supports,
-   ...data({type:'post',number:i+1,owner:p.owner,rail:p.railIndex+1,widthMM:p.width,depthMM:p.depth,heightMM:p.height*1000,contactMM2:p.contactArea})})
+   ...data({type:'post',number:i+1,owner:p.owner,...(p.tower!=null?{tower:p.tower,floorMM:p.base[1]*1000}:{}),rail:p.railIndex+1,widthMM:p.width,depthMM:p.depth,heightMM:p.height*1000,contactMM2:p.contactArea})})
  }
  return b.toBytes()
 }

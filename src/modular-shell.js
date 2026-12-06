@@ -1,8 +1,8 @@
 // Polar dual of a subdivided icosahedral cap. Reflect the upper triangles
 // across the ground before dualising so every rim hex is bisected exactly.
-import {add,sub,mul,cross,dot,unit,dist,build,defaults} from './geometry.js';
+import {add,sub,mul,cross,dot,mag,unit,dist,build,defaults} from './geometry.js';
 const templates=new Map(),key=p=>p.map(x=>Math.round(x*1e9)).join('/');
-const MAX_FREQUENCY=8;
+const MAX_FREQUENCY=32;
 export function referenceShell(density=1){
  if(![1,2,3].includes(density))throw RangeError('Число рядов вне диапазона');
  return frequencyShell(2*density,density)
@@ -40,47 +40,89 @@ export function modularShell(w,l,h,density){
  return shellFrom(referenceShell(density),w,l,h)
 }
 
-// Evaluate the actual edge lengths after the requested scaling. Equal weight
-// per side and log-ratios penalize 20% smaller and 25% larger equally.
-let candidates,target;
-const median=sorted=>(sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2;
-function candidateShells(){
- if(candidates)return candidates;
- candidates=[];
- for(let freq=2;freq<=MAX_FREQUENCY;freq++){
-  for(const row of new Set([Math.floor(freq/2),Math.ceil(freq/2)])){
-   const shell=shellFrom(frequencyShell(freq,row),1,1,1);
-   const vectors=shell.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((p,i)=>sub(f.p[(i+1)%f.p.length],p)));
-   candidates.push({shell,vectors,freq,template:freq+'/'+row})
+// Diameter includes diagonals. Measure the entire original house, including
+// the pentagons and ground halves. Each physical cell counts once.
+function measures(faces){
+ let maxArea=0,maxSpan=0,count=0,sum=0,squares=0;
+ for(const {p,bottom} of faces){
+  if(bottom)continue;
+  let area=0,span=0;
+  for(let i=1;i<p.length;i++){
+   if(i>1)area+=mag(cross(sub(p[i-1],p[0]),sub(p[i],p[0])))/2;
+   for(let j=0;j<i;j++)span=Math.max(span,dist(p[i],p[j]))
   }
+  maxArea=Math.max(maxArea,area);maxSpan=Math.max(maxSpan,span);
+  count++;sum+=area;squares+=area*area
  }
- target=median(candidates[0].vectors.map(([x,y,z])=>Math.hypot(x*defaults.w,y*defaults.h,z*defaults.l)).sort((a,b)=>a-b));
- return candidates
+ return {maxArea,maxSpan,meanArea:count?sum/count:0,areaCV:sum?Math.sqrt(Math.max(0,count*squares/(sum*sum)-1)):0}
 }
-export function adaptiveShell(w,l,h,preferredTemplate){
- const dimensions=[w,h,l];
- if(dimensions.some(d=>!Number.isFinite(d)||d<=0))throw RangeError('Габариты купола должны быть положительными');
- let best;
- for(const {shell,vectors,freq,template} of candidateShells()){
-  if(preferredTemplate&&template!==preferredTemplate)continue;
-  const lengths=[],count=vectors.length;
-  let total=0;
-  for(const [x,y,z] of vectors){
-   const length=Math.hypot(x*w,y*h,z*l),error=Math.log(length/target);
-   lengths.push(length);
-   total+=error*error
-  }
-  const score=total/count;
-  if(!best||score<best.score-1e-10)best={shell,freq,template,lengths,score}
- }
- if(!best)throw RangeError('Неизвестная сетка купола');
- const fit=p=>p.map((x,i)=>x*dimensions[i]);
- const faces=best.shell.faces.map(f=>({...f,p:f.p.map(fit),n:unit(f.n.map((x,i)=>x/dimensions[i]))}));
- const lengths=best.lengths.sort((a,b)=>a-b),min=lengths[0],max=lengths.at(-1);
- return {faces,floor:best.shell.floor.map(fit),meshInfo:{
+const reference=modularShell(defaults.w,defaults.l,defaults.h,1).faces;
+export const cellLimits=Object.freeze(measures(reference));
+export const areaControl=Object.freeze({min:.5,max:6,step:.01,initial:Math.round(cellLimits.maxArea*100)/100});
+export function areaSetting(value){
+ return Number.isFinite(value)&&value>=areaControl.min&&value<=areaControl.max?Math.round(value*100)/100:areaControl.initial
+}
+function areaLimit(value){
+ const area=areaSetting(value);
+ return area===areaControl.initial?cellLimits.maxArea:area
+}
+const scaleFor=value=>Math.sqrt(areaLimit(value)/cellLimits.maxArea);
+export function panelSizes(faces,maxCellArea){
+ const m=measures(faces);
+ return {...m,within:m.maxArea<=areaLimit(maxCellArea)+1e-8&&m.maxSpan<=cellLimits.maxSpan*scaleFor(maxCellArea)+1e-8}
+}
+const median=a=>(a[(a.length-1)>>1]+a[a.length>>1])/2;
+const sides=faces=>faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((p,i)=>dist(p,f.p[(i+1)%f.p.length]))).sort((a,b)=>a-b);
+const originalPitch=median(sides(reference)),unitShells=new Map();
+export function* grids(start=2){
+ for(let freq=start;freq<=MAX_FREQUENCY;freq++)
+  for(const row of new Set([Math.floor(freq/2),Math.ceil(freq/2)]))yield freq+'/'+row
+}
+// Solvers may temporarily stretch a seed. They must check the finished fit.
+export function gridSeed(w,l,h,template,maxCellArea){
+ const target=originalPitch*scaleFor(maxCellArea);
+ const [freq,row]=template.split('/').map(Number);
+ if(!Number.isInteger(freq)||freq<2||freq>MAX_FREQUENCY||![Math.floor(freq/2),Math.ceil(freq/2)].includes(row))throw RangeError('Неизвестная сетка купола');
+ if(!unitShells.has(template))unitShells.set(template,shellFrom(frequencyShell(freq,row),1,1,1));
+ const shell=unitShells.get(template),dimensions=[w,h,l],fit=p=>p.map((x,i)=>x*dimensions[i]);
+ const faces=shell.faces.map(f=>({...f,p:f.p.map(fit),n:unit(f.n.map((x,i)=>x/dimensions[i]))}));
+ const lengths=sides(faces),min=lengths[0],max=lengths.at(-1);
+ return {faces,floor:shell.floor.map(fit),meshInfo:{
   target,min,median:median(lengths),max,maxDeviation:Math.max(1-min/target,max/target-1),
-  count:faces.length,atLimit:best.freq===MAX_FREQUENCY,template:best.template
+  count:faces.length,atLimit:freq===MAX_FREQUENCY,template,panelSizes:panelSizes(faces,maxCellArea)
  }}
+}
+// The original non-strict barrel uses the hex side pitch to choose a
+// cross-section before cutting its own strips. Preserve its archived layouts.
+export function barrelSeed(span,h,preferredTemplate){
+ if(preferredTemplate)return gridSeed(span,span,h,preferredTemplate);
+ let best,score=Infinity;
+ for(const t of grids()){
+  if(+t.split('/')[0]>8)break;
+  const s=gridSeed(span,span,h,t),lengths=sides(s.faces);
+  const cost=lengths.reduce((a,b)=>a+Math.log(b/originalPitch)**2,0)/lengths.length;
+  if(cost<score){best=s;score=cost}
+ }
+ return best
+}
+export function adaptiveShell(w,l,h,preferredTemplate,maxCellArea){
+ if([w,h,l].some(d=>!Number.isFinite(d)||d<=0))throw RangeError('Габариты купола должны быть положительными');
+ if(preferredTemplate){
+  const preferred=gridSeed(w,l,h,preferredTemplate,maxCellArea);
+  if(preferred.meshInfo.panelSizes.within)return preferred
+ }
+ // Compare adjacent admissible layouts. Penalise relative area dispersion
+ // independently of the length error, so subdivision alone cannot win.
+ let best,score=Infinity;
+ for(const t of grids()){
+  const s=gridSeed(w,l,h,t,maxCellArea),m=s.meshInfo.panelSizes;
+  if(!m.within)continue;
+  const lengths=sides(s.faces);
+  const cost=lengths.reduce((a,b)=>a+Math.log(b/s.meshInfo.target)**2,0)/lengths.length+m.areaCV**2;
+  if(cost<score){best=s;score=cost}else break
+ }
+ if(!best)throw RangeError('Габариты превышают предел сетки купола');
+ return best
 }
 
 // The workshop adds an individual mitred board to each side of the same planar modules.

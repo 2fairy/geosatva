@@ -84,19 +84,23 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null}={}){
   }
  }
  if(m.postStudy){
-  head('Деревянные стойки','ЭСКИЗ РАСПОЛОЖЕНИЯ');
-  text('Места опирания вблизи четвертей плана. Необходимость, сечение и крепления требуют отдельного расчёта.',14,45,10,muted);
-  if(!m.postStudy.posts.length)text('Четыре подходящих места опирания не найдены.',14,65,11);
-  else {
-   const project=p=>[p[0],p[2]],plan=fit(m.faces.flatMap(f=>f.p.map(project)),[18,58,118,110]);
+  const {type,posts,reason}=m.postStudy,tower=type==='tower';
+  const project=p=>[p[0],p[2]],plan=fit(m.faces.flatMap(f=>f.p.map(project)),[18,58,118,110]);
+  for(let start=0;start<Math.max(1,posts.length);start+=5){
+   head(tower?'Стойки под кольцом башни':'Деревянные стойки','ЭСКИЗ РАСПОЛОЖЕНИЯ');
+   text(tower?'От пола нижнего купола до нижней грани рейки. Несущая способность, сечение и крепления требуют отдельного расчёта.':
+    'Места опирания вблизи четвертей плана. Необходимость, сечение и крепления требуют отдельного расчёта.',14,45,10,muted);
+   if(!posts.length){text(tower?reason:'Четыре подходящих места опирания не найдены.',14,65,11);continue}
    for(const e of m.edges)line(plan(project(e.a)),plan(project(e.b)),rule,.24);
-   for(const [i,p] of m.postStudy.posts.entries()){
+   for(let i=start;i<Math.min(start+5,posts.length);i++){
+    const p=posts[i],row=66+(i-start)*21;
     const [x,y]=plan(project(p.base));doc.setFillColor(...green);doc.circle(x,y,1.8,'F');text(i+1,x+3,y,9,green);
-    text('Стойка '+(i+1)+'   /   '+fmt(p.width)+' × '+fmt(p.depth)+' мм',151,66+i*21,11);
-    text('Высота по оси '+fmt(p.height*1000,0)+' мм · рейка '+(p.railIndex+1),151,73+i*21,9,muted)
+    text('Стойка '+(i+1)+'   /   '+fmt(p.width)+' × '+fmt(p.depth)+' мм',151,row,11);
+    text('Высота по оси '+fmt(p.height*1000,0)+' мм · рейка '+(p.railIndex+1)+
+     (tower?' · контакт '+fmt(p.contactArea,0)+' мм²':''),151,row+7,9,muted)
    }
+   text('Стойки показаны отдельно от ведомости реек оболочки.',14,180,9,muted);
   }
-  text('Стойки показаны отдельно от ведомости реек оболочки. Отметки измерены от плоскости земли.',14,180,9,muted);
  }
  railSheets(m,edgeIndex,api);
  head('План и вид с торца','ГАБАРИТЫ');

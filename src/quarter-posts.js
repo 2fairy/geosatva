@@ -3,6 +3,8 @@
 // is cut on an actual downward-facing facet of a finished rail solid.
 import {add,sub,mul,cross,mag,unit,dot} from './geometry.js';
 import {otherRailIntersections} from './rail-intersections.js';
+import {singleLoop} from './panel-outline.js';
+import {railProblem} from './joint-focus.js';
 const eps=1e-8,signs=[[1,1],[-1,1],[-1,-1],[1,-1]];
 const fail=reason=>({status:'unavailable',reason,posts:[]});
 const area=p=>p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0]},0)/2;
@@ -108,21 +110,76 @@ export function planQuarterPosts(model,part,stock={}){
   for(const [i,[sx,sz]] of signs.entries()){
    const f=cell.choices[i],x=cx+sx*uv[0],z=cz+sz*uv[1],foot=rect(x,z,hx,hz),footBox=box(foot);
    if(unknown.some(b=>overlap(footBox,b))||foot.some(p=>floor.some((a,j)=>side(p,a,floor[(j+1)%floor.length])< -eps)))break;
-   const y=(x,z)=>f.p[0][1]-(f.n[0]*(x-f.p[0][0])+f.n[2]*(z-f.p[0][2]))/f.n[1];
-   const base=foot.map(([a,b])=>[a,0,b]),head=foot.map(([a,b])=>[a,y(a,b),b]);
-   if(head.some(p=>p[1]<=eps||!Number.isFinite(p[1])))break;
-   const contact=clip(foot,f.projected),contactArea=Math.abs(area(contact))/Math.abs(f.n[1])*1e6;
-   if(contactArea<=1e-6)break;
-   const surfaces=[base,head.toReversed(),...base.map((p,j)=>[p,head[j],head[(j+1)%4],base[(j+1)%4]])];
-   const solid={surfaces,pieces:[surfaces],valid:true},bounds=box([...base,...head]);
-   const others=built.filter(b=>overlap(b.bounds,bounds)).map(b=>b.solid);
-   if(otherRailIntersections([], [solid,...others]).some(pair=>pair.includes(0)))break;
-   posts.push({id:'post-'+part.id+'-'+(i+1),owner:part.id,railIndex:f.item.railIndex,
-    target:[cx+sx*q[0],0,cz+sz*q[1]],base:[x,0,z],top:[x,y(x,z),z],width,depth,height:y(x,z),displacement:d,
-    contactArea,contactFraction:Math.abs(area(contact))/(4*hx*hz),
-    contactPolygon:contact.map(([a,b])=>[a,y(a,b),b]),surfaces})
+   const post=cutPost(f,foot,x,z,0,width,depth);
+   if(!post||collides(post,built))break;
+   posts.push({...post,id:'post-'+part.id+'-'+(i+1),owner:part.id,railIndex:f.item.railIndex,
+    target:[cx+sx*q[0],0,cz+sz*q[1]],displacement:d})
   }
   if(posts.length===4)return {status:'placed',reason:null,posts}
  }
  return fail('no-four-seats')
+}
+
+function cutPost(f,foot,x,z,floorY,width,depth){
+ const y=(x,z)=>f.p[0][1]-(f.n[0]*(x-f.p[0][0])+f.n[2]*(z-f.p[0][2]))/f.n[1];
+ const base=foot.map(([a,b])=>[a,floorY,b]),head=foot.map(([a,b])=>[a,y(a,b),b]);
+ if(head.some(p=>p[1]<=floorY+eps||!Number.isFinite(p[1])))return;
+ const contact=clip(foot,f.projected),projectedArea=Math.abs(area(contact)),contactArea=projectedArea/Math.abs(f.n[1])*1e6;
+ if(contactArea<=1e-6)return;
+ const surfaces=[base,head.toReversed(),...base.map((p,j)=>[p,head[j],head[(j+1)%4],base[(j+1)%4]])];
+ return {base:[x,floorY,z],top:[x,y(x,z),z],width,depth,height:y(x,z)-floorY,
+  contactArea,contactFraction:projectedArea/(width*depth/1e6),
+  contactPolygon:contact.map(([a,b])=>[a,y(a,b),b]),surfaces}
+}
+const postSolid=({surfaces})=>({surfaces,pieces:[surfaces],valid:true});
+function collides(post,built){
+ const bounds=box(post.surfaces.flat()),others=built.filter(b=>overlap(b.bounds,bounds)).map(b=>b.solid);
+ return otherRailIntersections([], [postSolid(post),...others]).some(pair=>pair.includes(0))
+}
+
+// Keep the axis halfway along the edge. Across the rail, centre it on
+// the projected underside, which can be offset from the panel seam.
+function towerSeat(r,parent,width,depth,floor,built){
+ const mid=mul(add(r.a,r.b),.5),axis=sub(r.b,r.a);axis[1]=0;
+ if(mag(axis)<eps)return;
+ const u=unit(axis),v=[-u[2],0,u[0]];
+ let best;
+ for(const p of r.solid.surfaces){
+  const n=underside(p);if(!n||Math.abs(dot(n,r.frame.u))>1e-6)continue;
+  const offsets=p.map(q=>dot(sub(q,mid),v)),offset=(Math.min(...offsets)+Math.max(...offsets))/2;
+  const center=add(mid,mul(v,offset)),[x,,z]=center,projected=ccw(p.map(q=>[q[0],q[2]]));
+  if(projected.some((a,i)=>side([x,z],a,projected[(i+1)%projected.length])< -eps))continue;
+  const foot=rect(0,0,width/2000,depth/2000).map(([a,b])=>{
+   const q=add(center,add(mul(u,a),mul(v,b)));return [q[0],q[2]]
+  });
+  if(foot.some(q=>floor.some((a,i)=>side(q,a,floor[(i+1)%floor.length])< -eps)))continue;
+  const post=cutPost({n,p,projected},foot,x,z,parent.y,width,depth);
+  if(!post||post.contactFraction<=(best?.contactFraction??0))continue;
+  best={...post,target:[mid[0],parent.y,mid[2]],displacement:Math.abs(offset),railIndex:r.index}
+ }
+ // Do not move one seat to a different facet around an obstruction.
+ if(best&&!collides(best,built))return best
+}
+
+export function planTowerPosts(model,stock={}){
+ const tops=model.parts.filter(p=>p.dir==='top');if(!tops.length)return null;
+ const unavailable=reason=>({type:'tower',...fail(reason)});
+ const rails=model.rails.rails,posts=[],width=stock.width??95,depth=stock.depth??45;
+ if(![width,depth].every(x=>Number.isFinite(x)&&x>0))return unavailable('Некорректное сечение стоек.');
+ const built=rails.filter(r=>r.solid.valid).map(({solid})=>({solid,bounds:box(solid.surfaces.flat())}));
+ for(const top of tops){
+  const parent=model.parts.find(p=>p.id===top.parent),joint=model.joints.find(j=>j.a===top.id&&j.b===top.parent);
+  if(!parent||joint?.incomplete||!['touch','overlap'].includes(joint?.kind))return unavailable('У куполов нет замкнутого общего кольца реек.');
+  const ring=rails.filter(r=>r.owners.includes(top.id)&&r.owners.includes(parent.id));
+  if(ring.length<3||!singleLoop(ring,[0,1,0]))return unavailable('У куполов нет замкнутого общего кольца реек.');
+  if(ring.some(railProblem))return unavailable('В кольце есть рейки с неподтверждёнными стыками.');
+  const floor=ccw(parent.local.floor.map(([x,,z])=>[x+parent.x,z+parent.z]));
+  for(const r of ring){
+   const post=towerSeat(r,parent,width,depth,floor,built);
+   if(!post)return unavailable('Не удалось опереть все рейки кольца без пересечений.');
+   posts.push({...post,id:'tower-'+top.id+'-'+r.index,owner:parent.id,tower:top.id});
+   built.push({solid:postSolid(post),bounds:box(post.surfaces.flat())})
+  }
+ }
+ return {type:'tower',status:'placed',reason:null,posts}
 }

@@ -3,7 +3,8 @@
 import {buildFrame} from './model.js';
 self.onmessage=({data})=>{
   try{
-    const frame=buildFrame(data);
+    const frame=buildFrame(data.position ?? data);
+    if(data.position && !frame.strictPanels)throw new Error('Missing panel validation');
     self.postMessage({frame:frame.strictPanels||frame.localSeams?.length?frame:null});
   }catch(error){self.postMessage({error:String(error)})}
 };

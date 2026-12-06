@@ -193,8 +193,9 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 .rail-profile { width: 100%; height: auto; max-height: 100px; margin-block: 4px }
 .notice { color: var(--alert) }
 .play-footer { padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line) }
-.export-actions { display:grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap:6px }
+.export-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
 .export-actions button {
+  font-size:13px; white-space:nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -254,3 +255,57 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #strictResult.notice { border-left:3px solid #aa502e }
 
 #rebuild { padding: 10px 16px; text-align:left }
+
+#r-spacing { min-height: 32px; touch-action: pan-y }
+#spacingHint { margin-top: -7px }
+
+#cellAreaControl .fieldline:last-of-type { margin-top: -4px; flex-wrap: wrap; gap: 0 7px }
+#cellSummary { font-variant-numeric: tabular-nums }
+#resetCellArea { font-size: 12px; white-space: nowrap; min-height: 30px }
+#cellWarning { color: var(--ink) }
+
+/* The gallery expands in the inspector's own scroll area. */
+.shape-picker > summary {
+  display:flex; align-items:center; gap:10px; padding:4px 10px;
+  background:#edf2e9; border:1px solid var(--line); border-radius:7px;
+  font-size:14px; font-weight:600; list-style:none;
+}
+.shape-picker > summary::-webkit-details-marker {display:none}
+.shape-picker > summary :is(svg,canvas) {width:58px;height:38px}
+.shape-picker > summary::after {
+  content:""; margin-left:auto; width:7px; height:7px;
+  border:solid var(--teal); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.shape-picker[open] > summary::after {transform:rotate(225deg)}
+.shape-picker .presets {margin-top:7px;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#domeSelect .presets:has(> button:nth-child(4):last-child),
+#domeSelect .presets:has(> button:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.shape-picker .presets button {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:4px 2px 6px;gap:2px;font-size:12px;font-weight:550;
+}
+.shape-picker .presets :is(svg,canvas) {width:100%;height:clamp(36px,5.6vh,52px);object-fit:contain}
+.shape-picker .presets button[aria-pressed=true] {background:#dcece0;color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+#scrollPanel {scrollbar-gutter:stable;overflow-anchor:none}
+.stage-content {gap:8px}
+.stage-content :is(.inline-field,.fieldline,.check) {min-height:32px}
+.stage-content :is(select,input[type=number]) {height:30px;font-variant-numeric:tabular-nums}
+.stage-content .val {min-width:84px;justify-content:flex-end}
+.stage-content .val input {width:64px}
+.stage-content .val em {min-width:16px}
+.minor summary {color:var(--teal);font-size:12px;font-weight:600}
+.minor small {display:block;margin-top:5px}
+.help-row {display:flex;align-items:center;gap:6px}
+.help-row .check {flex:1}
+.help-row:has(.check[hidden]) {display:none}
+.help-button {
+  display:grid;place-items:center;flex:none;width:28px;height:28px;
+  border-radius:50%;font:600 12px/1 var(--mono);color:var(--teal);
+}
+.help-button::before {content:"?";border:1px solid currentColor;border-radius:50%;width:16px;line-height:16px}
+.help-button:hover,.help-button[aria-expanded=true] {background:#dfeae1}
+#panelHelp {
+  position:fixed;z-index:20;max-width:min(272px,calc(100vw - 24px));
+  color:var(--paper);background:#153b34;box-shadow:0 4px 16px #0c282533;
+  padding:10px 12px;border-radius:7px;font-size:13px;line-height:1.45;
+}

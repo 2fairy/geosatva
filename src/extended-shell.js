@@ -1,7 +1,7 @@
 // Sweep the full meridian of one convex dome. The part outside its meridian
 // translates rigidly; the new barrel is tangent to the cross-section, with
 // no interior end walls. The source template is mirror-symmetric about X=0.
-import {adaptiveShell} from './modular-shell.js';
+import {adaptiveShell,barrelSeed} from './modular-shell.js';
 import {applyCrownSlope} from './crown-slope.js';
 import {add,sub,mul,cross,dot,dist,mag,unit} from './geometry.js';
 const eps=1e-8, key=p=>p.map(x=>Math.round(x/eps)).join('/');
@@ -84,10 +84,10 @@ function lowerCourse(cells,a,b,width){
  const station=(x,p)=>[x,p[1],p[2]];
  return xs.slice(1).map((x,i)=>[station(xs[i],foot),station(x,foot),station(x,head),station(xs[i],head)])
 }
-export function extendedShell(w,l,h,preferredTemplate,shedCrown=false,stock={}){
+export function extendedShell(w,l,h,preferredTemplate,shedCrown=false,stock={},maxCellArea){
  const baseSpan=Math.min(w,l),added=Math.abs(l-w),axis=l>=w?'z':'x';
  if(![w,l,h].every(d=>Number.isFinite(d)&&d>0))throw RangeError('Габариты купола должны быть положительными');
- let base=adaptiveShell(baseSpan,baseSpan,h,preferredTemplate);
+ let base=maxCellArea==null?barrelSeed(baseSpan,h,preferredTemplate):adaptiveShell(baseSpan,baseSpan,h,preferredTemplate,maxCellArea);
  if(shedCrown)base=applyCrownSlope(base,typeof shedCrown==='number'?shedCrown:5);
  const turn=p=>axis==='z'?[-p[2],p[1],p[0]]:p;
  // Keep the paired middle arch as long as its actual faces and axial

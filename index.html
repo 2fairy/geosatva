@@ -22,6 +22,7 @@
         <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
         <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
         <button id="surfaceView" type="button" title="Показать заполненные грани" aria-label="Показать заполненные грани" aria-pressed="false" data-icon="faces"></button>
+        <button id="scaleView" type="button" title="Скрыть блоки 2 × 2 м" aria-label="Масштабные блоки 2 × 2 м" aria-pressed="true" data-icon="scaleBlock"></button>
         <span id="sizeHud"></span>
         <small id="seamStatus" role="status" hidden></small>
         <span id="resetNote" role="status" hidden>Модель сброшена. <button id="restoreReset" type="button">Вернуть</button></span>
@@ -37,19 +38,29 @@
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
-        <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу по габаритам</button>
-        <p id="strictResult" role="status" hidden></p>
         <details class="stage" id="compositionStage" open>
           <summary><span data-icon="layers" aria-hidden="true"></span>Композиция</summary>
           <div class="stage-content">
-            <div class="presets" id="presets" role="group" aria-label="Раскладка">
-              <button type="button" data-form="row" data-icon="row" title="Ряд" aria-label="Ряд"></button>
-              <button type="button" data-form="court" data-icon="court" title="Двор" aria-label="Двор"></button>
-              <button type="button" data-form="temple" data-icon="temple" title="Храм" aria-label="Храм"></button>
-            </div>
+            <details id="gallery" class="shape-picker">
+              <summary><svg aria-hidden="true"><use href="./assets/shapes.svg#home"/></svg><span id="designName">Выбрать форму</span></summary>
+              <div class="presets" id="presets" role="group" aria-label="Готовые формы"></div>
+            </details>
             <div id="compositionControls"></div>
-            <button class="linkbtn" type="button" id="wings">＋ Добавить слева и справа</button>
-            <label class="inline-field">Выбранный купол <select id="domeSelect"></select></label>
+            <small id="spacingHint" hidden>От касания · минус сближает купола</small>
+            <div id="cellAreaControl">
+              <div id="cellAreaSlider"></div>
+              <div class="fieldline">
+                <small id="cellSummary" role="status"></small>
+                <button class="linkbtn" type="button" id="resetCellArea">К эталону</button>
+              </div>
+              <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
+              <small id="cellWarning" hidden></small>
+            </div>
+            <button class="linkbtn" type="button" id="wings">＋ Два боковых купола</button>
+            <details id="domeSelect" class="shape-picker">
+              <summary>Выбрать купол</summary>
+              <div class="presets" role="group" aria-label="Купол для редактирования"></div>
+            </details>
           </div>
         </details>
         <details class="stage" id="formStage" open>
@@ -59,12 +70,15 @@
             <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять середину</label>
             <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре деревянные стойки</label>
             <small id="postInfo" hidden></small>
-            <label class="check"><input id="studyView" type="checkbox"> Масса и жёсткость</label>
+            <label class="check"><input id="studyView" type="checkbox"> Центр массы и опоры</label>
             <small id="studyInfo" hidden></small>
             <small id="sizeError" role="status" hidden></small>
-            <small id="templateInfo"></small>
+            <small id="cellCounts"></small>
+            <details class="minor"><summary>Подробнее о ячейках</summary><small id="templateInfo"></small></details>
           </div>
         </details>
+        <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу по габаритам</button>
+        <p id="strictResult" role="status" hidden></p>
         <details class="stage" id="jointSettings">
           <summary><span data-icon="joint" aria-hidden="true"></span>Соединения <span class="stage-value" id="jointValue"></span></summary>
           <div class="stage-content">
@@ -121,7 +135,7 @@
           </div>
         </details>
         <details class="stage" id="seasonStage">
-          <summary><span data-icon="drop" aria-hidden="true"></span>Сезонное движение</summary>
+          <summary><span data-icon="drop" aria-hidden="true"></span>Изменение при влажности</summary>
           <div class="stage-content">
             <div id="moistureControls"></div>
             <small>Коэффициенты в процентах размера на 1 п. п. влажности.</small>

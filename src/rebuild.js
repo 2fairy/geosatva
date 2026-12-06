@@ -1,3 +1,4 @@
+import {compoundLayout,alignCompound} from './strict-compound.js';
 import {planGap} from './docking.js';
 import {layout,preset} from './composition.js';
 import {buildFrame} from './model.js';
@@ -42,7 +43,9 @@ export function roofGroups(ps){
  return groups.map(g=>ps.filter(p=>g.has(p)))
 }
 export function rebuild(config){
- const groups=roofGroups(layout(config));
+ const parts=layout(config);
+ if(config.freePlacement&&config.strictPanels&&compoundLayout(parts))return fitCompound(config);
+ const groups=roofGroups(parts);
  if(groups.length===1)return fitGroup(config,groups[0]);
  const result={...config,nodes:[],serial:0,type:'row'};
  let origin;
@@ -75,6 +78,7 @@ export function rebuild(config){
 
 // Explicit fit only. Retain the complete lower shell and the summit elevation.
 export function seatTower(config){
+ if(config.freePlacement&&config.strictPanels&&config.nodes.length===6&&compoundLayout(layout(config)))return fitCompound(config);
  if(config.nodes.length!==2||config.nodes[1].dir!=='top')return null;
  const c=structuredClone(config),[base,top]=layout(c),child=c.nodes[1];
  const seat=base.local.faces[top.link.parentFace].p;
@@ -95,6 +99,10 @@ export function seatTower(config){
 
 // Fit once per change of the host. Moving the summit retains the shared ring.
 export function autoTower(c){
+ if(c.freePlacement&&c.strictPanels&&([4,6].includes(c.nodes.length)||c.nodes[0]?.separateCrowns)&&compoundLayout(layout(c))){
+  if(c.nodes.every(n=>!n.parent||(n.dir==='top'?n.fitSeat:n.compoundAligned)))return c;
+  return fitCompound(c)??c
+ }
  const top=c.nodes[1];
  if(c.nodes.length!==2||top.dir!=='top'||top.parentFace!=null)return c;
  const key=JSON.stringify([c.nodes[0],c.shedCrown]);
@@ -108,4 +116,22 @@ export function autoTower(c){
   if(fit){fit.nodes[1].hostKey=key;return fit}
  }
  return c
+}
+
+function fitCompound(config){
+ const c=structuredClone(config);
+ c.stock={width:95,depth:45,...c.stock,compensate:true};
+ alignCompound(c,layout(c));
+ const top=c.nodes.find(n=>n.dir==='top');
+ if(top){
+  // The cap replaces the level crown. Its own upper face sheds rain.
+  const peak=layout(c).find(p=>p.id===top.id);
+  c.nodes[0].roofSlope=false;
+  const parts=layout(c),tower=parts.find(p=>p.id===top.id);
+  const seat=parts[0].local.faces[tower.link.parentFace].p,y=mean(seat)[1];
+  const span=k=>Math.max(...seat.map(p=>p[k]))-Math.min(...seat.map(p=>p[k]));
+  Object.assign(top,{fitSeat:true,w:span(0),l:span(2),depth:tower.link.nominal[1]-y,h:peak.y+peak.h-y,offset:0,bearing:0})
+ }
+ const m=buildFrame(c),v=m.rails.validation;
+ return m.strictPanels.complete&&m.strictPanels.unified.length&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.problemFaces?c:null
 }

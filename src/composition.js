@@ -29,14 +29,14 @@ export function append(c,side,selected){
  return node
 }
 export function resizeCount(c,n){while(c.nodes.length<n)append(c);if(c.nodes.length>n)c.nodes.splice(n)}
-function base(node,mirror,shedCrown,stock,strict=false){
+function base(node,mirror,shedCrown,stock,strict=false,maxCellArea){
  const size=node.size||1,density=node.growth==='scale'?1:size;
  // Explicit old recipes remain reproducible for archived geometry fixtures.
  // Browser state is migrated to plain physical dimensions before layout.
  const args=[node.w*size,totalLength(node)*size,node.h*size],legacy=node.size!=null;
  const section=node.extendMiddle?[stock?.width??95,stock?.depth??45,!!stock?.proportional,!!stock?.compensate]:[];
- const key=args.concat(node.fitGrid,legacy?density:'auto',!!strict,mirror,!!shedCrown,!!node.extendMiddle,section).join('/');
- if(!cache.has(key)){if(cache.size>80)cache.clear();let r=strict?strictSingleShell(...args,{preferredTemplate:node.fitGrid,extendMiddle:!!node.extendMiddle,shedCrown,stock}):node.extendMiddle?extendedShell(...args,undefined,shedCrown,stock):legacy?modularShell(...args,density):adaptiveShell(...args);
+ const key=args.concat(maxCellArea,node.fitGrid,legacy?density:'auto',!!strict,mirror,!!shedCrown,!!node.extendMiddle,section).join('/');
+ if(!cache.has(key)){if(cache.size>80)cache.clear();let r=strict?strictSingleShell(...args,{maxCellArea,preferredTemplate:node.fitGrid,extendMiddle:!!node.extendMiddle,shedCrown,stock}):node.extendMiddle?extendedShell(...args,undefined,shedCrown,stock):legacy?modularShell(...args,density):adaptiveShell(...args);
  if(shedCrown&&!r.strictLayout&&!r.extension?.handlesCrown){
   const original=r;r=applyCrownSlope(r,5);
   const i=r.crownSlope.faceIndex;if(i!=null)r.topAnchor=mean(original.faces[i].p);
@@ -47,7 +47,7 @@ function base(node,mirror,shedCrown,stock,strict=false){
 export function layout(c){
  const out=[];for(const node of c.nodes){
  const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=node.fixedMirror??(parent&&node.dir!=='top'?!parent.mirror:false);
- const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',local:base(node,mirror,node.roofSlope??(c.shedCrown===true),c.stock,c.strictPanels)};
+ const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',maxCellArea:c.maxCellArea,local:base(node,mirror,node.roofSlope??(c.shedCrown===true),c.stock,c.strictPanels,c.maxCellArea)};
  if(c.freePlacement&&c.stock)part.designStock=c.stock;
  if(!parent){out.push({...part,joint:'root'});continue}
  if(node.dir==='top'&&!c.freePlacement){

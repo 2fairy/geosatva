@@ -4,6 +4,7 @@ const paths = {
   up: '<path d="m6 11 6-6 6 6M12 5v14"/>',
   undo: '<path d="m10 5-6 6 6 6m-6-6h10a5 5 0 0 1 5 5v2"/>',
   fit: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+  scaleBlock: '<path d="m3 11 9-5 9 5-9 5-9-5Zm0 0v4l9 5 9-5v-4m-9 5v4"/>',
   section: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3v18m0-9 8-4.5"/>',
   faces: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="currentColor" stroke="none"/>',
   panel: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>',

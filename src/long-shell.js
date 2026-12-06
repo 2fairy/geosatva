@@ -1,20 +1,36 @@
-import {adaptiveShell} from './modular-shell.js';
+import {adaptiveShell,grids,gridSeed,panelSizes} from './modular-shell.js';
 import {add,cross,dot,mul,unit,dist,mean} from './geometry.js';
 import {strictLocalFamily} from './strict-panels.js';
 import {applyCrownSlope} from './crown-slope.js';
 
 // Offset the support planes towards the two ends of a capsule. Intersect
 // each triple just once so adjacent panels cannot drift apart at a seam.
-export function longShell(w,l,h,slope){
+export function longShell(w,l,h,slope,maxCellArea){
+ const span=Math.max(w,l),baseSpan=Math.min(w,l);
+ const initial=adaptiveShell(span,baseSpan,h,undefined,maxCellArea);
+ // If the adjacent finer courses are already too short for the frame,
+ // return to the rounded solver instead of refining to the global ceiling.
+ const start=+initial.meshInfo.template.split('/')[0];
+ for(const template of grids(start)){
+  if(+template.split('/')[0]>start+2)break;
+  const seed=gridSeed(span,baseSpan,h,template,maxCellArea);
+  if(seed.faces.length<=initial.faces.length)continue;
+  const fitted=fitLong(seed,w,l,h,slope,maxCellArea);
+  if(fitted)return fitted;
+  if(seed.meshInfo.max<.14)break
+ }
+}
+function fitLong(seed,w,l,h,slope,maxCellArea){
  const span=Math.max(w,l),baseSpan=Math.min(w,l),added=span-baseSpan;
  const axis=w>l?'x':'z',turn=([x,y,z])=>axis==='x'?[x,y,z]:[-z,y,x];
- const initial=adaptiveShell(span,baseSpan,h),freq=Math.min(8,+initial.meshInfo.template.split("/")[0]+Math.ceil(added/8));
- const seed=adaptiveShell(span,baseSpan,h,freq+"/"+Math.ceil(freq/2)),nodes=new Map(),key=p=>p.map(x=>Math.round(x*1e7)).join('/');
+
+ const nodes=new Map(),key=p=>p.map(x=>Math.round(x*1e7)).join('/');
  for(const {n,p} of [...seed.faces,{n:[0,-1,0],p:seed.floor}]){
   const plane={n,d:dot(n,p[0])};
   for(const q of p){const k=key(q);if(!nodes.has(k))nodes.set(k,[]);nodes.get(k).push(plane)}
  }
  if([...nodes.values()].some(a=>a.length!==3))return;
+ let best,score=Infinity;
  for(let t=added/3;t>added*.01;t*=.72){
   const pts=new Map();
   for(const [k,triple] of nodes){
@@ -41,10 +57,14 @@ export function longShell(w,l,h,slope){
    }
    if(!s.crownSlope)continue
   }
+  const sizes=panelSizes(s.faces,maxCellArea);
+  if(!sizes.within||sizes.areaCV>=score)continue;
+  score=sizes.areaCV;
   const lengths=s.faces.filter(f=>f.kind==='hex').flatMap(f=>f.p.map((p,i)=>dist(p,f.p[(i+1)%f.p.length]))).sort((a,b)=>a-b);
   const min=lengths[0],max=lengths.at(-1),target=seed.meshInfo.target;
-  s.meshInfo={...seed.meshInfo,min,max,median:lengths[lengths.length>>1],maxDeviation:Math.max(1-min/target,max/target-1)};
+  s.meshInfo={...seed.meshInfo,panelSizes:sizes,min,max,median:lengths[lengths.length>>1],maxDeviation:Math.max(1-min/target,max/target-1)};
   s.extension={axis,baseSpan,added,middleFaces:faces.filter(f=>f.middle).length,handlesCrown:true,continuous:true};
-  return {...s,faces:s.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(turn)})),floor:s.floor.map(turn)}
+  best={...s,faces:s.faces.map(f=>({...f,n:turn(f.n),p:f.p.map(turn)})),floor:s.floor.map(turn)}
  }
+ return best
 }

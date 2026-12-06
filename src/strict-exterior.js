@@ -52,6 +52,19 @@ function finish(m,study,contours,unified){
  return m
 }
 export function strictExterior(initial,contours,{preview=false}={}){
+ if(!preview&&([4,6].includes(initial.parts.length)||initial.parts[0]?.separateCrowns)){
+  const fit=planStrictRoof(initial.parts,initial.parts.map(sourceBody),contours);
+  if(fit?.faces){
+   const {faces,edges}=fit,parts=initial.parts;
+   const joints=initial.joints.map(j=>({a:j.a,b:j.b,depth:j.depth,offset:j.offset,
+    kind:parts.find(p=>p.id===j.a).dir==='top'?'touch':j.depth>0?'overlap':'touch',strictUnified:true}));
+   const m={...initial,faces,edges,joints,localSeams:[],
+    volume:faces.reduce((s,f)=>s+dot(f.n,f.p[0])*area(f.p)/3,0),
+    footprint:faces.reduce((s,f)=>s+f.n[1]*area(f.p),0)};
+   const study=assess(m);
+   if(!study.bad.size)return finish(m,study,contours,[{ids:parts.map(p=>p.id),...fit.info}])
+  }
+ }
  const baseline=assess(initial);
  if(!baseline.bad.size||preview)return finish(initial,baseline,contours,[]);
  const groups=components(initial),affected=new Set(initial.faces.filter(f=>baseline.bad.has(f.faceKey)).flatMap(f=>f.owners??[f.id]));
@@ -63,7 +76,7 @@ export function strictExterior(initial,contours,{preview=false}={}){
   const ps=initial.parts.filter(p=>ids.has(p.id));
   const planner=ps.some(p=>p.dir==='top')?planStrictRoof:planStrictShell;
   const fit=planner(ps,ps.map(p=>bodies[initial.parts.indexOf(p)]),contours);
-  if(!fit)continue;candidates.push({ids:[...ids],solids:fit.bodies??[fit.body],info:fit.info});
+  if(!fit||fit.faces)continue;candidates.push({ids:[...ids],solids:fit.bodies??[fit.body],info:fit.info});
  }
  let model=initial,study=baseline,unified=[];
  if(candidates.length){
