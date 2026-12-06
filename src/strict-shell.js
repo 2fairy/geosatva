@@ -120,7 +120,7 @@ function exactBounds(body,bb){
  return body.map(f=>({...f,n:unit(f.n.map((x,k)=>x/scale[k])),p:f.p.map(p=>p.map((x,k)=>(x-old[k][0])*scale[k]+bb[k][0]))}))
 }
 function stocks(parts,faces,edges){
- const rs=buildRails({freePlacement:true,parts,faces,edges},parts[0].designStock).rails;
+ const rs=buildRails({freePlacement:true,strictPanels:true,parts,faces,edges},parts[0].designStock).rails;
  for(const r of rs){r.floorY=0;if(r.issues.some(v=>v!=='ends'))return false}
  const ss=buildRailSolids(rs);return !ss.some(s=>!s.valid||s.limitedSection||[s.endAContact,s.endBContact].some(e=>e?.contactArea===0)||
  [...s.endAPlanes,...s.endBPlanes].some(p=>p.neighbour!=null&&p.contactArea<=1e-6))&&!otherRailIntersections(rs,ss).length

@@ -1,28 +1,35 @@
 import {preset,append} from './composition.js';
 
+// The gallery is deliberately smaller than the set of readable scene IDs.
+// Each card describes the starting shape, not a room layout or a load rating.
 export const designs = [
-  ['home','Дом',6,6,3.2],
-  ['tall','Высокий',6,6,5.4],
-  ['low','Линза',8,8,2.8],
-  ['hall','Галерея',12,6,3.2],
+  ['home','Дом',6,6,3.2,'Гостевой дом с местом для сна в центре.'],
+  ['tall','Студия',6,6,4.2,'Больше места у стен на том же участке, что у «Дома».'],
+  ['pod','Капсула',8,4,4,'Для узкого участка. Спальное и рабочее места по разным концам.'],
+  ['low','Павильон',8,8,4,'Общая комната с большим столом в центре.'],
+  ['hall','Ателье',10,6,4,'Вытянутая мастерская с местом для длинного верстака.'],
+  ['arena','Зал',10,10,4.4,'Открытое пространство для групповых занятий.'],
+  ['duet','Дуэт',7.8,7.8,5.4,'Большой купол для гостиной, малый для спальни.'],
+  ['twins','Близнецы',7.8,7.8,5.4,'Два равных помещения для мастерской и выставочного зала.'],
+  ['wings','Два крыла',7.8,7.8,5.4,'Общая комната в центре и две боковые зоны.']
+];
+
+export const archivedDesigns = [
   ['wall','Стена',15,3.6,4.2],
   ['wave','Волна',10,5,2.9],
-  ['twins','Близнецы',7.8,7.8,5.4],
-  ['duet','Дуэт',7.8,7.8,5.4],
-  ['wings','Три крыла',7.8,7.8,5.4],
   ['lantern','Фонарь',7.8,7.8,4.4],
   ['tower','Башня',7.8,7.8,4.4],
   ['spire','Игла',3.6,3.6,6],
-  ['pod','Капсула',8,4,4],
-  ['arena','Арена',12,12,4],
   ['orbit','Орбита',7.8,7.8,5.4],
   ['court','Двор',7.8,7.8,5.4],
   ['temple','Храм',7.8,7.8,5.4],
   ['compact','Ротонда',7.8,7.8,5.4]
 ];
+const catalog=new Map([...designs,...archivedDesigns].map(d=>[d[0],d]));
+export const findDesign=id=>catalog.get(id);
 
 export function makeDesign(id) {
-  const [,,w,l,h]=designs.find(d=>d[0]===id);
+  const [,,w,l,h]=findDesign(id);
   const towers=['lantern','tower','orbit','temple','compact'];
   const type=towers.includes(id)?'temple':id==='court'?'court':'row';
   const count={twins:2,duet:2,lantern:2,tower:2,orbit:4,court:4,temple:6,compact:6}[id]??1;

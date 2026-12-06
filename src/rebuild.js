@@ -120,7 +120,7 @@ export function autoTower(c){
 
 function fitCompound(config){
  const c=structuredClone(config);
- c.stock={width:95,depth:45,...c.stock,compensate:true};
+ c.stock={width:95,depth:45,compensate:false,...c.stock};
  alignCompound(c,layout(c));
  const top=c.nodes.find(n=>n.dir==='top');
  if(top){
@@ -132,6 +132,12 @@ function fitCompound(config){
   const span=k=>Math.max(...seat.map(p=>p[k]))-Math.min(...seat.map(p=>p[k]));
   Object.assign(top,{fitSeat:true,w:span(0),l:span(2),depth:tower.link.nominal[1]-y,h:peak.y+peak.h-y,offset:0,bearing:0})
  }
- const m=buildFrame(c),v=m.rails.validation;
- return m.strictPanels.complete&&m.strictPanels.unified.length&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.problemFaces?c:null
+ // Keep the chosen stock whenever the finished assembly fits. The old
+ // automatic allowance is a fallback for shapes that still require it.
+ for(const compensate of new Set([!!top || !!c.stock.compensate,true])){
+  c.stock.compensate=compensate;
+  const m=buildFrame(c),v=m.rails.validation;
+  if(m.strictPanels.complete&&m.strictPanels.unified.length&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.problemFaces)return c;
+ }
+ return null
 }

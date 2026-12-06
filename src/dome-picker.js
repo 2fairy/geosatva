@@ -1,28 +1,5 @@
-// Same axonometric projection and facet colours as the preset gallery.
-function project([x,y,z]) {
-  return [.89*x-.456*z, .19*x+.37*z-.91*y, .415*x+.416*y+.81*z];
-}
-
-function silhouette(faces) {
-  const visible=[];
-  for(const face of faces){
-    const [nx,ny,nz]=project(face.n);
-    if(nz<=0)continue;
-    const points=face.p.map(project);
-    const depth=points.reduce((sum,p)=>sum+p[2],0)/points.length;
-    const tone=Math.max(0,Math.min(3,Math.floor(1.6-nx-1.65*ny)));
-    visible.push({points,depth,tone});
-  }
-  const points=visible.flatMap(f=>f.points);
-  if(!points.length)return null;
-  const bounds=[0,1].map(i=>{
-    const values=points.map(p=>p[i]);
-    return [Math.min(...values),Math.max(...values)];
-  });
-  const [[left,right],[top,bottom]]=bounds;
-  return {faces:visible.sort((a,b)=>a.depth-b.depth),x:(left+right)/2,y:(top+bottom)/2,
-    scale:Math.min(108/(right-left),63/(bottom-top))};
-}
+import {language,tr} from './locale.js';
+import {silhouette} from './silhouette.js';
 
 function thumbnail(shape,scale) {
   const canvas=document.createElement('canvas');
@@ -49,11 +26,12 @@ function thumbnail(shape,scale) {
 export function domePicker(menu,select){
   const summary=menu.querySelector('summary');
   const list=menu.querySelector('.presets');
-  let previous;
+  let previous,locale;
   const choices=new Map();
   return (model,active)=>{
     if(!model)return;
-    if(previous!==model){
+    if(previous!==model||locale!==language){
+      locale=language;
       previous=model;
       choices.clear();
       list.replaceChildren();
@@ -63,7 +41,7 @@ export function domePicker(menu,select){
       });
       const scale=Math.min(...shapes.map(s=>s?.scale??Infinity));
       for(const [i,part] of model.parts.entries()){
-        const name=(part.dir==='top'?'Верхний ':'Купол ')+part.id;
+        const name=tr(part.dir==='top'?'Верхний ':'Купол ')+part.id;
         const button=document.createElement('button');
         button.type='button';
         button.append(thumbnail(shapes[i],scale),name);
@@ -80,6 +58,6 @@ export function domePicker(menu,select){
     if(!choice)return;
     for(const [id,{button}] of choices)button.setAttribute('aria-pressed',String(id===active));
     summary.replaceChildren(choice.icon,choice.name);
-    summary.setAttribute('aria-label','Редактировать · '+choice.name);
+    summary.setAttribute('aria-label',tr('Редактировать · ')+choice.name);
   };
 }

@@ -17,7 +17,7 @@ function body(group,surfaces,material){
  for(const face of surfaces)surface(group,face.map(weld),material)
 }
 function cuts(s,side){
- return s.valid?s['end'+side+'Planes'].map(p=>({miter:p.miter,tilt:p.tilt,contactMM2:p.contactArea,neighbour:p.neighbour==null?null:p.neighbour+1})):[]
+ return s.valid?s['end'+side+'Planes'].map(p=>({miter:p.miter,tilt:p.tilt,...(p.butt?{butt:true,mates:p.mates.map(i=>i+1),pointM:p.point}:{}),contactMM2:p.contactArea,neighbour:p.neighbour==null?null:p.neighbour+1})):[]
 }
 export function modelSKP(m,writer){
  const rails=m.rails.rails,posts=m.postStudy?.posts??[],panels=classifyPanels(m),labels=catalogue(m).items;
@@ -42,6 +42,7 @@ export function modelSKP(m,writer){
  for(const r of rails){
   const s=r.solid,number=r.index+1,issue=railProblem(r),name=(s.valid?'Рейка ':'Ось рейки ')+number;
   const attributes={type:'rail',number,status:!s.valid?'axis-only':issue?'review':'ok',
+   ...(r.edgewise?{edgewise:1,blankWidthMM:r.depth,blankDepthMM:r.width}:{}),
    owners:r.owners.join(','),widthMM:r.width,depthMM:r.depth,axisLengthMM:dist(r.a,r.b)*1000,
    issues:r.issues.join(','),clashes:r.clashes.map(i=>i+1).join(','),noContact:r.noContact,
    unsupportedEnds:[s.endAContact,s.endBContact].filter(e=>e?.contactArea===0).length,

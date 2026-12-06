@@ -141,7 +141,6 @@ export function addWings(c,parent){
  const root=c.nodes[0];
  if(c.strictPanels&&c.freePlacement&&c.nodes.length===3&&root.id===parent&&root.w===6&&root.l===6&&root.h===3.2){
   root.separateCrowns=true;
-  c.stock={...c.stock,compensate:true};
   right.depth=left.depth=1.5;
  }
  left.reflectFrom=right.id;

@@ -1,15 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {designs,makeDesign} from '../src/gallery.js';
+import {designs,archivedDesigns,makeDesign} from '../src/gallery.js';
 import {buildFrame} from '../src/model.js';
 import {autoTower} from '../src/rebuild.js';
 import {checkWalkStrip} from '../src/passage-clearance.js';
 
-for(const [id,title] of designs)test('Жилой масштаб · '+title,()=>{
+for(const [id,title] of [...designs,...archivedDesigns])test('Жилой масштаб · '+title,()=>{
  const config=makeDesign(id);
  config.stock={width:95,depth:45,compensate:false,proportional:false};
  const m=buildFrame(autoTower(config));
  assert.ok(m.strictPanels.complete);
+ if(designs.some(d=>d[0]===id)){
+  assert.equal(m.rails.effectiveDepth,45);
+  for(const key of ['invalid','clashes','noContact','unsupportedEnds','affectedSeams'])
+   assert.equal(m.rails.validation[key],0,key);
+  assert.equal(m.drainage.counts.problemFaces,0);
+ }
  const obstacles=m.rails.rails.concat((m.postStudy?.posts??[]).map(solid=>({solid})));
  for(const part of m.parts){
   if(part.dir==='top'){assert.equal(m.postStudy.status,'placed');continue}

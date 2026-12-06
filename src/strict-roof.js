@@ -90,7 +90,7 @@ export function planStrictRoof(parts,bodies,contours){
 
 function sound(parts,faces,contours,edges=contours(faces)){
   const drain=analyzeDrainage({faces}).counts;if(drain.flatFaces||drain.basins)return false;
-  const rails=buildRails({parts,faces,edges,freePlacement:true},parts[0].designStock).rails;
+  const rails=buildRails({parts,faces,edges,freePlacement:true,strictPanels:true},parts[0].designStock).rails;
   for(const r of rails)r.floorY=0;
   if(rails.some(r=>r.issues.some(v=>v!=='ends')))return false;
   const solids=buildRailSolids(rails);

@@ -1,58 +1,82 @@
+import {tr} from './locale.js';
+
 const hints = {
-  studyView:'Голубая точка — центр массы реек. Пунктир — где проверить опоры или стык висящего яруса. Учтён только вес дерева при 500 кг/м³.',
-  extendMiddle:'При увеличении длины редактор добавляет ряды ячеек между торцами, если позволяет геометрия.',
-  quarterPosts:'Четыре стойки от пола до реек. Редактор ищет симметричные точки контакта и проверяет пересечения.',
-  shedCrown:'Наклоняет верхнюю грань для отвода воды. Допустимый уклон зависит от формы соседних ячеек.',
-  waterView:'Янтарный цвет отмечает плоские участки, розовый — скаты у низин.',
-  stockScale:'При изменении длины рёбер меняется и сечение рейки. Это геометрическая оценка.',
-  stockCompensate:'Увеличивает глубину заготовки с учётом материала, который уйдёт при скосе.'
+  studyView:['Голубая точка — центр тяжести реек. Пунктир — где проверить опоры. Учтено только дерево, 500 кг/м³.','Blue marks the centre of mass. Dashed lines show where to check supports. Timber only, 500 kg/m³.'],
+  extendMiddle:['При удлинении добавляет ряды ячеек между торцами, если форма позволяет.','Adds rows between the ends as the dome gets longer, if the shape allows.'],
+  quarterPosts:['Ищет четыре места, где стойки от пола упрутся в рейки без пересечений.','Finds four places where posts can reach the rails from the floor without crossing other rails.'],
+  shedCrown:['Наклоняет верхнюю грань для стока воды. Соседние грани могут ограничить уклон.','Tilts the top face to drain water. Adjacent faces may limit the slope.'],
+  waterView:['Показывает, где вода может задержаться на крыше.','Highlights roof areas where water may collect.'],
+  stockScale:['Длиннее ребро — толще рейка. Прочность нужно проверить отдельно.','Longer edges use thicker rails. Check strength separately.'],
+  stockCompensate:['Добавляет древесину, чтобы после скоса осталась заданная глубина.','Adds extra wood so the rail keeps the specified depth after cutting.'],
+  spacing:['Минус сближает купола, плюс раздвигает.','Negative values bring domes closer. Positive values move them apart.'],
+  cellArea:['Максимальная площадь одной ячейки. Чем меньше предел, тем плотнее сетка.','Largest allowed area of one cell. A lower limit makes the grid finer.'],
+  bearing:['Меняет направление от первого купола ко второму в плане.','Changes the direction from the first dome to the second in plan view.'],
+  depthOffset:['Отсчёт от касания. При 0 купола только соприкасаются.','Measured from first contact. At zero the domes just touch.'],
+  shiftX:['Сдвигает соседний купол влево или вправо в плане.','Moves the adjacent dome left or right in plan view.'],
+  shiftZ:['Сдвигает соседний купол вперёд или назад в плане.','Moves the adjacent dome forward or back in plan view.'],
+  summit:['Меняет высоту верхнего купола. Проверьте, замкнулся ли стык.','Changes the upper dome height. Check that the joint closes.'],
+  width:['Ширина рейки поперёк шва между гранями.','Rail width across the seam between faces.'],
+  depth:['Толщина рейки от наружной стороны к внутренней. С запасом укажите размер после скоса.','Thickness from outside to inside. With bevel allowance, enter the finished depth.'],
+  from:['Влажность дерева в момент сборки.','Wood moisture when the frame is assembled.'],
+  to:['Ожидаемая влажность дерева в готовом доме.','Expected wood moisture in the finished house.']
 };
+for(const id of ['kw','kt','kl'])hints[id]=['На сколько процентов изменится этот размер, если влажность вырастет, например, с 12 до 13 %.','Percentage change in this dimension if moisture rises, for example, from 12% to 13%.'];
+
 const tip=document.createElement('div');
 tip.id='panelHelp';
 tip.role='tooltip';
 tip.hidden=true;
 document.body.append(tip);
+const updateLabels=[];
 let current;
 function close(){
   current?.setAttribute('aria-expanded','false');
+  current?.removeAttribute('aria-describedby');
   current=null;
   tip.hidden=true;
 }
-for(const [id,text] of Object.entries(hints)){
-  const input=document.getElementById(id);
-  const label=input.closest('label');
-  const row=document.createElement('div');
-  row.className='help-row';
-  label.before(row);
+export function refreshHelp(){
+  close();
+  for(const update of updateLabels)update();
+}
+export function addHelp(id,label){
+  if(!hints[id])return;
   const button=document.createElement('button');
   button.type='button';
   button.className='help-button';
-  button.setAttribute('aria-label','О настройке «'+label.textContent.trim()+'»');
   button.setAttribute('aria-expanded','false');
   button.setAttribute('aria-controls',tip.id);
-  row.append(label,button);
+  label.after(button);
+  const update=()=>button.setAttribute('aria-label',tr('О настройке · ','About · ')+label.textContent.trim());
+  updateLabels.push(update);
   function show(){
     close();
     current=button;
-    button.setAttribute('aria-expanded','true');
-    tip.textContent=text;
+    tip.textContent=tr(...hints[id]);
     tip.hidden=false;
+    button.setAttribute('aria-expanded','true');
+    button.setAttribute('aria-describedby',tip.id);
     const rect=button.getBoundingClientRect();
     tip.style.left=Math.max(12,rect.right-tip.offsetWidth)+'px';
     tip.style.top=(rect.top>tip.offsetHeight+16?rect.top-tip.offsetHeight-6:rect.bottom+6)+'px';
   }
   button.onpointerenter=e=>{if(e.pointerType==='mouse')show()};
-  button.onpointerleave=e=>{if(e.pointerType==='mouse'&&current===button)close()};
+  button.onpointerleave=e=>{if(e.pointerType==='mouse'&&current===button&&!button.matches(':focus-visible'))close()};
   button.onfocus=()=>{if(button.matches(':focus-visible'))show()};
   button.onblur=()=>{if(current===button)close()};
   button.onclick=e=>{if(current===button&&e.pointerType==='touch')close();else show()};
+  return update;
+}
+for(const id of Object.keys(hints)){
+  const label=document.getElementById(id)?.closest('label');
+  if(!label)continue;
+  const row=document.createElement('div');
+  row.className='help-row';
+  label.before(row);
+  row.append(label);
+  addHelp(id,label);
 }
 document.addEventListener('pointerdown',e=>{if(!current?.contains(e.target))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-document.getElementById('scrollPanel').addEventListener('scroll',()=>{
-  if(!current)return;
-  const rect=current.getBoundingClientRect();
-  if(!current.matches(':hover')&&!current.matches(':focus-visible'))return close();
-  tip.style.top=(rect.top>tip.offsetHeight+16?rect.top-tip.offsetHeight-6:rect.bottom+6)+'px';
-});
+document.getElementById('scrollPanel').addEventListener('scroll',close);
 window.addEventListener('resize',close);

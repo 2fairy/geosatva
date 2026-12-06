@@ -17,7 +17,7 @@ export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,mute
  text('Без готового тела: '+v.invalid+' из '+all.count+'    /    Пересечений готовых реек: '+v.clashes+' пар',14,147,11);
  text('С замечаниями на межкупольных рёбрах: '+v.affectedSeams+'    /    Граней торцов без контакта: '+v.noContact,14,156,10,muted);
  text('Ширина измеряется поперёк шва, глубина — по биссектрисе нормалей панелей.',14,168,10);
- text('На общей рейке применяется большее из сечений соседних куполов. Геометрия не определяет несущую способность.',14,178,9,muted);
+ text('На стыках брус можно ставить на ребро. Геометрия не определяет несущую способность.',14,178,9,muted);
  const chosen=Number.isInteger(edgeIndex)&&study.rails.find(r=>r.index===edgeIndex);
  const r=chosen||study.rails.reduce((best,next)=>(next.remaining??Infinity)<(best.remaining??Infinity)?next:best);
  head('Рейка '+(r.index+1)+(r.seam?' · стык куполов':''),'ПОПЕРЕЧНЫЙ ПРОФИЛЬ');
@@ -33,7 +33,7 @@ export function railSheets(m,edgeIndex,{doc,head,text,line,poly,fit,fmt,ink,mute
  for(const [i,q] of box.entries())line(map(q),map(box[(i+1)%box.length]),muted,.25);
  if(r.solid.valid){for(const [i,q] of ring.entries())line(map(q),map(ring[(i+1)%ring.length]),green,.65)}
  else if(r.fold){for(let i=1;i<roof.length;i++)line(map(roof[i-1]),map(roof[i]),[170,65,41],.65)}
- const desc=[['Сечение заготовки',num(w)+' × '+num(D)+' мм'],['Скос каждой стороны',num(r.bevel)+'°'],['Снято по глубине',num(r.loss)+' мм'],[r.remaining<0?'Дефицит глубины':'Остаток',num(r.remaining<0?-r.remaining:r.remaining)+' мм'],['Длина по оси',num(Math.hypot(...r.a.map((x,i)=>x-r.b[i]))*1000)+' мм'],['Габарит детали вдоль ребра',!r.solid.valid||!Number.isFinite(r.stockLength)?'—':num(r.stockLength)+' мм']];
+ const desc=[[r.edgewise?'Брус на ребро':'Сечение заготовки',num(r.edgewise?D:w)+' × '+num(r.edgewise?w:D)+' мм'],['Скос каждой стороны',num(r.bevel)+'°'],['Снято по глубине',num(r.loss)+' мм'],[r.remaining<0?'Дефицит глубины':'Остаток',num(r.remaining<0?-r.remaining:r.remaining)+' мм'],['Длина по оси',num(Math.hypot(...r.a.map((x,i)=>x-r.b[i]))*1000)+' мм'],['Габарит детали вдоль ребра',!r.solid.valid||!Number.isFinite(r.stockLength)?'—':num(r.stockLength)+' мм']];
  desc.forEach(([a,b],i)=>{const y=55+i*12;text(a,147,y,10,muted);text(b,280,y,11,ink,'right');line([147,y+3],[280,y+3])});
  text(r.solid.limitedSection?'Запилы сошлись на верхней кромке. Потеря ширины '+num(r.solid.sectionWidthLoss)+' мм. Показано сечение до запилов.':r.solid.valid?'Поперечное сечение до обработки торцов':'Готовое тело отсутствует. Показана заготовка.',14,134,9,muted);
  for(const [i,key] of ['endAPlanes','endBPlanes'].entries()){

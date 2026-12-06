@@ -180,6 +180,11 @@ export function buildRails(model, settings = {}) {
  const options = {...DEFAULT_RAIL_STOCK, ...settings};
  if (![options.width, options.depth].every(x => Number.isFinite(x) && x > 0)) throw new RangeError('Сечение рейки должно быть положительным');
  const stock = stockFor(model.parts, options);
+ // One blank for the whole editor assembly, even when scaling with edge length.
+ if(model.strictPanels && options.proportional && model.parts.length>1){
+  const scale=Math.max(...Object.values(stock).map(s=>s.scale));
+  for(const id in stock)stock[id]={width:options.width*scale,depth:options.depth*scale,scale};
+ }
  const faces = new Map(model.faces.map(f => [f.faceKey, f]));
  const inputs = model.edges.map(edge => {
   // A shared rail uses the larger section to represent both adjacent domes.
@@ -199,8 +204,16 @@ export function buildRails(model, settings = {}) {
  const extra = options.compensate ? Math.max(0, ...profiles.map((p, i) => (p.loss ?? 0) / inputs[i].scale)) : 0;
  const effectiveDepth = options.depth + extra;
  for (const section of Object.values(stock)) section.depth = effectiveDepth * section.scale;
+ const upper=new Set(model.parts.filter(p=>p.dir==='top').map(p=>p.id));
  const rails = inputs.map(({edge, scale, faces}, index) => {
   const section = extra > 0 ? railSection(edge, faces, options.width * scale, effectiveDepth * scale) : profiles[index];
+  // A deep valley can leave only a sliver below the V. Rotate the same
+  // blank about the edge, keeping the panel lines and both outer slopes.
+  if(model.strictPanels && edge.seam && !edge.owners.some(id=>upper.has(id)) && section.fold<0 && section.width>section.depth){
+   const upright=railSection(edge,faces,section.depth,section.width);
+   if(upright.remaining>section.remaining && (!options.compensate || upright.remaining>=options.depth*scale))
+    return {...edge,...upright,index,scale,edgewise:true};
+  }
   return {...edge, ...section, index, scale};
  });
  checkEnds(rails);

@@ -31,14 +31,47 @@ function groupEnds(rails) {
     bins.get(key).push(node);
    }
    const ray = end === 0 ? u : mul(u, -1);
-   node.rays.push({index, ray, end: end === 0 ? 'A' : 'B'});
+   node.rays.push({index, ray, rail, end: end === 0 ? 'A' : 'B'});
    return {node, ray};
   });
  });
 }
 
 function endPlanes({node, ray}, index) {
- const others = node.rays.filter(r => r.index !== index);
+ let others = node.rays.filter(r => r.index !== index);
+ const spine=node.rays.filter(r=>r.rail.edgewise);
+ const branches=node.rays.filter(r=>!r.rail.edgewise);
+ // The two lengths of valley timber meet each other. A cross rail stops
+ // at the actual side of the timber, not at the centre of the groove.
+ if(spine.length && spine.length<=2 && branches.length &&
+    (spine.length===2 || Math.abs(node.p[1]-spine[0].rail.floorY)<=NODE_TOLERANCE) &&
+    spine.every(s=>branches.every(b=>Math.abs(dot(b.ray,s.rail.frame.side))>1e-6))){
+  if(spine.some(r=>r.index===index))others=spine.filter(r=>r.index!==index);
+  else{
+   const cuts=[];
+   for(const s of spine){
+    const side=s.rail.frame.side, normal=mul(side,-Math.sign(dot(side,ray)));
+    const point=sub(node.p,mul(normal,s.rail.width/2000));
+    const same=cuts.find(c=>dist(c.normal,normal)<EPS && dist(c.point,point)<EPS);
+    if(same){same.mates.push(s.index);continue}
+    cuts.push({normal,point,cut:Math.acos(clamp(-dot(normal,ray)))*DEGREES,
+     neighbour:s.index,neighbourEnd:s.end,butt:true,mates:[s.index]});
+   }
+   if(cuts.length===2){
+    const split=unit(sub(spine[1].ray,spine[0].ray));
+    cuts[0].split=split;
+    cuts[0].origin=cuts[1].origin=node.p;
+    cuts[1].split=mul(split,-1);
+   }
+   others=branches.filter(r=>r.index!==index);
+   if(!others.length)return cuts;
+   return cuts.concat(mitres(others,ray,node));
+  }
+ }
+ return mitres(others,ray,node);
+}
+
+function mitres(others,ray,node){
  if (!others.length) return [{normal: mul(ray, -1), cut: 0, point: node.p, neighbour: null, neighbourEnd: null}];
  return others.map(({ray: neighbourDirection, index: neighbour, end: neighbourEnd}) => {
   const d = sub(neighbourDirection, ray);
@@ -183,18 +216,38 @@ function finish(rail, ends, index) {
  const cutFloor = Number.isFinite(rail.floorY);
  const toWorld = p => axes.reduce((v, axis, i) => add(v, mul(axis, p[i])), rail.a);
  const reverse = dot(cross(u, side), n) < 0;
- const cells = pieces.map(profile => {
-  let fs = prism(profile, min, max);
-  for (const {local, at, plane} of limits.flat()) fs = trim(fs, local, at, plane);
-  if (cutFloor) fs = trim(fs, axes.map(axis => -dot(WORLD_Y, axis)), rail.a[1] - rail.floorY, 'floor');
-  return fs.map(f => ({...f, p: (reverse ? f.p.toReversed() : f.p).map(toWorld)}));
- }).filter(piece => piece.length);
+ // Split a branch at the actual mitre of the two valley segments.
+ // At a concave bend, applying both side cuts to the whole branch would
+ // leave an air gap on nearly the entire end.
+ let cells=pieces.map(profile=>prism(profile,min,max));
+ for(const end of limits){
+  const seats=end.filter(c=>c.plane.split);
+  for(const {local,at,plane} of end)if(!plane.split)
+   cells=cells.map(fs=>trim(fs,local,at,plane));
+  if(seats.length)cells=cells.flatMap(fs=>seats.map(({local,at,plane},i)=>{
+   const split=axes.map(axis=>dot(plane.split,axis));
+   const offset=dot(plane.split,sub(plane.origin,rail.a));
+   const half=trim(fs,split,offset,{opposite:seats[1-i]});
+   return trim(half,local,at,plane);
+  }));
+ }
+ if(cutFloor)cells=cells.map(fs=>trim(fs,axes.map(axis=>-dot(WORLD_Y,axis)),rail.a[1]-rail.floorY,'floor'));
+ cells=cells.filter(fs=>fs.length).map(fs=>fs.map(f=>{
+  const world=poly=>(reverse?poly.toReversed():poly).map(toWorld);
+  const other=f.tag?.opposite;
+  // Retain only exposed steps on the split. Collision cells stay closed.
+  const p=world(f.p);
+  if(!other)return {...f,p,visible:p};
+  const signed=v=>other.at-dot(other.local,v);
+  const visible=f.p.some(v=>signed(v)<-EPS)?world(clipRing(f.p,signed)):[];
+  return {...f,p,visible};
+ }));
  if (!cells.length) return bad(cutFloor ? 'ground' : 'ends', ...caps);
  const all = cells.flat();
  if (all.some(f => f.stockEnd)) return bad('ends', ...caps);
  // A valley half may lie wholly below the floor. If its partner survives, the
  // formerly internal split face can then be exposed by that coincident cut.
- const hidden = cells.length === pieces.length && cells.length > 1;
+ const hidden = pieces.length>1 && cells.filter(fs=>fs.some(f=>f.interior)).length>1;
  const widthLoss = limited ? Math.max(0,
   Math.max(...rail.section.map(([s]) => s * side[1])) -
   Math.max(...all.flatMap(f => f.p.map(p => p[1] - rail.floorY)))) * 1000 : 0;
@@ -208,7 +261,7 @@ function finish(rail, ends, index) {
   }] : [];
  });
  return {
-  surfaces: all.filter(f => !f.interior || !hidden).map(f => f.p),
+  surfaces: all.filter(f => (!f.interior || !hidden) && f.visible.length>=3).map(f => f.visible),
   pieces: cells.map(fs => fs.map(f => f.p)),
   valid: true,
   issues: limited ? ['trimmed-section'] : [],
@@ -220,9 +273,8 @@ function finish(rail, ends, index) {
  };
 }
 
-// A shared node partitions incident rays by their angular bisectors. Each
-// neighbour uses the opposite half-space, so their trimmed solids cannot
-// overlap by positive volume around that node.
+// Ordinary ends share mitres. Valley branches seat against the finished sides.
+// Measure only the common polygons after every end and floor cut.
 export function buildRailSolids(rails) {
  const ends = groupEnds(rails);
  const solids = rails.map((rail, index) => finish(rail, ends[index], index));
@@ -248,12 +300,32 @@ export function buildRailSolids(rails) {
 }
 
 function measureContacts(solids) {
+ for(const s of solids)if(s.sideContacts)s.sideContacts=[];
  const groups = solids.map(s => s.valid ? [s.endAPlanes, s.endBPlanes] : [[], []]);
  for (const a of groups.flat(2)) if (a.neighbour !== null) {
   a.contactArea = a.contactRatio = 0;
   a.contactPolygons = [];
  }
  for (const [i, group] of groups.entries()) for (const [end, planes] of group.entries()) for (const a of planes) {
+  if(a.butt){
+   for(const id of a.mates){
+    const beam=solids[id];
+    if(!beam.valid)continue;
+    const side=beam.surfaces.filter(poly=>poly.every(p=>Math.abs(dot(a.normal,sub(p,a.point)))<EPS));
+    for(const p of a.polygons)for(const q of side){
+     const common=profileOverlap(p,q,mul(a.normal,-1));
+     if(common.length<3)continue;
+     const overlap=area(common)*1e6;
+     if(overlap<=CONTACT_AREA_TOLERANCE)continue;
+     (beam.sideContacts??=[]).push({neighbour:i,contactArea:overlap,contactPolygons:[common.toReversed()]});
+     a.contactPolygons.push(common);
+     a.contactArea+=overlap;
+    }
+   }
+   a.contactArea=Math.min(a.area,a.contactArea);
+   a.contactRatio=a.contactArea/a.area;
+   continue;
+  }
   if (a.neighbour === null || a.neighbour <= i) continue;
   const b = groups[a.neighbour][a.neighbourEnd === 'A' ? 0 : 1].find(p =>
    p.neighbour === i && p.neighbourEnd === (end === 0 ? 'A' : 'B'));
@@ -271,7 +343,7 @@ function measureContacts(solids) {
 
 function summarizeEnd(planes, end, overhang) {
  const area = planes.reduce((sum, p) => sum + p.area, 0);
- const contactArea = end.node.rays.length === 1 ? null : planes.reduce((sum, p) => sum + p.contactArea, 0);
+ const contactArea = end.node.rays.length===1 || (planes.length && planes.every(p=>p.neighbour===null)) ? null : planes.reduce((sum, p) => sum + p.contactArea, 0);
  return {
   area, contactArea, contactRatio: contactArea === null || !area ? null : contactArea / area,
   overhang: overhang <= EPS ? 0 : overhang * 1000

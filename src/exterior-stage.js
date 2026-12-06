@@ -62,7 +62,14 @@ export class ExteriorStage extends Stage{
   this.scaleGuide.group.visible=on;
   this.draw();
  }
- setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
+ setFilled(on){
+  this.filled=on;
+  for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}
+  // Keep invisible panels available for ray picking, but out of the shadow pass.
+  for(const panel of this.panels??[])panel.castShadow=on;
+  this.r.shadowMap.needsUpdate=true;
+  this.draw()
+ }
  clearWaterView(){
   const g=this.waterGroup;if(!g)return;
   g.removeFromParent();g.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});this.waterGroup=null
@@ -83,8 +90,9 @@ export class ExteriorStage extends Stage{
  this.model=m;this.selected=selected;this.candidates=[];this.highlight=null;this.contacts=null;if(this.group){this.scene.remove(this.group);this.group.traverse(o=>o.geometry?.dispose())}
  const g=this.group=new T.Group();this.scene.add(g);
  // The same exposed surfaces support picking in either display mode.
+ this.panels=[];
  const buffers=new Map();for(const f of m.faces){const arr=buffers.get(f.id)||[];for(let i=1;i<f.p.length-1;i++)arr.push(...f.p[0],...f.p[i],...f.p[i+1]);buffers.set(f.id,arr)}
- for(const [id,arr] of buffers){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();const obj=new T.Mesh(geom,this.fills[+(id===selected)]);obj.userData.id=id;obj.receiveShadow=true;obj.castShadow=false;g.add(obj);this.candidates.push(obj)}
+ for(const [id,arr] of buffers){const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));geom.computeVertexNormals();const obj=new T.Mesh(geom,this.fills[+(id===selected)]);obj.userData.id=id;obj.receiveShadow=true;obj.castShadow=!!this.filled;this.panels.push(obj);g.add(obj);this.candidates.push(obj)}
  const middle=new Set(m.faces.filter(f=>f.middle).map(f=>f.faceKey));
  const batches=new Map(),bad=buffer();
  for(const r of m.rails.rails){
@@ -101,6 +109,7 @@ export class ExteriorStage extends Stage{
   }
   const mesh=new T.Mesh(geometry(b),this.postWood);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh)
  }
+ this.r.shadowMap.needsUpdate=true;
  this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit)this.fit(!this.started||fit);this.started=true;
  }
  selectDome(id){this.selected=id;for(const obj of this.candidates||[]){const d=obj.userData;if(d.lines)continue;
@@ -113,7 +122,7 @@ export class ExteriorStage extends Stage{
  this.highlight=new T.Mesh(geometry(b),this.chosen);this.group.add(this.highlight)}else if(r){const g=new T.BufferGeometry().setFromPoints([v(r.a),v(r.b)]);this.highlight=new T.Line(g,this.selectedAxis);this.highlight.renderOrder=3;this.group.add(this.highlight)}
  if(r?.solid.valid){
   const pts=[];
-  for(const cap of [...r.solid.endAPlanes,...r.solid.endBPlanes])for(const p of cap.contactPolygons||[])
+  for(const cap of [...r.solid.endAPlanes,...r.solid.endBPlanes,...(r.solid.sideContacts??[])])for(const p of cap.contactPolygons||[])
    for(let i=1;i<p.length-1;i++)pts.push(...p[0],...p[i],...p[i+1]);
   if(pts.length){
    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));

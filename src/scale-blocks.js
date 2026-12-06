@@ -1,3 +1,4 @@
+import {language,tr} from './locale.js';
 import * as T from 'three';
 
 const height = .6;
@@ -13,7 +14,7 @@ function label(width, size) {
   sprite.renderOrder = 5;
   function write(text) {
     ctx.clearRect(0,0,width,96);
-    ctx.fillStyle = '#143932';
+    ctx.fillStyle = '#272727';
     ctx.beginPath();
     ctx.roundRect(3,3,width-6,90,24);
     ctx.fill();
@@ -33,10 +34,10 @@ export function scaleBlocks(stage) {
   stage.scene.add(group);
   const box = new T.BoxGeometry(2,height,2);
   const edges = new T.EdgesGeometry(box);
-  const fill = new T.MeshBasicMaterial({color:0xe6fff6,transparent:true,opacity:.14,depthWrite:false});
+  const fill = new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14,depthWrite:false});
   const stroke = new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.87,depthWrite:false});
   const size = label(168,.24);
-  size.write('2 м');
+  size.write('2'+tr(' м'));
   const clearance = label(256,.24);
   const line = new T.Line(new T.BufferGeometry().setFromPoints([
     new T.Vector3(),new T.Vector3(0,1,0)
@@ -58,7 +59,7 @@ export function scaleBlocks(stage) {
         line.position.copy(start);
         line.scale.y=roof.distance;
         clearance.sprite.position.copy(start).addScaledVector(up,roof.distance/2);
-        clearance.write(roof.distance.toFixed(2).replace('.',',')+' м');
+        clearance.write(roof.distance.toFixed(2).replace('.',language==='ru'?',':'.')+tr(' м'));
         line.visible=clearance.sprite.visible=true;
       }
     }
@@ -99,5 +100,10 @@ export function scaleBlocks(stage) {
       targets.push(block);
     }
   }
-  return {group,update};
+  function localize(){
+    size.write('2'+tr(' м'));
+    hover(null);
+    stage.draw();
+  }
+  return {group,update,localize};
 }

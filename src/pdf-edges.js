@@ -24,6 +24,7 @@ export function edgeRows(m){
   if(r.noContact)notes.push('граней без контакта '+r.noContact);
   if(r.clashes?.length)notes.push('пересечение с № '+r.clashes.slice(0,4).map(v=>v+1).join(', ')+(r.clashes.length>4?' и ещё '+(r.clashes.length-4):''));
   const bad=problem(r);
+  if(r.edgewise)notes.push('На ребро');
   return {r,number:(r.index??i)+1,owners:(r.owners??[]).join(' · ')||'—',bad,
    axis:point(r.a)&&point(r.b)?finite(dist(r.a,r.b)*1000):null,stock:s?.valid?finite(r.stockLength):null,
    width:finite(r.width),depth:finite(r.depth),status:notes.join(' · ')||(bad?'Требует проверки':'Без замечаний')}

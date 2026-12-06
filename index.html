@@ -3,25 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#153935">
-  <title>Грань — конструктор деревянных оболочек</title>
+  <meta name="theme-color" content="#252525">
+  <title>Грань — редактор куполов</title>
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
 </head>
 <body>
   <main class="workspace play" id="workspace">
-    <section class="viewer" aria-label="Композиция куполов">
+    <section class="viewer" aria-label="Модель">
       <div id="calculation" role="status" aria-live="polite">Рассчитываем каркас…</div>
-      <canvas id="canvas" aria-label="Поверните композицию перетаскиванием. Выберите рейку в сцене или в панели."></canvas>
+      <canvas id="canvas" aria-label="Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать."></canvas>
       <button class="grow left" id="growLeft" type="button" title="Добавить купол слева" aria-label="Добавить купол слева" data-icon="plus"></button>
       <button class="grow right" id="growRight" type="button" title="Добавить купол справа" aria-label="Добавить купол справа" data-icon="plus"></button>
       <button class="grow top" id="growTop" type="button" title="Добавить купол сверху" aria-label="Добавить купол сверху" data-icon="up"></button>
       <div class="play-hud" aria-label="Вид модели">
-        <button id="undo" type="button" title="Отменить последнее изменение" aria-label="Отменить последнее изменение" data-icon="undo"></button>
+        <button id="undo" type="button" title="Отменить" aria-label="Отменить" data-icon="undo"></button>
         <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
         <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
-        <button id="surfaceView" type="button" title="Показать заполненные грани" aria-label="Показать заполненные грани" aria-pressed="false" data-icon="faces"></button>
+        <button id="surfaceView" type="button" title="Заполнить грани" aria-label="Заполнить грани" aria-pressed="false" data-icon="faces"></button>
         <button id="scaleView" type="button" title="Скрыть блоки 2 × 2 м" aria-label="Масштабные блоки 2 × 2 м" aria-pressed="true" data-icon="scaleBlock"></button>
         <span id="sizeHud"></span>
         <small id="seamStatus" role="status" hidden></small>
@@ -29,34 +29,39 @@
       </div>
     </section>
     <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
-    <aside id="panel" aria-label="Редактор композиции">
+    <aside id="panel" aria-label="Настройки модели">
       <header class="panel-head">
         <img src="./icon.svg" alt="">
         <h1>Грань</h1>
-        <button id="resetModel" type="button" class="reset-button" aria-label="Сбросить модель" title="Вернуть один купол 6 × 6 м и исходные настройки">Сброс</button>
+        <div class="language" role="group" aria-label="Язык">
+          <button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button>
+          <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+        </div>
+        <button id="resetModel" type="button" class="reset-button" aria-label="Сбросить модель" title="Вернуть купол 6 × 6 м и начальные настройки">Сброс</button>
         <button id="allStages" type="button" class="iconbtn" aria-label="Развернуть все разделы" title="Развернуть все разделы" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"></button>
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
         <details class="stage" id="compositionStage" open>
-          <summary><span data-icon="layers" aria-hidden="true"></span>Композиция</summary>
+          <summary><span data-icon="layers" aria-hidden="true"></span>Купола</summary>
           <div class="stage-content">
             <details id="gallery" class="shape-picker">
               <summary><svg aria-hidden="true"><use href="./assets/shapes.svg#home"/></svg><span id="designName">Выбрать форму</span></summary>
               <div class="presets" id="presets" role="group" aria-label="Готовые формы"></div>
             </details>
+            <small id="designHint"></small>
             <div id="compositionControls"></div>
-            <small id="spacingHint" hidden>От касания · минус сближает купола</small>
+            <small id="spacingHint" hidden>При нуле купола касаются.</small>
             <div id="cellAreaControl">
               <div id="cellAreaSlider"></div>
               <div class="fieldline">
                 <small id="cellSummary" role="status"></small>
-                <button class="linkbtn" type="button" id="resetCellArea">К эталону</button>
+                <button class="linkbtn" type="button" id="resetCellArea">Вернуть площадь</button>
               </div>
               <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
               <small id="cellWarning" hidden></small>
             </div>
-            <button class="linkbtn" type="button" id="wings">＋ Два боковых купола</button>
+            <button class="linkbtn" type="button" id="wings">＋ Добавить два купола по бокам</button>
             <details id="domeSelect" class="shape-picker">
               <summary>Выбрать купол</summary>
               <div class="presets" role="group" aria-label="Купол для редактирования"></div>
@@ -64,39 +69,39 @@
           </div>
         </details>
         <details class="stage" id="formStage" open>
-          <summary><span data-icon="shape" aria-hidden="true"></span>Форма <span class="stage-value" id="formValue"></span></summary>
+          <summary><span data-icon="shape" aria-hidden="true"></span>Размеры <span class="stage-value" id="formValue"></span></summary>
           <div class="stage-content">
             <div id="dimensions"></div>
-            <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять середину</label>
-            <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре деревянные стойки</label>
+            <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять по центру</label>
+            <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре стойки</label>
             <small id="postInfo" hidden></small>
-            <label class="check"><input id="studyView" type="checkbox"> Центр массы и опоры</label>
+            <label class="check"><input id="studyView" type="checkbox"> Центр тяжести и опоры</label>
             <small id="studyInfo" hidden></small>
             <small id="sizeError" role="status" hidden></small>
             <small id="cellCounts"></small>
-            <details class="minor"><summary>Подробнее о ячейках</summary><small id="templateInfo"></small></details>
+            <details class="minor"><summary>Детали сетки</summary><small id="templateInfo"></small></details>
           </div>
         </details>
-        <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу по габаритам</button>
+        <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу</button>
         <p id="strictResult" role="status" hidden></p>
         <details class="stage" id="jointSettings">
-          <summary><span data-icon="joint" aria-hidden="true"></span>Соединения <span class="stage-value" id="jointValue"></span></summary>
+          <summary><span data-icon="joint" aria-hidden="true"></span>Стыки <span class="stage-value" id="jointValue"></span></summary>
           <div class="stage-content">
             <label class="inline-field" id="jointPicker" hidden>Стык <select id="jointSelect"></select></label>
             <div id="jointAngle"></div>
             <div id="jointDepth"></div>
             <div id="jointOffset"></div><button class="linkbtn" id="centerShift" type="button" hidden>По центру</button><div id="jointVertical" hidden></div>
-            <button type="button" class="linkbtn" id="snapJoint" hidden>Состыковать купола</button>
+            <button type="button" class="linkbtn" id="snapJoint" hidden>Соединить купола</button>
             <small id="jointInfo" role="status"></small>
             <button type="button" class="linkbtn" id="inspectChord" hidden></button>
             <button type="button" class="linkbtn notice" id="inspectConflict" hidden></button>
-            <small id="travelHint">Глубина ниже нуля раздвигает купола, выше нуля заводит один в другой.</small>
-            <details id="manualDock" hidden><summary>Выбрать грани перехода</summary>
-              <label class="inline-field">Откуда <select id="dockParent"></select></label>
-              <label class="inline-field">На первом куполе <select id="portA"></select></label>
-              <button type="button" class="linkbtn" id="pickPortA">Указать первую грань в 3D</button>
-              <label class="inline-field">На втором куполе <select id="portB"></select></label>
-              <button type="button" class="linkbtn" id="pickPortB">Указать вторую грань в 3D</button>
+            <small id="travelHint">Минус — зазор, плюс — перекрытие.</small>
+            <details id="manualDock" hidden><summary>Грани перехода</summary>
+              <label class="inline-field">Исходный купол <select id="dockParent"></select></label>
+              <label class="inline-field">Первая грань <select id="portA"></select></label>
+              <button type="button" class="linkbtn" id="pickPortA">Выбрать первую в 3D</button>
+              <label class="inline-field">Вторая грань <select id="portB"></select></label>
+              <button type="button" class="linkbtn" id="pickPortB">Выбрать вторую в 3D</button>
               <small id="portHint" role="status"></small>
             </details>
           </div>
@@ -104,12 +109,12 @@
         <details class="stage" id="waterStage">
           <summary><span data-icon="runoff" aria-hidden="true"></span>Сток воды <span class="stage-value" id="waterValue"></span></summary>
           <div class="stage-content">
-            <label class="check"><input id="shedCrown" type="checkbox"> Уклон макушек до 5 %</label>
+            <label class="check"><input id="shedCrown" type="checkbox"> Уклон верха до 5 %</label>
             <small id="crownGrade"></small>
-            <label class="check"><input id="waterView" type="checkbox"> Подсветить проблемные грани</label>
-            <small id="waterKey" hidden>Янтарный — горизонтальная грань, розовый — скаты у низины.</small>
+            <label class="check"><input id="waterView" type="checkbox"> Показать места застоя</label>
+            <small id="waterKey" hidden>Жёлтый — плоские грани, розовый — скаты у низин.</small>
             <div id="waterStats" role="status"></div>
-            <small>Сток по форме оболочки. Покрытие, выступы реек, желоба и герметичность не учтены.</small>
+            <small>Расчёт по форме крыши. Покрытие, рейки, желоба и герметичность не учтены.</small>
           </div>
         </details>
         <details class="stage" id="railsStage">
@@ -122,33 +127,33 @@
               </select>
             </label>
             <div id="stockControls"></div>
-            <label class="check"><input id="stockScale" type="checkbox"> Масштабировать с ребром</label>
-            <label class="check"><input id="stockCompensate" type="checkbox"> Компенсировать скос</label>
+            <label class="check"><input id="stockScale" type="checkbox"> Менять с длиной ребра</label>
+            <label class="check"><input id="stockCompensate" type="checkbox"> Запас на скос</label>
             <div id="railChecks"></div>
             <div class="inspection">
               <label class="inline-field">Рейка <select id="railSelect"></select></label>
-              <button id="worstRail" class="linkbtn" type="button">К самому сильному скосу</button>
+              <button id="worstRail" class="linkbtn" type="button">Показать макс. скос</button>
               <div id="railDetails"></div>
             </div>
-            <small>Красный контур в сцене отмечает рейку с ошибкой геометрии.</small>
-            <small>Геометрия сечения. Крепёж, нагрузки и прочность не рассчитаны.</small>
+            <small>Красным отмечены ошибки реек.</small>
+            <small>Крепёж, нагрузки и прочность не проверены.</small>
           </div>
         </details>
         <details class="stage" id="seasonStage">
-          <summary><span data-icon="drop" aria-hidden="true"></span>Изменение при влажности</summary>
+          <summary><span data-icon="drop" aria-hidden="true"></span>Влажность древесины</summary>
           <div class="stage-content">
             <div id="moistureControls"></div>
-            <small>Коэффициенты в процентах размера на 1 п. п. влажности.</small>
+            <small>Изменение размера при росте влажности на 1 п. п.</small>
             <div id="coefficientControls"></div>
             <div id="seasonStats"></div>
-            <small>Свободное изменение размеров выбранной рейки. Для закреплённого узла нужна отдельная проверка.</small>
+            <small>Расчёт для свободной рейки. Крепления проверьте отдельно.</small>
           </div>
         </details>
         <details class="stage" id="measurements">
           <summary><span data-icon="ruler" aria-hidden="true"></span>Замеры</summary>
           <div class="stage-content">
             <div id="numbers"></div>
-            <button class="linkbtn" id="saveEdges" type="button">Скачать длины рёбер · CSV</button>
+            <button class="linkbtn" id="saveEdges" type="button">Длины рёбер · CSV</button>
           </div>
         </details>
       </div>
