@@ -1,3 +1,4 @@
+import {frameStudy} from './frame-study.js';
 import {preset, append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
 import {makeDemo, migrateComposition} from './design-state.js';
@@ -608,6 +609,22 @@ function busySeam(label=''){
   $('#snapJoint').disabled=!!dockWorker;
   exportState();
 }
+function showStudy(){
+  const info=$('#studyInfo');
+  info.hidden=!$('#studyView').checked;
+  if(!m || info.hidden){stage?.showStudy(null);return}
+  const study=frameStudy(m);
+  stage?.showStudy(study);
+  const lines=['Рейки ≈ '+format(study.mass,0)+' кг при 500 кг/м³. Голубая точка — центр массы реек.'];
+  if(study.upperMass)lines.push('Верхний ярус без общих рёбер ≈ '+format(study.upperMass,0)+' кг.');
+  if(m.strictPanels?.complete===false)lines.push('Открытые стыки. Оценка по оставшимся рёбрам.');
+  if(study.detached)lines.push('Часть каркаса висит без связи с основанием. Пунктир показывает проекции нижних узлов. Сначала нужен стык.');
+  else if(study.sites.length)lines.push('Пунктир — места для проверки подпорок под наиболее податливыми узлами.');
+  else lines.push(m.postStudy?.posts.length?'Для оценки отключите готовые стойки.':'Оценка жёсткости недоступна. Проверьте связь с основанием.');
+  lines.push('Только собственный вес. Узлы закреплены от поворота и бокового смещения. Прочность, крепёж, обшивка, снег и ветер требуют отдельного расчёта.');
+  info.textContent=lines.join(' ');
+}
+$('#studyView').onchange=showStudy;
 function showFrame(current,keepView=false){
   const focusSill=openSill&&(keepView||current.strictPanels?.complete);
   selectedRail=remapRail(m,current,selectedRail);m=current;
@@ -626,6 +643,7 @@ function showFrame(current,keepView=false){
   }
   render();
   stage?.show(m,active,refitModel,keepView);refitModel=false;
+  showStudy();
   stage?.selectRail(selectedRail);if(focusSill&&selectedRail!=null)stage?.focusRail(selectedRail);
 }
 function refineSeams(){

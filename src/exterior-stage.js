@@ -36,6 +36,26 @@ export class ExteriorStage extends Stage{
  const a=this.controls.getAzimuthalAngle(),n=this.sectionPlane.normal;
  n.set(-Math.sin(a),0,-Math.cos(a));this.sectionPlane.constant=-(n.x*p.x+n.z*p.z);
  }
+ showStudy(study){
+  if(this.studyGroup){
+   this.studyGroup.removeFromParent();
+   this.studyGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
+   this.studyGroup=null;
+  }
+  if(study?.mass && this.group){
+   const group=this.studyGroup=new T.Group();
+   this.group.add(group);
+   const overlay={depthTest:false,depthWrite:false,transparent:true};
+   const center=new T.Mesh(new T.SphereGeometry(.085,16,12),new T.MeshBasicMaterial({...overlay,color:0x36dcff}));
+   center.position.copy(v(study.center));center.renderOrder=101;group.add(center);
+   for(const p of study.sites){
+    const axis=new T.BufferGeometry().setFromPoints([v(p),v([p[0],0,p[2]])]);
+    const line=new T.Line(axis,new T.LineDashedMaterial({...overlay,color:0xffed8b,dashSize:.12,gapSize:.06}));
+    line.computeLineDistances();line.renderOrder=100;group.add(line);
+   }
+  }
+  this.draw();
+ }
  setFilled(on){this.filled=on;for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on}this.draw()}
  clearWaterView(){
   const g=this.waterGroup;if(!g)return;
