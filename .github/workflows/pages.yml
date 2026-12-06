@@ -21,6 +21,7 @@ jobs:
         run: |
           mkdir -p site
           cp -r index.html style.css icon.svg src assets examples site/
+          node scripts/version-pages.mjs
           cp --parents node_modules/openskp/{LICENSE,dist/index.mjs} site/
           cp --parents node_modules/fflate/{LICENSE,esm/browser.js} site/
           cp --parents node_modules/earcut/{LICENSE,src/earcut.js} site/
