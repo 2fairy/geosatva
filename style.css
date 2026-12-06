@@ -259,7 +259,7 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #r-spacing { min-height: 32px; touch-action: pan-y }
 #spacingHint { margin-top: -7px }
 
-#cellAreaControl .fieldline:last-of-type { margin-top: -4px; flex-wrap: wrap; gap: 0 7px }
+#cellAreaControl > .fieldline { margin-top: -4px; flex-wrap: wrap; gap: 0 7px }
 #cellSummary { font-variant-numeric: tabular-nums }
 #resetCellArea { font-size: 12px; white-space: nowrap; min-height: 30px }
 #cellWarning { color: var(--ink) }
@@ -348,3 +348,7 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #boardMeasures {margin:12px 0 6px;font:13px/1.6 var(--mono);font-variant-numeric:tabular-nums}
 #boardParts:not(:empty) {margin-top:10px}
 @media (max-width:440px) {#boardDialog button {padding:4px 8px} #boardDialog {padding:12px}}
+#cellLimitDetails .fieldline {margin:5px 0 0}
+#cellSize .fieldline {flex-wrap:nowrap;margin-top:0}
+#cellSize .val {min-width:0}
+#r-cellSize {min-height:30px}

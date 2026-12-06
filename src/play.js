@@ -1,6 +1,7 @@
 import {materialDefaults,woods,timberStudy,solidMeasure,woodDensity,boardEdge} from './timber.js';
 import {bindLanguage, language, setLanguage, tr} from './locale.js';
 import {domePicker} from './dome-picker.js';
+import {orderedSteps} from './cell-steps.js';
 import {areaControl,areaSetting,cellLimits,panelSizes} from './modular-shell.js';
 import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
 import {inspectBoard} from './board-inspector.js';
@@ -396,9 +397,79 @@ function setCellArea(value){
   if(c.nodes.length>1)return checkJointPosition(null,'maxCellArea',value);
   edit(()=>{applyCellArea(c,value);selectedRail=null})
 }
-slider('cellArea','#cellAreaSlider','Площадь ячейки',{
+slider('cellArea','#cellAreaSlider','Макс. площадь ячейки',{
   ...areaControl,unit:'м²',read:()=>areaSetting(c.maxCellArea),write:setCellArea
 });
+const sizeRange=$('#r-cellSize'),limitDetails=$('#cellLimitDetails'),limitSlider=$('#cellAreaSlider');
+addHelp('cellSize',$('#cellSize label'));
+let gridKey,gridWorker,gridOptions,steps=[],gridTimer,gridDrag=false,gridSaved=false;
+function previewSize(step){
+  const caption=format(step.mean)+tr(' м²');
+  $('#cellMean').textContent=caption;
+  $('#cellSummary').textContent=tr('Ячеек ')+step.count;
+  sizeRange.style.setProperty('--fill',100*sizeRange.valueAsNumber/sizeRange.max+'%');
+  sizeRange.setAttribute('aria-valuetext',caption+' · '+$('#cellSummary').textContent);
+}
+function syncSizes(part,sizes){
+  const single=c.nodes.length===1;
+  const spec=single?{w:part.w,l:part.l,h:part.h,extendMiddle:!!part.extendMiddle,
+    shedCrown:part.roofSlope??(c.shedCrown===true),stock:c.stock}:null;
+  const key=JSON.stringify(spec);
+  if(key!==gridKey){
+    gridKey=key;gridOptions=null;gridWorker?.terminate();gridWorker=null;
+    clearTimeout(gridTimer);gridDrag=false;
+    if(single){
+      try{
+        const worker=gridWorker=new Worker(new URL('./cell-worker.js',import.meta.url),{type:'module'});
+        const finish=options=>{
+          if(worker!==gridWorker)return;
+          worker.terminate();gridWorker=null;gridOptions=options;
+          if(m&&!frame)syncSizes(m.parts[0],panelSizes(m.faces,c.maxCellArea));
+        };
+        worker.onmessage=e=>finish(e.data);
+        worker.onerror=()=>finish([]);
+        worker.postMessage(spec);
+      }catch{gridOptions=[]}
+    }
+  }
+  const useSteps=single&&gridOptions?.length!==0;
+  $('#cellSize').hidden=limitDetails.hidden=!useSteps;
+  $('#r-cellArea').hidden=useSteps;
+  const limitLabel=$('#cellAreaSlider label');
+  limitLabel.htmlFor=useSteps?'n-cellArea':'r-cellArea';
+  if(useSteps){
+    if(limitSlider.parentElement!==limitDetails)limitDetails.append(limitSlider);
+    const current={limit:areaSetting(c.maxCellArea),count:m.faces.length,mean:sizes.meanArea};
+    steps=orderedSteps(gridOptions??[],current);
+    sizeRange.max=Math.max(1,steps.length-1);
+    sizeRange.disabled=steps.length<2;
+    sizeRange.value=steps.indexOf(current);
+    previewSize(current);
+    if(!gridOptions)$('#cellSummary').textContent+=tr(' · подбираем сетки…',' · finding grids…');
+    else if(sizeRange.disabled)$('#cellSummary').textContent+=tr(' · одна сетка',' · one grid');
+  }else{
+    if(limitSlider.parentElement===limitDetails)$('#cellSize').after(limitSlider);
+    $('#cellSummary').textContent=tr('Ячеек ')+m.faces.length+tr(' · в среднем ')+(m.faces.length?format(sizes.meanArea)+tr(' м²'):'—');
+  }
+}
+function commitSize(){
+  clearTimeout(gridTimer);
+  const step=steps[sizeRange.valueAsNumber];
+  if(!step||c.nodes.length!==1||sizeRange.disabled||step.limit===areaSetting(c.maxCellArea))return;
+  if(!gridDrag||!gridSaved)remember();
+  gridSaved=true;
+  delete c.change;applyCellArea(c,step.limit);selectedRail=null;
+  update();store();
+}
+sizeRange.onpointerdown=()=>{gridDrag=true;gridSaved=false};
+sizeRange.oninput=()=>{
+  previewSize(steps[sizeRange.valueAsNumber]);
+  clearTimeout(gridTimer);
+  if(gridDrag)gridTimer=setTimeout(commitSize,120);
+};
+sizeRange.onchange=()=>{commitSize();gridDrag=false};
+sizeRange.onpointerup=()=>{if(gridDrag)commitSize();gridDrag=false};
+sizeRange.onpointercancel=()=>{gridDrag=false;clearTimeout(gridTimer);render()};
 function referenceHint(){
   const referenceLabel=tr('Исходный дом 6 × 6 × 3,2 м · максимум ')+format(cellLimits.maxArea)+tr(' м² · средняя ')+format(cellLimits.meanArea)+tr(' м²');
   $('#resetCellArea').title=referenceLabel;
@@ -678,7 +749,7 @@ function render() {
   if (!part) return;
   exportState();
   const sizes=panelSizes(m.faces,c.maxCellArea);
-  $('#cellSummary').textContent=tr('Ячеек ')+m.faces.length+tr(' · в среднем ')+(m.faces.length?format(sizes.meanArea)+tr(' м²'):'—');
+  syncSizes(part,sizes);
   $('#cellWarning').hidden=sizes.within;
   $('#cellWarning').textContent=sizes.within?'':tr('Стык больше ячейки. Макс. площадь ')+format(sizes.maxArea)+tr(' м².');
   const strict=m.strictPanels,notice=$('#strictResult');

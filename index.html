@@ -53,11 +53,16 @@
             <div id="compositionControls"></div>
             <small id="spacingHint" hidden>При нуле купола касаются.</small>
             <div id="cellAreaControl">
+              <div class="slider" id="cellSize" hidden>
+                <div class="fieldline"><label for="r-cellSize">Средняя площадь ячейки</label><span class="val"><output id="cellMean" for="r-cellSize"></output></span></div>
+                <input type="range" id="r-cellSize" min="0" max="1" step="1" disabled aria-describedby="cellSummary">
+              </div>
               <div id="cellAreaSlider"></div>
               <div class="fieldline">
                 <small id="cellSummary" role="status"></small>
-                <button class="linkbtn" type="button" id="resetCellArea">Вернуть площадь</button>
+                <button class="linkbtn" type="button" id="resetCellArea">Сбросить сетку</button>
               </div>
+              <details class="minor" id="cellLimitDetails" hidden><summary>Точный предел площади</summary></details>
               <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
               <small id="cellWarning" hidden></small>
             </div>

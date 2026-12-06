@@ -1,3 +1,4 @@
+import {cellSteps,orderedSteps} from '../src/cell-steps.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {modularShell} from '../src/modular-shell.js';
@@ -50,5 +51,31 @@ test('composition area limit affects all families, survives cache reuse and rese
   assert.ok(m.strictPanels.complete);
   if(!maxCellArea||maxCellArea===6)assert.equal(m.faces.length,26);
   else assert.ok(m.faces.length>26)
+ }
+});
+
+test('12 × 5 × 5 capsule can use a coarser middle grid when the area limit is raised',()=>{
+ for(const [w,l] of [[12,5],[5,12]]){
+  const s=strictSingleShell(w,l,5,{extendMiddle:true,shedCrown:true,maxCellArea:6});
+  assert.ok(s.faces.length<91);
+  assert.ok(s.meshInfo.panelSizes.meanArea>1.41);
+  assert.ok(s.meshInfo.panelSizes.within);
+  const points=s.faces.flatMap(f=>f.p);
+  for(const [i,d] of [w,5,l].entries()){
+   const a=points.map(p=>p[i]);
+   assert.ok(Math.abs(Math.max(...a)-Math.min(...a)-d)<1e-7);
+  }
+ }
+});
+
+test('every larger size stop reduces the cell count and increases the measured average',()=>{
+ const options=cellSteps({w:12,l:5,h:5,extendMiddle:true,shedCrown:true});
+ const steps=orderedSteps(options,options.find(o=>o.limit===6));
+ assert.ok(steps.length>=5);
+ assert.equal(steps.at(-1).count,61);
+ assert.equal(steps.at(-2).count,91);
+ for(let i=1;i<steps.length;i++){
+  assert.ok(steps[i].count<steps[i-1].count);
+  assert.ok(steps[i].mean>steps[i-1].mean);
  }
 });

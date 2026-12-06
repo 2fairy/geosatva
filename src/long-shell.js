@@ -1,4 +1,4 @@
-import {boundedShell,grids,gridSeed,panelSizes} from './modular-shell.js';
+import {areaControl,boundedShell,grids,gridSeed,panelSizes} from './modular-shell.js';
 import {add,cross,dot,mul,unit,dist,mean} from './geometry.js';
 import {strictLocalFamily} from './strict-panels.js';
 import {applyCrownSlope} from './crown-slope.js';
@@ -14,7 +14,10 @@ export function longShell(w,l,h,slope,maxCellArea){
  for(const template of grids(start)){
   if(+template.split('/')[0]>start+2)break;
   const seed=gridSeed(span,baseSpan,h,template,maxCellArea);
-  if(seed.faces.length<=initial.faces.length)continue;
+  // Retain the original extra course for default layouts. A larger
+  // explicit limit may fit the initial grid even after elongation.
+  if(seed.faces.length<initial.faces.length||
+     (seed.faces.length===initial.faces.length&&!(maxCellArea>areaControl.initial)))continue;
   const fitted=fitLong(seed,w,l,h,slope,maxCellArea);
   if(fitted)return fitted;
   if(seed.meshInfo.max<.14)break
