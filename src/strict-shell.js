@@ -129,7 +129,10 @@ export function planStrictShell(parts,solids,contours){
  // Retain the tighter fit whenever it already closes the seam.
  return solveShell(parts,solids,contours,false)??(parts.length===2?solveShell(parts,solids,contours,true):null)
 }
-function solveShell(parts,solids,contours,retry){
+export function probeShell(parts,solids,contours){
+ return solveShell(parts,solids,contours,true,true)
+}
+function solveShell(parts,solids,contours,retry,probe=false){
  if(parts.length<2||parts.length>5||solids.length!==parts.length||parts.some(d=>d.dir==='top'||d.link?.manual||Math.abs(d.y)>eps))return null;
  const floors=solids.map(b=>b.find(f=>f.bottom)?.p);if(floors.some(p=>!p?.length))return null;
  const connected=new Set([0]);for(const i of connected)for(let j=0;j<parts.length;j++)if(!connected.has(j)&&planGap(floors[i],floors[j])< -eps)connected.add(j);
@@ -186,7 +189,7 @@ function solveShell(parts,solids,contours,retry){
  };
  const symmetric=twin||parts.length===3&&parts.some(p=>p.reflectFrom)&&parts[0].dir==="root";
  const angles=symmetric?[0]:[...new Set([0,direction,Math.PI/10,...(unequal?[Math.PI/2,-Math.PI/10]:[])].map(v=>Math.round(v*1e8)/1e8))];
- for(const t of templates)for(const angle of angles)for(const fraction of [0,.5]){
+ for(const t of probe?new Set([target,'6/3','5/2']):templates)for(const angle of probe?[0]:angles)for(const fraction of probe?[0]:[0,.5]){
   const co=Math.cos(angle),si=Math.sin(angle),turn=p=>[co*p[0]-si*p[2],p[1],si*p[0]+co*p[2]];
   const inv=p=>[co*p[0]+si*p[2],p[1],-si*p[0]+co*p[2]];
   const bx=bounds(pts.map(inv)),d=bx.map(([a,b])=>b-a),center=turn(bx.map(([a,b],k)=>k===1?a:(a+b)/2));
@@ -213,7 +216,7 @@ function solveShell(parts,solids,contours,retry){
    }
   }
   if(!fraction)addCandidate(exactBounds(original,bb),t,'affine');
-  for(const cap of [0,1.85]){
+  for(const cap of probe?[0]:[0,1.85]){
    const body=fitTemplate(s,pts,bb,.30,dims.map(x=>x*.05),cap,symmetric);
    if(!body)continue;
    for(const a of (unequal?[0,.08,.16,.24,.32,.41,.5,.6,.7,.78,.85]:[0,.16,.32,.5,.7,.85])){

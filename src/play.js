@@ -92,7 +92,7 @@ function store() {
 }
 let refitModel=false, focusedLink=null;
 function remember() {
-  cancelDock();dockNote=null;
+  cancelDock();dockNote=null;fitNote=null;
   $('#resetNote').hidden=true;
   const s = stamp();
   if (history.at(-1) !== s) {
@@ -236,9 +236,9 @@ function slider(id, parent, label, options) {
     return
   }
   if(id==='spacing' || jointKeys[id]){
-    if(id==='spacing')range.setAttribute('aria-describedby','spacingHint');
+    if(id==='spacing')for(const input of [range,number])input.setAttribute('aria-describedby','spacingHint');
     range.onkeydown=e=>{if(e.key==='Escape'){cancelPosition();sync()}};
-    number.oninput=()=>{if(positionWorker){const draft=number.value;cancelPosition();number.value=draft}};
+    number.oninput=()=>{if(positionWorker||queuedPosition){const draft=number.value;cancelPosition();number.value=draft}};
     const preview=()=>{
       const value=range.valueAsNumber;
       cancelPosition();
@@ -304,8 +304,20 @@ const jointPart = () => m?.parts.find(p => p.id === jointNode()?.id);
 const travelRange = k => Math.max(6, jointNode()?.w??0, jointNode()?.l??0, Math.abs(jointNode()?.[k]??0));
 const bearing = () => jointNode()?.bearing ?? defaultBearing[jointNode()?.dir] ?? 0;
 const jointKeys={bearing:'bearing',depthOffset:'depth',shiftX:'shiftX',shiftZ:'shiftZ'};
-let positionWorker=null;
+let positionWorker=null,fitNote=null,queuedPosition=null;
+function applyFit(request,adjusted,id){
+  const raised=adjusted.nodes.find((n,i)=>n.h!==request.nodes[i].h);
+  const read=config=>raised?config.nodes.find(n=>n.id===raised.id).h:
+    id==null?spacing(config):config.nodes.find(n=>n.id===id).depth;
+  const from=read(request),to=read(adjusted);
+  const label=()=>raised?tr('Высота купола '+raised.id,'Dome '+raised.id+' height'):
+    id==null?tr('Расстояние','Spacing'):tr('Глубина','Depth');
+  c=adjusted;
+  fitNote={key:JSON.stringify(c),text:()=>label()+' · '+format(from,3)+' → '+format(to,3)+tr(' м')};
+}
+const noFit=()=>tr('Рядом стык не найден. Сохранены прежние настройки.','No nearby joint found. Previous settings kept.');
 function cancelPosition(){
+  if(queuedPosition){queuedPosition=null;sync()}
   if(!positionWorker)return;
   clearTimeout(positionWorker.timer);
   positionWorker.worker?.terminate();
@@ -317,7 +329,13 @@ function cancelPosition(){
 window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelPosition()});
 function checkJointPosition(joint,key,value){
   cancelPosition();
-  if(!m || frame || seamWorker || dockWorker){
+  if(seamWorker&&!dockWorker){
+    // A size edit may still be fitting the shell. Apply the latest committed
+    // distance to its settled result, without discarding either edit.
+    queuedPosition={joint,key,value};
+    return;
+  }
+  if(!m || frame || dockWorker){
     sync();calculationNotice('Дождитесь окончания расчёта.');return;
   }
   const candidate=structuredClone(c);
@@ -334,6 +352,13 @@ function checkJointPosition(joint,key,value){
   }
   if(area?areaSetting(c.maxCellArea)===value:JSON.stringify(candidate.nodes)===JSON.stringify(c.nodes)){sync();return}
   const base=stamp();
+  if(!key||key==='depth'){
+    const control=key?'depthOffset':'spacing';
+    const slider=$('#r-'+control);
+    slider.value=value;
+    slider.oninput();
+    $('#n-'+control).value=value;
+  }
   const job=positionWorker={area};
   if(area){
     $('#cellPending').hidden=false;
@@ -342,13 +367,15 @@ function checkJointPosition(joint,key,value){
   }
   $('#undo').disabled=false;
   exportState();
-  function finish(result){
+  const id=key==='depth'?joint.id:undefined;
+  function finish(result,adjusted,unmatched){
     if(positionWorker!==job)return;
     cancelPosition();
     if(stamp()!==base)return;
     if(!result?.strictPanels || !Array.isArray(result.joints)){
       calculationNotice(area?'Не удалось проверить площадь. Сохранена прежняя сетка.':'Не удалось проверить стык. Положение не изменено.');return;
     }
+    if(unmatched){calculationNotice(noFit);return}
     if(area&&(!preservesJoints(m,result)||!panelSizes(result.faces,candidate.maxCellArea).within)){
       calculationNotice('Для этой площади не удалось сохранить стык. Оставлена прежняя сетка.');return
     }
@@ -356,21 +383,23 @@ function checkJointPosition(joint,key,value){
       calculationNotice('Здесь стык разомкнётся. Оставлено прежнее положение.');return;
     }
     remember();
-    c=candidate;
+    if(adjusted)applyFit(candidate,adjusted,id);
+    else c=candidate;
     if(area)selectedRail=null;
     valid=stamp();
     sync();
     showFrame(result,true);
     store();
     checkResult();
+    if(adjusted)calculationNotice(fitNote.text);
   }
   job.timer=setTimeout(()=>{
     try{
       const worker=job.worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
-      worker.onmessage=event=>finish(event.data?.frame);
+      worker.onmessage=({data})=>finish(data.frame,data.adjusted,data.unmatched);
       worker.onerror=worker.onmessageerror=()=>finish(null);
-      job.timer=setTimeout(()=>finish(null),60000);
-      worker.postMessage({position:candidate});
+      job.timer=setTimeout(()=>finish(null),120000);
+      worker.postMessage({position:candidate,fit:!key||area||key==='depth',id});
     }catch{finish(null)}
   },100);
 }
@@ -580,6 +609,9 @@ function sync() {
   speciesPicker.value=material.species;
   for (const refresh of controls.values()) refresh();
   $('#r-spacing').closest('.slider').hidden=$('#spacingHint').hidden=!lateral(c).length;
+  const hint=$('#spacingHint');
+  hint.textContent=fitNote?.key===JSON.stringify(c)?fitNote.text():
+    tr('При перекрытии подберём ближайший стык.','Overlapping domes snap to the nearest joint.');
   const side = sideNodes(), link = jointNode(), pickerForJoint = $('#jointSelect');
   for (const id of ['jointPicker', 'jointAngle', 'jointDepth', 'jointOffset']) $('#' + id).hidden = !link;
   $('#centerShift').hidden=!link||!(link.shiftX||link.shiftZ||link.offset);
@@ -894,7 +926,7 @@ function render() {
 
 let valid = defaultState, seamWorker=null, dockWorker=null, seamMessage='', dockNote=null;
 function cancelDock(){
- if(positionWorker){cancelPosition();exportState()}
+ if(positionWorker||queuedPosition){cancelPosition();exportState()}
  if(dockWorker){dockWorker.terminate();dockWorker=null;busySeam(seamMessage)}
 }
 
@@ -971,7 +1003,7 @@ function checkResult(){
     calculationNotice(m.parts.length>1?'Стык остался открытым. Измените глубину или смещение.':'Оболочка разомкнута. Измените размеры купола.');
   }
 }
-function refineSeams(){
+function refineSeams(previous){
   let worker;
   const finish=(message='')=>{worker?.terminate();seamWorker=null;busySeam(message);if(message)calculationNotice(message)};
   try{
@@ -979,13 +1011,27 @@ function refineSeams(){
     seamWorker=worker;busySeam('Подбираем модули…');
     worker.onmessage=({data})=>{
       if(worker!==seamWorker)return;
-      finish(data.error?'Подбор недоступен · исходный стык':'');
-      if(data.frame)showFrame(data.frame,true);
-      if(!data.error)checkResult();
+      finish();
+      const queued=queuedPosition;
+      queuedPosition=null;
+      if(queued)queueMicrotask(()=>checkJointPosition(queued.joint,queued.key,queued.value));
+      if(previous&&(data.error||data.unmatched||!preservesJoints(m,data.frame))){
+        c=previous;
+        sync();store();render();calculationNotice(noFit);return;
+      }
+      if(data.adjusted){applyFit(c,data.adjusted);sync();store()}
+      if(data.frame)showFrame(data.frame,!!m);
+      valid=stamp();
+      if(data.adjusted)calculationNotice(fitNote.text);
+      else if(data.error)calculationNotice('Подбор недоступен · исходный стык');
+      else checkResult();
     };
-    worker.onerror=()=>{if(worker===seamWorker)finish('Подбор недоступен · исходный стык')};
-    worker.postMessage(c);
-  }catch{finish('Подбор недоступен · исходный стык')}
+    worker.onerror=worker.onmessageerror=()=>worker.onmessage({data:{error:true}});
+    worker.postMessage({position:c,fit:!sample});
+  }catch{
+    if(previous){c=previous;sync();store();render()}
+    finish('Подбор недоступен · исходный стык')
+  }
 }
 function remapRail(old, current, index){
   const before=old?.edges[index];if(!before)return null;
@@ -1015,10 +1061,16 @@ function calculateFrame() {
       }
       const preview=c.freePlacement && c.nodes.length>=2 && c.nodes.filter(n=>n.dir!=='top').length>=2;
       const current=buildFrame(c,{preview});
-      busySeam();showFrame(current);
-      if(preview &&
-        (current.strictPanels?!current.strictPanels.complete:(current.rails.validation.invalid || current.rails.validation.clashes)))refineSeams();
-      valid = stamp();
+      busySeam();
+      const refining=preview && !current.strictPanels?.complete;
+      // Keep the last assembled frame during edits to the same set of domes.
+      const prior=refining&&m?.strictPanels?.complete&&!sample?JSON.parse(valid).c:null;
+      const previous=prior&&prior.nodes.length===c.nodes.length&&
+        prior.nodes.every((n,i)=>n.id===c.nodes[i].id&&n.parent===c.nodes[i].parent&&n.dir===c.nodes[i].dir)
+        &&prior.design===c.design?prior:null;
+      if(!previous)showFrame(current);
+      if(refining)refineSeams(previous);
+      else valid=stamp();
       $('#sizeError').hidden = true;
     } catch (error) {
       failure='Расчёт прерван. Попробуйте изменить размеры.';
@@ -1082,7 +1134,7 @@ $('#manualDock').addEventListener('toggle',()=>{if(!$('#manualDock').open)stage?
 // Keep the camera and sliders interactive. Manual edits invalidate the pending
 // choice even if the worker has already queued its result.
 function snap(n,growing=false){
- cancelDock();dockNote=null;
+ cancelDock();dockNote=null;fitNote=null;
  const id=n.id,key=JSON.stringify(c);let worker;
  function finish(){worker?.terminate();dockWorker=null;busySeam(seamMessage)}
  function note(text){dockNote={id,key:JSON.stringify(c),text};render();calculationNotice(text)}
@@ -1155,7 +1207,7 @@ function exportState(){
   $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
   const indicator=$('#calculation');
-  const label=positionWorker?tr('Проверяем стык…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
+  const label=positionWorker?tr('Подбираем стык…','Finding a joint…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
   const running=!!(positionWorker||frame||seamWorker||dockWorker);
   $('#canvas').setAttribute('aria-busy',String(running));
   if(!running && indicator.classList.contains('notice'))return;

@@ -8,7 +8,7 @@ const hints = {
   waterView:['Показывает, где вода может задержаться на крыше.','Highlights roof areas where water may collect.'],
   stockScale:['Длиннее ребро — толще рейка. Прочность нужно проверить отдельно.','Longer edges use thicker rails. Check strength separately.'],
   stockCompensate:['Добавляет древесину, чтобы после скоса осталась заданная глубина.','Adds extra wood so the rail keeps the specified depth after cutting.'],
-  spacing:['Минус сближает купола, плюс раздвигает.','Negative values bring domes closer. Positive values move them apart.'],
+  spacing:['Минус сближает купола, плюс раздвигает. Ищем стык с шагом 5 см. Если не получится, попробуем поднять нижний купол.','Negative values bring domes closer. We try spacing in 5 cm steps, then try raising the lower dome.'],
   cellSize:['Вправо — крупнее ячейки, влево — мельче. Каждый шаг меняет число ячеек при тех же размерах дома.','Move right for larger cells and left for smaller ones. Each step changes the cell count while keeping the house dimensions.'],
   cellArea:['Ни одна ячейка не должна превышать этот предел. Разные пределы могут дать одинаковую сетку.','No cell may exceed this limit. Different limits can produce the same grid.'],
   bearing:['Меняет направление от первого купола ко второму в плане.','Changes the direction from the first dome to the second in plan view.'],
