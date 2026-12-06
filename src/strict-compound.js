@@ -13,7 +13,7 @@ export function compoundLayout(parts){
  const court=!top&&sides.length===3;
  const row=root.separateCrowns&&!top&&[1,2].includes(sides.length)&&sides.every(p=>['left','right'].includes(p.dir));
  if(!court&&!row&&(!top||![2,4].includes(sides.length)||top.parent!==root.id||sides.some(p=>p.dir==='top')))return null;
- if(root.dir!=='root'||root.local.meshInfo?.template!==(root.residential?'4/2':'2/1')||parts.some(p=>p.link?.manual||p.offset||p.extendMiddle||p.fixedYaw!=null||p.fixedMirror!=null||p.reflectFrom))return null;
+ if(root.dir!=='root'||root.local.meshInfo?.template!==(root.residential?'4/2':'2/1')||parts.some(p=>p.link?.manual||p.offset||p.extendMiddle||p.fixedYaw!=null||p.fixedMirror!=null||(p.reflectFrom&&!(row&&p.dir==='left'&&sides.some(q=>q.id===p.reflectFrom&&q.dir==='right'&&q.w===p.w&&q.h===p.h&&q.l===p.l)))))return null;
  if(top&&(top.bearing||top.shiftX||top.shiftZ||(!top.fitSeat&&top.depth)))return null;
  const depth=sides[0].depth??0;
  if(depth<0||depth>3||sides.some(p=>Math.abs((p.depth??0)-depth)>eps||p.link?.bearing!==defaultBearing[p.dir]))return null;
