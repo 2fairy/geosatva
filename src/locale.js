@@ -1,4 +1,7 @@
 const english = {
+  "Ещё": "More options",
+  "Сохранить проект": "Save project",
+  "Загрузить проект": "Load project",
   "Деталь в 3D": "View in 3D",
   "PDF ребра": "Rail PDF",
   "Закрыть": "Close",

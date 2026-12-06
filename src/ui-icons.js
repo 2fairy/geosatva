@@ -1,4 +1,8 @@
 const paths = {
+  more: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>',
+  save: '<path d="M4 3h12l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1Z M7 3v6h9V3 M7 21v-8h10v8"/>',
+  folder: '<path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2 M3 18l3-7h16l-3 8H4a1 1 0 0 1-1-1Z"/>',
+  reset: '<path d="M3 5v6h6 M3 11a9 9 0 1 1 2 7"/>',
   unfold: '<path d="m8 7 4-4 4 4M5 10h14M5 14h14m-11 3 4 4 4-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   up: '<path d="m6 11 6-6 6 6M12 5v14"/>',

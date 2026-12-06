@@ -9,7 +9,8 @@ import {frameStudy} from './frame-study.js';
 import {designs,findDesign,makeDesign} from './gallery.js';
 import {append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
-import {makeDemo, migrateComposition} from './design-state.js';
+import {makeDemo} from './design-state.js';
+import {defaults,projectFile,readProject,restoreScene} from './project-file.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
 import {buildFrame,jointConflict} from './model.js';
@@ -24,7 +25,6 @@ bindLanguage();
 const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
   ? n.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU', {maximumFractionDigits: digits}) : '—';
-const defaults = {width: 95, depth: 45, proportional: false, compensate: false};
 const demo = new URLSearchParams(location.search).get('demo');
 const trial=findTrial(new URLSearchParams(location.search).get('trial'));
 let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
@@ -56,33 +56,7 @@ if(experiment&&new URLSearchParams(location.search).get('after')==='1'){
 const defaultState = JSON.stringify({c, active, material});
 
 try {
-  const saved = sample ? null : JSON.parse(localStorage.getItem(storageKey));
-  const composition = saved?.c && migrateComposition(saved.c);
-  if (composition && ['row', 'court', 'temple'].includes(composition.type)
-      && composition.nodes?.length >= 1 && composition.nodes.length <= 8
-      && composition.nodes.every((n, i) => Number.isInteger(n.id)
-        && (n.bearing == null || Number.isFinite(n.bearing) && Math.abs(n.bearing) <= 180)
-        && (n.depth == null || Number.isFinite(n.depth))
-        && (n.offset == null || Number.isFinite(n.offset))
-        && ['w', 'l', 'h'].every(k => Number.isFinite(n[k]) && n[k] >= .1)
-        && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
-          && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
-    c = {...composition,freePlacement:true,strictPanels:true};
-    if(c.maxCellArea!=null)c.maxCellArea=areaSetting(c.maxCellArea);
-    c.serial = Math.max(Number.isInteger(c.serial) ? c.serial : 1, ...c.nodes.map(n => n.id));
-    const valid = (value, min, max, fallback) => Number.isFinite(value) && value >= min && value <= max ? value : fallback;
-    c.stock = {
-      width: valid(c.stock?.width, 20, 300, defaults.width),
-      depth: valid(c.stock?.depth, 10, 300, defaults.depth),
-      proportional: c.stock?.proportional === true,
-      compensate: c.stock?.compensate === true
-    };
-    for (const [k, hi] of Object.entries({from: 30, to: 30, kw: .8, kt: .8, kl: .1}))
-      material[k] = valid(saved.material?.[k], k === 'from' || k === 'to' ? 5 : 0, hi, materialDefaults[k]);
-    if(Object.hasOwn(woods,saved.material?.species))material.species=saved.material.species;
-    material.density=material.species==='custom'?valid(saved.material?.density,100,1500,500):woods[material.species][2];
-    active = c.nodes.some(n => n.id === saved.active) ? saved.active : c.nodes[0].id;
-  }
+  if(!sample)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
 } catch {}
 
 const node = () => c.nodes.find(n => n.id === active);
@@ -122,9 +96,28 @@ $('#resetModel').onclick=()=>{
   remember();({c,active,material}=pristine);selectedRail=null;openSeam=false;refitModel=true;
   update();store();$('#resetNote').hidden=false;
 };
-$('#restoreReset').onclick=()=>{$('#undo').click();$('#resetModel').focus()};
+const more=$('#moreActions'),actions=$('#panelActions');
+function showActions(open,focus=false){
+  actions.hidden=!open;
+  more.setAttribute('aria-expanded',String(open));
+  if(focus)more.focus({preventScroll:true});
+}
+more.onclick=()=>showActions(actions.hidden);
+actions.addEventListener('click',e=>{
+  if(e.target.closest('button'))showActions(false,true);
+});
+function closeOutside(e){
+  if(!actions.hidden&&!actions.contains(e.target)&&!more.contains(e.target))showActions(false);
+}
+document.addEventListener('pointerdown',closeOutside);
+document.addEventListener('focusin',closeOutside);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!actions.hidden){e.preventDefault();showActions(false,true)}
+});
+$('#restoreReset').onclick=()=>{$('#undo').click();more.focus()};
 
 function panel(open, focus = false) {
+  showActions(false);
   $('#panel').hidden = !open;
   $('#workspace').classList.toggle('folded', !open);
   $('#showPanel').hidden = open;
@@ -143,8 +136,8 @@ $('#hidePanel').onclick = () => panel(false, true);
 const stages=[...document.querySelectorAll('details.stage')];
 function stageState(){
   const all=stages.every(d=>d.open),b=$('#allStages');
-  b.title=all?tr('Свернуть все разделы'):tr('Развернуть все разделы');
-  b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',String(all));
+  b.querySelector('span').textContent=all?tr('Свернуть все разделы'):tr('Развернуть все разделы');
+  b.setAttribute('aria-expanded',String(all));
 }
 for(const d of stages)d.addEventListener('toggle',stageState);
 $('#allStages').onclick=()=>{const open=!stages.every(d=>d.open);for(const d of stages)d.open=open;stageState()};
@@ -1203,11 +1196,12 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
+  $('#saveProject').disabled=$('#loadProject').disabled=pending;
   $('#rebuild').disabled=pending;
   $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
   $('#saveEdges').disabled=pending;
   const indicator=$('#calculation');
-  const label=positionWorker?tr('Подбираем стык…','Finding a joint…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
+  const label=positionWorker?.loading?tr('Открываем проект…','Opening project…'):positionWorker?tr('Подбираем стык…','Finding a joint…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
   const running=!!(positionWorker||frame||seamWorker||dockWorker);
   $('#canvas').setAttribute('aria-busy',String(running));
   if(!running && indicator.classList.contains('notice'))return;
@@ -1223,6 +1217,52 @@ function download(blob, name) {
   document.body.append(link);link.click();link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+$('#saveProject').onclick=()=>{
+  if(pendingFrame())return;
+  const file=projectFile({c,active,material});
+  download(new Blob([file],{type:'application/json'}),'gran-project.json');
+};
+const fileInput=$('#projectFile');
+$('#loadProject').onclick=()=>fileInput.click();
+fileInput.onchange=async()=>{
+  const file=fileInput.files[0];
+  fileInput.value='';
+  if(!file||pendingFrame())return;
+  const job=positionWorker={loading:true};
+  exportState();
+  const fail=()=>{
+    if(positionWorker!==job)return;
+    cancelPosition();
+    calculationNotice(()=>tr('Не удалось открыть проект. Проверьте файл JSON.','Could not open project. Check the JSON file.'));
+  };
+  try{
+    if(file.size>1024*1024)return fail();
+    const saved=readProject(await file.text());
+    if(positionWorker!==job)return;
+    // Build the imported frame before replacing the current scene or its autosave.
+    const worker=job.worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
+    worker.onerror=worker.onmessageerror=fail;
+    job.timer=setTimeout(fail,120000);
+    worker.onmessage=({data})=>{
+      if(positionWorker!==job)return;
+      if(!data.frame?.strictPanels)return fail();
+      cancelPosition();
+      remember();
+      ({c,active,material}=saved);
+      selectedRail=focusedLink=null;
+      stage?.endPortPick();
+      refitModel=true;
+      $('#gallery').open=$('#jointSettings').open=false;
+      $('#sizeError').hidden=true;
+      $('#scrollPanel').scrollTop=0;
+      valid=stamp();
+      sync();showFrame(data.frame);store();
+      if(data.frame.strictPanels.complete)calculationNotice(()=>tr('Проект открыт','Project opened'));
+      else checkResult();
+    };
+    worker.postMessage({position:saved.c});
+  }catch{fail()}
+};
 $('#saveEdges').onclick = () => {
   if (pendingFrame()) return;
   const lines = m.edges.map((e, i) => [i + 1, e.owners.join('/'), e.seam ? tr('Стык') : tr('Ребро'),

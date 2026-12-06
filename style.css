@@ -93,17 +93,40 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
   border-left: 1px solid var(--line);
 }
 .panel-head {
+  position:relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   min-height: 52px;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(8px, env(safe-area-inset-top)) 8px 8px;
   border-bottom: 1px solid var(--line);
 }
-.panel-head img { width: 19px; height: 22px }
-.panel-head h1 { font-size: 18px; font-weight: 680; letter-spacing: -.5px }
 .iconbtn, .presets button { display: grid; place-items: center; min-width: 36px; min-height: 36px; border-radius: 5px }
-.iconbtn { margin-left: auto }
+.panel-head .iconbtn { position:relative; padding:0 }
+.panel-head .iconbtn:is(:focus-visible,:hover):not(:disabled,[aria-expanded=true])::after {
+  content:attr(aria-label); position:absolute; top:calc(100% + 5px); z-index:5;
+  right:0; white-space:nowrap; padding:5px 9px; border-radius:5px;
+  font-size:12px; color:white; background:var(--ink); pointer-events:none;
+}
+.panel-head :is(#saveProject,#loadProject)::after { left:0; right:auto }
+#moreActions { margin-left:auto }
+#moreActions[aria-expanded=true] { background:#eaeaea }
+#panelActions {
+  position:absolute; top:calc(100% - 3px); right:8px; z-index:6;
+  width:min(230px, 100% - 16px); padding:5px;
+  background:var(--paper); border:1px solid var(--line); border-radius:9px;
+  box-shadow:0 5px 18px #0002; font-size:13px;
+}
+#panelActions > button, .language-row {
+  display:flex; align-items:center; gap:10px; width:100%; min-height:40px;
+  padding:6px 10px; border-radius:5px; text-align:left;
+}
+.language-row { justify-content:space-between }
+#panelActions > button:hover { background:#eaeaea }
+#panelActions #resetModel {
+  border-top:1px solid var(--line); border-radius:0 0 5px 5px; margin-top:4px;
+}
+@media (pointer:coarse) { .panel-head .iconbtn { min-width:42px } }
 .iconbtn:hover, .stage > summary:hover, .presets button:hover { background: #eaeaea }
 .reopen {
   position: absolute;
@@ -241,11 +264,6 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
   .iconbtn, .presets button { min-height: 42px }
 }
 
-.panel-head .iconbtn + .iconbtn { margin-left: 0 }
-
-.reset-button { margin-left:auto; padding:4px 8px; min-height:36px; border-radius:5px; font-size:12px; color:var(--muted); font-weight:620 }
-.reset-button:not(:disabled):hover { background:#eaeaea; color:var(--ink) }
-.reset-button + .iconbtn { margin-left:0 }
 #resetNote { position:absolute; bottom:calc(100% + 8px); left:0; display:flex; align-items:center; gap:8px; white-space:nowrap; padding:3px 8px; background:var(--paper); color:var(--ink); border-radius:5px; font-size:12px }
 #resetNote[hidden] { display:none }
 #resetNote button { width:auto; min-width:50px; height:32px; padding:0 6px; border:0; background:transparent; color:var(--accent); text-decoration:underline }
@@ -309,9 +327,6 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
   color:var(--paper);background:#333333;box-shadow:0 4px 16px #22222233;
   padding:10px 12px;border-radius:7px;font-size:13px;line-height:1.45;
 }
-.panel-head {gap:4px;padding-inline:10px}
-.panel-head h1 {margin-right:auto;font-size:16px}
-.panel-head .reset-button {margin-left:0;padding-inline:4px}
 .language {display:flex;padding:2px;border:1px solid var(--line);border-radius:7px}
 .language button {min-width:31px;min-height:28px;padding:0 4px;border-radius:4px;font:650 12px var(--mono)}
 .language button[aria-pressed=true] {color:white;background:var(--ink)}
@@ -324,9 +339,6 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 .row strong {white-space:normal;overflow-wrap:anywhere}
 .row > * {min-width:0}
 ::selection {background:#444;color:white}
-@media (max-width: 300px), (min-width:651px) and (max-width:1300px) {
-  .panel-head img {display:none}
-}
 .play-hud button[aria-pressed=true]:hover {background:#ddd}
 .viewer button:focus-visible {outline-color:white}
 #designHint:empty {display:none}

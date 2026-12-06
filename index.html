@@ -31,15 +31,22 @@
     <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
     <aside id="panel" aria-label="Настройки модели">
       <header class="panel-head">
-        <img src="./icon.svg" alt="">
-        <h1>Грань</h1>
-        <div class="language" role="group" aria-label="Язык">
-          <button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button>
-          <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+        <button id="saveProject" type="button" class="iconbtn" aria-label="Сохранить проект" data-icon="save" disabled></button>
+        <button id="loadProject" type="button" class="iconbtn" aria-label="Загрузить проект" data-icon="folder" disabled></button>
+        <input id="projectFile" type="file" accept=".json,application/json" hidden>
+        <button id="moreActions" type="button" class="iconbtn" aria-label="Ещё" aria-controls="panelActions" aria-expanded="false" data-icon="more"></button>
+        <div id="panelActions" hidden>
+          <div class="language-row">
+            <span id="languageLabel">Язык</span>
+            <div class="language" role="group" aria-labelledby="languageLabel">
+              <button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button>
+              <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+            </div>
+          </div>
+          <button id="allStages" type="button" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"><span>Развернуть все разделы</span></button>
+          <button id="resetModel" type="button" data-icon="reset">Сбросить модель</button>
         </div>
-        <button id="resetModel" type="button" class="reset-button" aria-label="Сбросить модель" title="Вернуть купол 6 × 6 м и начальные настройки">Сброс</button>
-        <button id="allStages" type="button" class="iconbtn" aria-label="Развернуть все разделы" title="Развернуть все разделы" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"></button>
-        <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" title="Скрыть панель" data-icon="panel"></button>
+        <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
         <details class="stage" id="compositionStage" open>
