@@ -107,7 +107,15 @@ export function systemShell(config,{refine=false}={}){
   });
   const panels=classifyPanels(m);
   if(!validEdges||!(m.volume>0)||!Number.isFinite(m.volume)||panels.size!==m.faces.length||
-      [...panels.values()].some(p=>!p.allowed))throw new RangeError('Invalid dome geometry');
+      [...panels.values()].some(p=>!p.allowed)){
+    // A widened entrance chord can leave a sliver at the intersection
+    // of two legacy TRIA domes. Retry with regular courses, preserving
+    // dimensions and overlap, and run all the same topology checks.
+    if(system==='tria'&&!config.productionGrid&&nodes.some(n=>n.frontBay)&&nodes.filter(n=>n.dir!=='top').length>1){
+      return systemShell({...config,nodes:nodes.map(n=>({...n,frontBay:undefined}))},{refine});
+    }
+    throw new RangeError('Invalid dome geometry');
+  }
   m.strictPanels={complete:true,openEdges:0,missing:0,missingArea:0,affected:[],unified:[],count:m.faces.length};
   return m;
 }

@@ -28,6 +28,8 @@ function assembled(m){
 for(const system of ['tria','zome']){
  test(system+' keeps the two 6.8 m domes at -2.4 m and restores the active dome',()=>{
   const c=makeDesign('satva',system);
+  // The volume-compensated gallery presets no longer measure 6.8 m.
+  Object.assign(c.nodes[0],{w:6.8,l:6.8,h:4.3});
   append(c,'right',1).depth=2.4;
   const {c:loaded,active}=readProject(projectFile({c,active:2}));
   assert.equal(active,2);
@@ -52,7 +54,7 @@ for(const system of ['tria','zome']){
  });
  test(system+' grid sizes and middle extension use the selected mesh',()=>{
   const c=makeDesign('satva',system);
-  Object.assign(c.nodes[0],{w:6.8,l:7.8,systemMiddle:true});
+  Object.assign(c.nodes[0],{w:6.8,l:7.8,h:4.3,systemMiddle:true});
   const m=buildFrame(c);
   assert.equal(m.rails.validation.invalid,0);
   assert.ok(m.parts[0].local.extension.bays>0);
