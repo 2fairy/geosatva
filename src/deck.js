@@ -47,8 +47,9 @@ export function deckPlan(model){
  const rings=outlines(edges);
  return rings.map(ring=>{
   const centres=model.parts.filter(p=>p.dir!=='top').map(p=>new T.Vector2(p.x,p.z)).filter(p=>contains(ring,p));
-  const rim=offset(ring,1);
-  const support=offset(ring,.78);
+  const width=2.5;
+  const rim=offset(ring,width);
+  const support=offset(ring,width-.22);
   const length=support.map((p,i)=>p.distanceTo(next(support,i)));
   const perimeter=length.reduce((a,b)=>a+b,0);
   const count=Math.min(256,Math.max(8,Math.ceil(perimeter/2.5)));

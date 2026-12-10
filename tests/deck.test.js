@@ -12,7 +12,7 @@ test('the small house has a perimeter ring, outer piles and a centre pile',()=>{
  plan.ring.forEach((p,i)=>{
   const edge=plan.ring[(i+1)%plan.ring.length].clone().sub(p).normalize();
   const overhang=plan.rim[i].clone().sub(p).cross(edge);
-  assert.ok(Math.abs(overhang-1)<1e-6);
+  assert.ok(Math.abs(overhang-2.5)<1e-6);
  });
  assert.ok(deckGround<-.4);
  assert.equal(JSON.stringify(m.bounds),before);
@@ -26,10 +26,10 @@ test('duet shares one deck, detached domes have separate decks',()=>{
  assert.equal(deckPlan(buildFrame(c)).length,2);
 });
 
-test('the walking surface extends one metre from every side of a joined shell',()=>{
+test('the walking surface extends 2.5 metres from every side of a joined shell',()=>{
  const [plan]=deckPlan(buildFrame(makeDesign('duet')));
  plan.ring.forEach((p,i)=>{
   const axis=plan.ring[(i+1)%plan.ring.length].clone().sub(p).normalize();
-  assert.ok(Math.abs(plan.rim[i].clone().sub(p).cross(axis)-1)<1e-6);
+  assert.ok(Math.abs(plan.rim[i].clone().sub(p).cross(axis)-2.5)<1e-6);
  });
 });

@@ -576,6 +576,12 @@ for(const [axis,label] of [['shiftX','Влево / вправо'],['shiftZ','В�
  })
 }
 $('#centerShift').onclick=()=>checkJointPosition(jointNode(),'center',0);
+$('#addDome').addEventListener('click',e=>{
+  if(e.target.closest('button')){
+    $('#addDome').open=false;
+    $('#addDome summary').focus({preventScroll:true});
+  }
+});
 $('#wings').onclick=()=>edit(()=>{
  const wing=addWings(c,active);if(!wing)return;
  active=wing.id;focusedLink=null;selectedRail=null;refitModel=true;$('#jointSettings').open=false
@@ -947,7 +953,9 @@ function render() {
     inspect.dataset.index=conflict.index;inspect.dataset.link=issueJoint.a;
     inspect.textContent=tr('Стык ')+issueJoint.b+'–'+issueJoint.a+tr(' · проверить рейку № ')+(conflict.index+1)+' ↗';
   }
-  $('#sizeHud').textContent = [m.dim.w, m.dim.l, m.dim.h].map(v => format(v)).join(' × ') + tr(' м');
+  $('#sizeHud').querySelectorAll('dd').forEach((item,i)=>{
+    item.textContent=format([m.dim.w,m.dim.l,m.dim.h][i])+tr(' м');
+  });
   $('#numbers').innerHTML = row(tr('Площадь основания'),Number.isFinite(m.footprint)?format(m.footprint)+tr(' м²'):tr('Оболочка не замкнута'))
     + row(tr('Площадь панелей'), format(m.area) + tr(' м²'))
     + row(tr('Объём'), Number.isFinite(m.volume)?format(m.volume)+tr(' м³'):tr('Оболочка не замкнута'))
@@ -1394,13 +1402,17 @@ for (const [id, key, method, initial=false] of [
   if(id==='scaleView')refreshScale=()=>{restore();apply()};
   function apply() {
     stage?.[method](on);
-    if(id==='surfaceView'){glassControls();refreshScale?.()}
-    viewLabel(button,on);
+    if(id==='surfaceView'){
+      $('#frameView').setAttribute('aria-pressed',String(!on));
+      glassControls();refreshScale?.();
+    }
     button.setAttribute('aria-pressed', String(on));
   }
   apply();
-  button.onclick = () => {
-    on = !on;
+  if(id==='surfaceView')$('#frameView').onclick=()=>{if(on)change(false)};
+  button.onclick=()=>{if(id!=='surfaceView'||!on)change(!on)};
+  function change(next){
+    on=next;
     apply();
     try { localStorage.setItem(preference(), on ? '1' : '0'); } catch {}
   };
@@ -1410,22 +1422,12 @@ let portTarget;
 function renderPortHint(){
   if(portTarget!=null)$('#portHint').textContent=tr('Нажмите грань купола ')+portTarget+tr(' в сцене. Esc отменяет выбор.');
 }
-function viewLabel(button,on){
-  const key = button.id==='surfaceView' ? (on?'Показать каркас':'Заполнить грани')
-    : button.id==='cutawayView' ? (on?'Скрыть разрез':'Показать разрез') : null;
-  button.title=key?tr(key):(on?tr('Скрыть'):tr('Показать'))+tr(' блоки 2 × 2 м');
-  button.setAttribute('aria-label',button.title);
-}
 function localizePanel(){
   glassControls();
   for(const button of $('#presets').children){
     const [,title,,,,hint]=findDesign(button.dataset.design);
     button.querySelector('span').textContent=tr(title);
     button.setAttribute('aria-description',tr(hint));
-  }
-  for(const id of ['surfaceView','cutawayView','scaleView']){
-    const button=$('#'+id);
-    viewLabel(button,button.getAttribute('aria-pressed')==='true');
   }
   const fallback=$('.fallback');
   if(fallback)fallback.textContent=tr('Для 3D нужен WebGL 2. Настройки доступны.','3D requires WebGL 2. Settings are still available.');

@@ -14,21 +14,25 @@
     <section class="viewer" aria-label="Модель">
       <div id="calculation" role="status" aria-live="polite">Рассчитываем каркас…</div>
       <canvas id="canvas" aria-label="Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать."></canvas>
-      <button class="grow left" id="growLeft" type="button" title="Добавить купол слева" aria-label="Добавить купол слева" data-icon="plus"></button>
-      <button class="grow right" id="growRight" type="button" title="Добавить купол справа" aria-label="Добавить купол справа" data-icon="plus"></button>
-      <button class="grow top" id="growTop" type="button" title="Добавить купол сверху" aria-label="Добавить купол сверху" data-icon="up"></button>
-      <div class="play-hud" aria-label="Вид модели">
-        <button id="undo" type="button" title="Отменить" aria-label="Отменить" data-icon="undo"></button>
-        <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
-        <button id="cutawayView" type="button" title="Показать разрез" aria-label="Показать разрез" aria-pressed="false" data-icon="section"></button>
-        <button id="surfaceView" type="button" title="Заполнить грани" aria-label="Заполнить грани" aria-pressed="false" data-icon="faces"></button>
-        <button id="scaleView" type="button" title="Скрыть блоки 2 × 2 м" aria-label="Масштабные блоки 2 × 2 м" aria-pressed="true" data-icon="scaleBlock"></button>
+      <div class="view-switch" role="group" aria-label="Вид модели">
+        <button id="frameView" type="button" aria-pressed="true" data-icon="frame">Каркас</button>
+        <button id="surfaceView" type="button" aria-pressed="false" data-icon="house">Дом</button>
+      </div>
+      <div class="play-hud">
+        <div class="scene-actions">
+          <button id="undo" type="button" title="Отменить" aria-label="Отменить" data-icon="undo"></button>
+          <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
+        </div>
         <div id="glassTools" hidden>
           <button type="button" id="editGlass" aria-pressed="false" data-icon="glass"><span></span></button>
           <button type="button" id="clearGlass" hidden>Снять все</button>
           <button type="button" id="autoGlass" hidden>Авто</button>
         </div>
-        <span id="sizeHud"></span>
+        <dl id="sizeHud" aria-label="Габариты дома">
+          <div><dt>Ширина</dt><dd></dd></div>
+          <div><dt>Длина</dt><dd></dd></div>
+          <div><dt>Высота</dt><dd></dd></div>
+        </dl>
         <small id="seamStatus" role="status" hidden></small>
         <span id="resetNote" role="status" hidden>Модель сброшена. <button id="restoreReset" type="button">Вернуть</button></span>
       </div>
@@ -48,6 +52,8 @@
               <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
             </div>
           </div>
+          <button id="cutawayView" type="button" aria-pressed="false" data-icon="section">Разрез</button>
+          <button id="scaleView" type="button" aria-pressed="true" data-icon="scaleBlock">Блоки 2 × 2 м</button>
           <button id="allStages" type="button" aria-controls="scrollPanel" aria-expanded="false" data-icon="unfold"><span>Развернуть все разделы</span></button>
           <button id="resetModel" type="button" data-icon="reset">Сбросить модель</button>
         </div>
@@ -78,7 +84,15 @@
               <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
               <small id="cellWarning" hidden></small>
             </div>
-            <button class="linkbtn" type="button" id="wings">＋ Добавить два купола по бокам</button>
+            <details id="addDome">
+              <summary><span data-icon="plus"></span>Добавить купол</summary>
+              <div>
+                <button type="button" id="growLeft">Слева</button>
+                <button type="button" id="growTop">Сверху</button>
+                <button type="button" id="growRight">Справа</button>
+                <button type="button" id="wings">С двух сторон</button>
+              </div>
+            </details>
             <details id="domeSelect" class="shape-picker">
               <summary>Выбрать купол</summary>
               <div class="presets" role="group" aria-label="Купол для редактирования"></div>

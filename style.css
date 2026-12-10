@@ -236,28 +236,69 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #saveModel:not(:disabled):hover { background:#ececec }
 .export-actions svg { flex:none; width:15px; height:15px }
 #pdfStatus:not(:empty) { padding-top: 6px }
-.grow, .play-hud button {
-  display: grid;
-  place-items: center;
-  border: 1px solid #9d9d9d;
-  background: #333333;
-  color: #ebebeb;
+.viewer {container-type:inline-size;--inset:16px}
+.view-switch,.scene-actions,#glassTools,#sizeHud {
+  display:flex; align-items:center; color:var(--paper); background:#232323f2;
+  border:1px solid #ffffff3b; border-radius:10px; box-shadow:0 2px 8px #0002;
 }
-.grow:not(:disabled):hover, .play-hud button:not(:disabled):not([aria-pressed=true]):hover { background: #525252 }
-.grow { position: absolute; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border-style: dashed; border-radius: 9px }
-.grow.left { left: 16px }
-.grow.right { right: 16px }
-.grow.top { top: 14px; left: 50%; transform: translateX(-50%) }
-.play-hud { position: absolute; bottom: max(15px, env(safe-area-inset-bottom)); left: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #ebebeb }
-.play-hud button { width: 36px; height: 36px; border-radius: 5px }
-.play-hud button[aria-pressed=true] { background: var(--paper); color: var(--ink) }
-#sizeHud { padding: 5px 8px; border-radius: 4px; font: 11px var(--mono); background: #313131 }
+.view-switch {
+  position:absolute; top:max(var(--inset),env(safe-area-inset-top)); left:50%;
+  transform:translateX(-50%); padding:4px; gap:3px;
+}
+.view-switch button,.play-hud button {
+  display:flex; align-items:center; justify-content:center; min-height:36px;
+  gap:7px; padding:0 12px; font-size:13px; font-weight:600; border-radius:6px; white-space:nowrap;
+}
+.view-switch button {min-width:102px;min-height:38px;font-size:14px}
+.view-switch button[aria-pressed=true],#glassTools button[aria-pressed=true] {background:var(--paper);color:var(--ink)}
+.view-switch button[aria-pressed=false]:hover,.play-hud button:not(:disabled,[aria-pressed=true]):hover {background:#494949}
+.play-hud {
+  position:absolute; inset:auto var(--inset) max(var(--inset),env(safe-area-inset-bottom));
+  display:flex; align-items:center; justify-content:space-between; gap:8px; pointer-events:none;
+}
+.play-hud > * {pointer-events:auto}
+.scene-actions {order:3;padding:3px;gap:2px}
+.scene-actions button {width:36px;padding:0}
+#sizeHud {order:1;margin:0;padding:7px 0;pointer-events:none}
+#sizeHud div {padding:0 13px}
+#sizeHud div+div {border-left:1px solid #ffffff38}
+#sizeHud dt {color:#ccc;font-size:11px;line-height:1.2}
+#sizeHud dd {margin:2px 0 0;font-size:14px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+#glassTools {order:2;padding:3px;gap:2px}
+#glassTools button {padding-inline:10px}
+#panelActions [aria-pressed=true]::after {content:'✓';margin-left:auto}
+#addDome summary {display:flex;align-items:center;gap:6px;min-height:34px;font-weight:600;list-style:none;color:var(--accent)}
+#addDome summary::-webkit-details-marker {display:none}
+#addDome[open] svg {transform:rotate(45deg)}
+#addDome > div {display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#addDome button {min-height:36px;font-size:13px;border:1px solid var(--line);border-radius:6px}
+#addDome button:hover {background:#eaeaea}
+#wings {grid-column:1/-1}
+@container (min-width:800px) {
+  #glassTools {position:absolute;left:50%;transform:translateX(-50%)}
+}
+@container (max-width:640px) {
+  .view-switch {left:var(--inset);transform:none}
+  .play-hud {--inset:10px}
+  #glassTools {position:absolute;left:0;bottom:calc(100% + 6px)}
+  .play-hud:has(#glassTools:not([hidden])) :is(#resetNote,#seamStatus) {bottom:calc(100% + 56px)}
+  #sizeHud div {padding-inline:8px}
+  #sizeHud dd {font-size:13px}
+}
+@container (max-width:380px) {
+  .view-switch {left:10px;top:10px}
+  .view-switch button {min-width:78px;padding-inline:8px;font-size:13px}
+  #sizeHud div {padding-inline:6px}
+  #sizeHud dd {font-size:12px}
+  #sizeHud dt {font-size:10px}
+  #glassTools button {padding-inline:8px}
+}
 @media (max-width: 650px) {
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .35fr) minmax(0, .65fr) }
   .workspace.folded { grid-template-rows: minmax(0, 1fr) }
   #panel { border: 0; border-top: 1px solid var(--line) }
-  .workspace:not(.folded) .grow { visibility: hidden }
-  .play-hud { right: 12px; left: 12px; bottom: 10px }
+  .reopen {width:40px;height:40px;overflow:hidden;padding:10px;font-size:0;gap:0}
+  .reopen svg {width:20px;height:20px}
 }
 @media (pointer: coarse) {
   .slider input[type=range] { height: 27px }
@@ -339,7 +380,6 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 .row strong {white-space:normal;overflow-wrap:anywhere}
 .row > * {min-width:0}
 ::selection {background:#444;color:white}
-.play-hud button[aria-pressed=true]:hover {background:#ddd}
 .viewer button:focus-visible {outline-color:white}
 #designHint:empty {display:none}
 #gallery[open] + #designHint {display:block;min-height:3lh}
@@ -365,7 +405,5 @@ small { display: block; color: var(--muted); line-height: 1.4; font-size: 12px }
 #cellSize .val {min-width:0}
 #r-cellSize {min-height:30px}
 
-#glassTools {position:absolute;left:0;bottom:calc(100% + 6px);display:flex;gap:6px}
-#glassTools button {display:flex;align-items:center;gap:7px;width:auto;padding:0 11px;font-size:13px;font-weight:600;white-space:nowrap}
 #canvas.glass-edit {cursor:crosshair}
 #canvas.glass-edit:active {cursor:grabbing}

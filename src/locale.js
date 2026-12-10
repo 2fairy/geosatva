@@ -1,4 +1,13 @@
 const english = {
+  "Каркас": "Frame",
+  "Габариты дома": "House dimensions",
+  "Добавить купол": "Add dome",
+  "Слева": "Left",
+  "Справа": "Right",
+  "Сверху": "Above",
+  "С двух сторон": "Both sides",
+  "Разрез": "Section",
+  "Блоки 2 × 2 м": "2 × 2 m blocks",
   "Снять все": "Clear all",
   "Ещё": "More options",
   "Сохранить проект": "Save project",
