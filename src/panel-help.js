@@ -1,6 +1,11 @@
 import {tr} from './locale.js';
 
 const hints = {
+  canopyRun:['От наружной плоскости двери до края козырька.','Measured from the door face to the canopy edge.'],
+  porchDepth:['Стены тамбура продолжаются до козырька. На наклонном фасаде глубина может увеличиться.','Vestibule walls meet the canopy. A sloping facade may require more depth.'],
+  position:['Перемещает вход вдоль основания. Можно выбрать место прямо на доме.','Moves the entrance around the base. You can also pick a spot on the house.'],
+  deck:['Расстояние от основания дома до края настила.','Distance from the house base to the deck edge.'],
+  rampLength:['Длина по горизонтали. Чем длиннее пандус, тем меньше уклон.','Horizontal distance. A longer ramp reduces the slope.'],
   studyView:['Голубая точка — центр тяжести древесины. Пунктир — где проверить опоры. Учитываются готовые рейки и стойки.','Blue marks the centre of mass. Dashed lines show where to check supports. Includes cut rails and posts.'],
   extendMiddle:['При удлинении добавляет ряды ячеек между торцами, если форма позволяет.','Adds rows between the ends as the dome gets longer, if the shape allows.'],
   quarterPosts:['Ищет четыре места, где стойки от пола упрутся в рейки без пересечений.','Finds four places where posts can reach the rails from the floor without crossing other rails.'],

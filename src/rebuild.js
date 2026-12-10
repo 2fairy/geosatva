@@ -99,6 +99,7 @@ export function seatTower(config){
 
 // Fit once per change of the host. Moving the summit retains the shared ring.
 export function autoTower(c){
+ if(c.system&&c.system!=='hexa')return c;
  if(c.freePlacement&&c.strictPanels&&([4,6].includes(c.nodes.length)||c.nodes[0]?.separateCrowns)&&compoundLayout(layout(c))){
   if(c.nodes.every(n=>!n.parent||(n.dir==='top'?n.fitSeat:n.compoundAligned)))return c;
   return fitCompound(c)??c

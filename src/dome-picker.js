@@ -23,6 +23,13 @@ function thumbnail(shape,scale) {
   return canvas;
 }
 
+export function liveThumbnail(model){
+  const shape=silhouette(model.faces);
+  const icon=thumbnail(shape,shape?.scale);
+  icon.className='liveShape';
+  return icon;
+}
+
 export function domePicker(menu,select){
   const summary=menu.querySelector('summary');
   const list=menu.querySelector('.presets');

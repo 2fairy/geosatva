@@ -52,11 +52,73 @@ export function panorama(image){
  return texture;
 }
 
+// A small, mipmapped scalar map keeps the powder-coated finish quiet
+// at a distance. Both selection states reuse the same texture.
+function powderCoat(){
+ const size=128,data=new Uint8Array(size*size*4);
+ let seed=127;
+ for(let i=0;i<data.length;i+=4){
+  seed=seed*16807%2147483647;
+  data[i+1]=158+Math.round(seed/2147483647*96);
+  data[i+3]=255;
+ }
+ const map=new T.DataTexture(data,size,size);
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.generateMipmaps=true;
+ map.magFilter=T.LinearFilter;
+ map.minFilter=T.LinearMipmapLinearFilter;
+ map.needsUpdate=true;
+ return map;
+}
+
+// One low-resolution environment for the standard material's roughness
+// levels. The original, full-size forest is reserved for the background.
+export function facadeEnvironment(source){
+ const canvas=document.createElement('canvas');
+ canvas.width=1024;canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(source.image,0,0,canvas.width,canvas.height);
+ const map=new T.CanvasTexture(canvas);
+ map.mapping=T.EquirectangularReflectionMapping;
+ map.colorSpace=T.SRGBColorSpace;
+ return map;
+}
+
 export function cladding(){
- const surface={side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
- const panels=[0x393e46,0x484e57].map(color=>new T.MeshStandardMaterial({...surface,color,roughness:.52,metalness:.18}));
- const glass=[0xb6c6ce,0xd4e0e4].map(color=>new T.MeshBasicMaterial({
-  ...surface,color,transparent:true,opacity:.42,depthWrite:false
- }));
+ const surface={side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2};
+ const roughnessMap=powderCoat();
+ const panels=[0x414347,0x4a4c50].map(color=>{
+  const mat=new T.MeshStandardMaterial({...surface,color,roughness:.71,roughnessMap,metalness:.28,envMapIntensity:.52});
+  mat.userData.interior={value:0};
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.interiorGlow=mat.userData.interior;
+   shader.fragmentShader='uniform float interiorGlow;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    if(!gl_FrontFacing) {
+     metalnessFactor=0.;
+     roughnessFactor=.94;
+     totalEmissiveRadiance+=vec3(.11)+vec3(1.,.43,.125)*interiorGlow;
+    }
+   `).replace('#include <color_fragment>',`
+    #include <color_fragment>
+    if (!gl_FrontFacing) diffuseColor.rgb = vec3(.72);
+   `);
+  };
+  return mat;
+ });
+ const glass=[0xb3cad1,0xc0d4da].map(color=>{
+  const mat=new T.MeshStandardMaterial({
+   ...surface,side:T.FrontSide,color,transparent:true,opacity:.52,depthWrite:false,
+   metalness:.95,roughness:.08,envMapIntensity:1.05
+  });
+  mat.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float grazing = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+    diffuseColor.a = mix(diffuseColor.a, 0.92, grazing * grazing);
+    #include <opaque_fragment>
+   `);
+  };
+  return mat;
+ });
  return [...panels,...glass];
 }

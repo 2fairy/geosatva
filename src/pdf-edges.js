@@ -3,7 +3,7 @@ import {basis} from './sheets.js';
 import {railProblem} from './joint-focus.js';
 
 const red=[177,55,34],cyan=[7,112,112],soft=[169,184,173];
-const labels={depth:'не хватает глубины',ends:'конфликт торцов','trimmed-section':'потеря ширины',
+const labels={opening:"подрезка у входа",depth:'не хватает глубины',ends:'конфликт торцов','trimmed-section':'потеря ширины',
  fold:'крайний угол',faces:'нет пары граней',parallel:'параллельные рейки',ground:'срезана полом',
  'zero-length':'нулевая длина',section:'невозможное сечение'};
 const point=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite);
@@ -23,7 +23,7 @@ export function edgeRows(m){
   if(ends.length)notes.push('нет контакта '+ends.join('/'));
   if(r.noContact)notes.push('граней без контакта '+r.noContact);
   if(r.clashes?.length)notes.push('пересечение с № '+r.clashes.slice(0,4).map(v=>v+1).join(', ')+(r.clashes.length>4?' и ещё '+(r.clashes.length-4):''));
-  const bad=problem(r);
+  const bad=r.original!=null||problem(r);
   if(r.bundle){
    notes.push('Арка из 3 заготовок '+[r.bundle.width,r.bundle.depth].map(n=>+n.toFixed(1)).join(' × '));
    if(r.pieceLengths)notes.push('Длины, мм '+r.pieceLengths.map(n=>n.toFixed(1)).join(' / '));

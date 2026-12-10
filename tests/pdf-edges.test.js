@@ -27,11 +27,13 @@ test('real PDF output keeps all rows and the module album with an unfinished she
  }}};
  t.after(()=>{if(previous===undefined)delete globalThis.window;else globalThis.window=previous});
  t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
- const out=await makeReport(m,{edgeIndex:chosen.index,sceneImage:{width:3,height:1,data:'data:image/png;base64,eA=='}});
+ const out=await makeReport(m,{edgeIndex:chosen.index,accessories:{deck:2.5,heatedFloor:false},sceneImage:{width:3,height:1,data:'data:image/png;base64,eA=='}});
  assert.equal(out.type,'application/pdf');assert.ok(out.size>20000);
  const read=texts.map(q=>q.s).join('\n');
  assert.match(read,/Оболочка не замкнута/);assert.match(read,/Рёбра с замечаниями/);
  assert.match(read,/План и вид с торца/);assert.match(read,/КОНТУР МОДУЛЯ/);
+ assert.match(read,/Общий вид конструкции/);assert.match(read,/Фасады и сечение/);
+ assert.match(read,/План основания и террасы/);assert.match(read,/Заливной пол выключен/);
  assert.doesNotMatch(read,/NaN|undefined|Infinity/);
  const indices=[];let inSchedule=false;
  for(const {s,x,y} of texts){

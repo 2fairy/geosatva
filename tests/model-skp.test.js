@@ -87,7 +87,9 @@ test('Duet exports three closed members per valley segment with individual lengt
  assert.ok(writer.checkIntegrity(bytes));
  const file=writer.parseSkp(bytes);
  const beams=file.root.instances.filter(i=>i.attributeDictionaries['Грань']?.memberCount===3);
- assert.equal(beams.length,9);
+ const belt=beams.filter(q=>m.rails.rails[q.attributeDictionaries['Грань'].number-1].signature.includes('/skirt/'));
+ assert.equal(beams.length-belt.length,9);
+ assert.equal(belt.length,2);
  for(const beam of beams){
   const r=m.rails.rails[beam.attributeDictionaries['Грань'].number-1];
   const children=file.definitions.get(beam.refIdx).instances;

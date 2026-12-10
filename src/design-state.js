@@ -1,3 +1,4 @@
+import {catalogDesign} from './house-catalog.js';
 import {preset} from './composition.js';
 import {totalLength} from './section-shell.js';
 
@@ -11,6 +12,10 @@ export function migrateComposition(source){
   if(n.parent && n.dir!=='top' && n.depth==null && Number.isFinite(join) && join>0)n.depth=join;
   return n
  })};
+}
+
+export function newProject(){
+ return {c:{...catalogDesign('hd6'),system:'hexa'},active:1};
 }
 
 export function makeDemo(name){

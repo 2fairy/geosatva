@@ -10,7 +10,7 @@ export function timberSheet(m,edgeIndex,settings,api){
  text(name+'   ·   '+fmt(base)+' кг/м³ при 12%   ·   объём '+fmt(s.volume,4)+' м³',14,43,12);
  text('При сборке ('+fmt(material.from)+'%) ≈ '+fmt(s.mass)+' кг     /     В работе ('+fmt(material.to)+'%) ≈ '+fmt(s.serviceMass)+' кг',14,51,11);
  text(s.missing?'Неполный расчёт. Рёбер без готового тела — '+s.missing:'Учтены рейки и стойки. Обшивка, крепёж и отходы не учтены.',14,58,9,muted);
- const rails=m.rails.rails,r=rails[edgeIndex]??rails.reduce((a,b)=>(a.remaining??Infinity)<=(b.remaining??Infinity)?a:b);
+ const rails=m.rails.rails,r=rails.find(q=>q.index===edgeIndex)??rails.reduce((a,b)=>(a.remaining??Infinity)<=(b.remaining??Infinity)?a:b);
  text('Ребро № '+(r.index+1)+(r.bundle?'   /   составная арка':''),14,70,13);
  if(!r.solid.valid){text('Геометрия не построена. Длины и углы недоступны.',14,84);return}
  for(const [i,board] of boardViews(r).entries()){

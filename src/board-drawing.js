@@ -33,9 +33,9 @@ export function boardViews(r){
     else edges.set(k,{a,b,n:out});
    }
   }
-  const volume=r.bundle?solidMeasure(polygons).volume:r.solid.pieces.reduce((s,f)=>s+solidMeasure(f).volume,0);
+  const volume=r.volume??(r.bundle?solidMeasure(polygons).volume:r.solid.pieces.reduce((s,f)=>s+solidMeasure(f).volume,0));
   const length=r.pieceLengths?.[i]??r.stockLength;
-  const id=String(r.index+1)+(r.bundle?'.'+(i+1):'');
+  const id=r.mark??String(r.index+1)+(r.bundle?'.'+(i+1):'');
   const dimensions=[side,n].map(axis=>{
    const values=polygons.flat().map(p=>dot(p,axis));
    return (Math.max(...values)-Math.min(...values))*1000;

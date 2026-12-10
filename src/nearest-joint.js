@@ -70,14 +70,18 @@ export function fitJoint(config,id){
  let frame;
  try{frame=buildFrame(config)}catch(error){if(!(error instanceof RangeError))throw error}
  if(fits(frame,config,targets))return {frame};
- const until=performance.now()+30000;
+ const modular=config.system==='tria'||config.system==='zome';
+ const until=performance.now()+(modular?2200:30000);
  for(const trial of trials(config,selected,depth,sides)){
    if(performance.now()>until)break;
    try{
-     if(config.nodes.length===2&&!promising(trial))continue;
+     if(!modular&&config.nodes.length===2&&!promising(trial))continue;
      const result=buildFrame(trial);
      if(fits(result,trial,targets))return {frame:result,adjusted:trial};
    }catch(error){if(!(error instanceof RangeError))throw error}
  }
+ // An exact closed skin may still need rail detailing. Preserve the requested
+ // position and let the inspector report those conflicts instead of hiding them.
+ if(modular&&frame?.strictPanels.complete)return {frame};
  return {frame,unmatched:true};
 }

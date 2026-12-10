@@ -70,6 +70,14 @@ export function strictLocalFamily(f){
  if((f.kind==='half'||f.sourcePanel)&&[4,5,6].includes(r.length)&&groundHalf(r,n,f,f))return 'half';
  return r.length===5?'pent':r.length===6?'hex':null
 }
+// Elliptical stretching preserves a diamond's diagonal midpoints, but not
+// necessarily equal side lengths. Only its ground row may use half-cells.
+function systemFamily(system,pts,floor=0){
+ if(system==='tria')return pts.length===3?'triangle':'other';
+ if(pts.length===3&&pts.filter(p=>Math.abs(p[1]-floor)<=eps).length===2)return 'triangle';
+ if(pts.length===4&&dist(add(pts[0],pts[2]),add(pts[1],pts[3]))<=2*eps)return 'diamond';
+ return 'other';
+}
 export function classifyPanels(m){
  const groups=new Map(),parts=new Map((m.parts??[]).map(d=>[d.id,d]));
  for(const f of m.faces??[])if(!f.bottom){
@@ -93,6 +101,27 @@ export function classifyPanels(m){
    area+=Math.abs(signedArea(f.p,n))
   }
   if(reason||Math.abs(area-actual.area)>Math.max(1e-8,actual.area*1e-6)){fail(reason??'coverage',corners);continue}
+  const lift=m.skirtHeight??0;
+  if(first.hd6Joint&&first.trimmed&&first.kind==='cut'&&corners===4&&pts.filter(p=>Math.abs(p[1]-lift)<eps).length===2){
+   result.set(key,{allowed:true,corners,family:'cut',outline:pts,reason:null});continue;
+  }
+  if(first.floorTrim&&first.trimmed&&first.kind==='cut'&&pts.filter(p=>Math.abs(p[1]-lift)<eps).length===2){
+   result.set(key,{allowed:true,corners,family:'cut',outline:pts,reason:null});continue;
+  }
+  if(first.skirt){
+   const valid=lift>0&&corners===4&&Math.abs(n[1])<eps&&pts.every((p,i)=>{
+    const q=pts[(i+1)%4];
+    return (Math.abs(p[1])<eps||Math.abs(p[1]-lift)<eps)&&
+     (Math.abs(p[1]-q[1])<eps||Math.hypot(p[0]-q[0],p[2]-q[2])<eps);
+   });
+   if(!valid){fail('skirt',corners);continue}
+   result.set(key,{allowed:true,corners,family:'skirt',outline:pts,reason:null});continue;
+  }
+  if(m.system==='tria'||m.system==='zome'){
+   const family=first.trimmed&&first.kind==='cut'?'cut':systemFamily(m.system,pts,parts.get(first.id)?.dir==='top'?parts.get(first.id).y:lift),allowed=family!=='other';
+   result.set(key,{allowed,corners,family,outline:allowed?pts:null,reason:allowed?null:'system-shape'});
+   continue;
+  }
   const d=parts.get(first.id),native=String(key).match(/^(\d+)\/0\/(\d+)(?:\/piece-\d+)?$/);
   let source;
   if((corners===4||first.kind==='half')&&d&&native&&+native[1]===d.id){
@@ -100,7 +129,8 @@ export function classifyPanels(m){
    if(f?.kind==='half')source={...f,p:f.p.map(p=>add(p,[d.x,d.y,d.z]))}
   }
   let family=corners===5?'pent':corners===6?'hex':'other';
-  if((corners===4||first.kind==='half'||first.sourcePanel)&&[4,5,6].includes(corners)&&groundHalf(pts,n,first,source))family='half';
+  if((corners===4||first.kind==='half'||first.sourcePanel)&&[4,5,6].includes(corners)&&(groundHalf(lift?pts.map(([x,y,z])=>[x,y-lift,z]):pts,n,first,source)||
+    (first.hd6Type&&source&&same(source.p,pts.map(([x,y,z])=>[x,y-lift,z])))))family='half';
   result.set(key,{allowed:family!=='other',corners,family,outline:family==='other'?null:pts,reason:family==='other'?'corner-count':null})
  }
  return result

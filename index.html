@@ -17,8 +17,30 @@
       <div class="view-switch" role="group" aria-label="Вид модели">
         <button id="frameView" type="button" aria-pressed="true" data-icon="frame">Каркас</button>
         <button id="surfaceView" type="button" aria-pressed="false" data-icon="house">Дом</button>
+        <button id="insideView" hidden type="button" aria-pressed="false" data-icon="inside">Внутри</button>
       </div>
+      <label id="lightPicker" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g data-time="day"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+          <path data-time="evening" d="M2 16h20M7 20h10M5 16a7 7 0 0 1 14 0M12 2v3M3 6l2 2m16-2-2 2"/>
+          <path data-time="night" d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11ZM18 3v5m-2.5-2.5h5"/>
+        </svg>
+        <select id="sceneLight" aria-label="Освещение">
+          <option value="day">День</option>
+          <option value="evening">Вечер</option>
+          <option value="night">Ночь</option>
+        </select>
+      </label>
       <div class="play-hud">
+        <div id="walkControls" hidden>
+          <div class="walk-pad" role="group" aria-label="Передвижение">
+            <button type="button" data-walk="KeyA" aria-label="Влево" data-icon="walk"></button>
+            <button type="button" data-walk="KeyW" aria-label="Вперёд" data-icon="walk"></button>
+            <button type="button" data-walk="KeyS" aria-label="Назад" data-icon="walk"></button>
+            <button type="button" data-walk="KeyD" aria-label="Вправо" data-icon="walk"></button>
+          </div>
+          <span>Тяните для обзора · WASD для ходьбы · Esc для выхода</span>
+        </div>
         <div class="scene-actions">
           <button id="undo" type="button" title="Отменить" aria-label="Отменить" data-icon="undo"></button>
           <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
@@ -59,17 +81,46 @@
         </div>
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" data-icon="panel"></button>
       </header>
+      <div id="panelTabs" role="tablist" aria-label="Настройки">
+        <button type="button" id="tab-form" data-icon="dome" role="tab" aria-selected="true" aria-controls="group-form" tabindex="0"><span>Форма</span></button>
+        <button type="button" id="tab-frame" data-icon="frame" role="tab" aria-selected="false" aria-controls="group-frame" tabindex="-1"><span>Каркас</span></button>
+        <button type="button" id="tab-house" data-icon="house" role="tab" aria-selected="false" aria-controls="group-house" tabindex="-1"><span>Дом</span></button>
+      </div>
       <div id="scrollPanel">
+        <div id="group-form" role="tabpanel" aria-labelledby="tab-form">
+        <div id="systems" role="group" aria-label="Конструкция">
+          <button type="button" data-system="tria" data-icon="tria" aria-pressed="false"><span>TRIA</span></button>
+          <button type="button" data-system="zome" data-icon="zome" aria-pressed="false"><span>ZOME</span></button>
+          <button type="button" data-system="hexa" data-icon="hexa" aria-pressed="true"><span>HEXA</span></button>
+        </div>
         <details class="stage" id="compositionStage" open>
-          <summary><span data-icon="layers" aria-hidden="true"></span>Купола</summary>
+          <summary><span data-icon="dome" aria-hidden="true"></span>Купола</summary>
           <div class="stage-content">
             <details id="gallery" class="shape-picker">
               <summary><svg aria-hidden="true"><use href="./assets/shapes.svg#home"/></svg><span id="designName">Выбрать форму</span></summary>
               <div class="presets" id="presets" role="group" aria-label="Готовые формы"></div>
             </details>
-            <small id="designHint"></small>
+            <div class="volume-series">
+              <div id="volumeReadout" aria-live="polite">
+                <div><small id="usableLabel">Полезный объём</small><strong id="usableValue"></strong></div>
+                <div><small id="grossLabel">Общий объём</small><strong id="grossValue"></strong></div>
+              </div>
+              <small id="standingVolume" hidden></small>
+              <small id="highArea" hidden></small>
+              <small id="planUse" hidden></small>
+              <div id="volumeChoice">
+                <label for="volumeStep" id="volumeLabel">Круглый купол по полезному объёму</label>
+                <div class="volume-controls">
+                  <button type="button" id="volumeDown" aria-label="Меньше">−</button>
+                  <select id="volumeStep"></select>
+                  <button type="button" id="volumeUp" aria-label="Больше">+</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" id="openTerrace" data-icon="deck">Терраса и спуск</button>
             <div id="compositionControls"></div>
             <small id="spacingHint" role="status" hidden></small>
+            <small id="passageInfo" role="status" hidden></small>
             <div id="cellAreaControl">
               <div class="slider" id="cellSize" hidden>
                 <div class="fieldline"><label for="r-cellSize">Средняя площадь ячейки</label><span class="val"><output id="cellMean" for="r-cellSize"></output></span></div>
@@ -83,6 +134,7 @@
               <details class="minor" id="cellLimitDetails" hidden><summary>Точный предел площади</summary></details>
               <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
               <small id="cellWarning" hidden></small>
+              <small id="panelSpan" hidden></small>
             </div>
             <details id="addDome">
               <summary><span data-icon="plus"></span>Добавить купол</summary>
@@ -102,7 +154,12 @@
         <details class="stage" id="formStage" open>
           <summary><span data-icon="shape" aria-hidden="true"></span>Размеры <span class="stage-value" id="formValue"></span></summary>
           <div class="stage-content">
+            <button type="button" id="matchVolume" hidden></button>
             <div id="dimensions"></div>
+            <label class="check" id="autoSkirtField"><input id="autoSkirt" type="checkbox"> Поднимать для прохода 2,20 м</label>
+            <small id="serviceInfo" role="status" hidden></small>
+            <small id="beltInfo" role="status" hidden></small>
+            <button type="button" id="linkDiameter" data-icon="linkDiameter" aria-pressed="true">Связать ширину и длину</button>
             <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять по центру</label>
             <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре стойки</label>
             <small id="postInfo" hidden></small>
@@ -137,17 +194,8 @@
             </details>
           </div>
         </details>
-        <details class="stage" id="waterStage">
-          <summary><span data-icon="runoff" aria-hidden="true"></span>Сток воды <span class="stage-value" id="waterValue"></span></summary>
-          <div class="stage-content">
-            <label class="check"><input id="shedCrown" type="checkbox"> Уклон верха до 5 %</label>
-            <small id="crownGrade"></small>
-            <label class="check"><input id="waterView" type="checkbox"> Показать места застоя</label>
-            <small id="waterKey" hidden>Жёлтый — плоские грани, розовый — скаты у низин.</small>
-            <div id="waterStats" role="status"></div>
-            <small>Расчёт по форме крыши. Покрытие, рейки, желоба и герметичность не учтены.</small>
-          </div>
-        </details>
+        </div>
+        <div id="group-frame" role="tabpanel" aria-labelledby="tab-frame" hidden>
         <details class="stage" id="railsStage">
           <summary><span data-icon="rail" aria-hidden="true"></span>Рейки <span class="stage-value" id="stockValue"></span></summary>
           <div class="stage-content">
@@ -161,16 +209,25 @@
             <label class="check"><input id="stockScale" type="checkbox"> Менять с длиной ребра</label>
             <label class="check"><input id="stockCompensate" type="checkbox"> Запас на скос</label>
             <div id="railChecks"></div>
+            <details id="profileComparison">
+              <summary>Сравнить с металлом</summary>
+              <label class="inline-field">Материал трубы
+                <select id="tubeKind"><option value="steel">Сталь</option><option value="aluminium">Алюминий</option></select>
+              </label>
+              <label class="inline-field">Профиль, мм <select id="tubeSize"></select></label>
+              <div id="tubeStats" role="status"></div>
+              <small>Оценка по осям рёбер без узлов, стоек и проёмов. Прочность не проверена. В 3D и экспорте остаётся брус.</small>
+            </details>
             <div class="inspection">
               <label class="inline-field">Рейка <select id="railSelect"></select></label>
+              <button id="nextIssue" class="linkbtn" type="button" hidden></button>
               <button id="worstRail" class="linkbtn" type="button">Показать макс. скос</button>
               <div id="boardActions" class="export-actions" hidden>
                 <button type="button" id="viewBoard">Деталь в 3D</button>
-                <button type="button" id="boardPdf">PDF ребра</button>
+                <button type="button" id="boardPdf">PDF детали</button>
               </div>
               <div id="railDetails"></div>
             </div>
-            <small>Красным отмечены ошибки реек.</small>
             <small>Крепёж, нагрузки и прочность не проверены.</small>
           </div>
         </details>
@@ -195,11 +252,30 @@
             <button class="linkbtn" id="saveEdges" type="button">Длины рёбер · CSV</button>
           </div>
         </details>
+        </div>
+        <div id="group-house" role="tabpanel" aria-labelledby="tab-house" hidden>
+        <details class="stage" id="accessoryStage">
+          <summary><span data-icon="deck" aria-hidden="true"></span>Терраса и вход
+          </summary>
+          <div class="stage-content"><div id="accessoryControls"></div></div>
+        </details>
+        <details class="stage" id="waterStage">
+          <summary><span data-icon="runoff" aria-hidden="true"></span>Сток воды <span class="stage-value" id="waterValue"></span></summary>
+          <div class="stage-content">
+            <label class="check"><input id="shedCrown" type="checkbox"> Уклон верха до 5 %</label>
+            <small id="crownGrade"></small>
+            <label class="check"><input id="waterView" type="checkbox"> Показать места застоя</label>
+            <small id="waterKey" hidden>Жёлтый — плоские грани, розовый — скаты у низин.</small>
+            <div id="waterStats" role="status"></div>
+            <small>Расчёт по форме крыши. Покрытие, рейки, желоба и герметичность не учтены.</small>
+          </div>
+        </details>
+        </div>
       </div>
       <footer class="play-footer">
         <div class="export-actions">
           <button id="sheetsPdf" type="button" data-icon="download" disabled>Скачать PDF</button>
-          <button id="saveModel" type="button" data-icon="shape" title="Скачать модель SketchUp (.skp)" disabled>Скачать SKP</button>
+          <button id="saveModel" type="button" data-icon="model" title="Скачать модель SketchUp (.skp)" disabled>Скачать SKP</button>
         </div>
         <small id="pdfStatus" role="status"></small>
       </footer>

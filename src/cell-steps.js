@@ -1,15 +1,24 @@
+import {referenceShell,panelLimit,hd6Limits} from './house-shell.js';
+import {systemMesh} from './system-mesh.js';
 import {areaControl,panelSizes} from './modular-shell.js';
 import {strictSingleShell} from './strict-single.js';
 
 // The exact ceiling is still available separately. The size control only
 // offers distinct meshes, ordered by the measured mean of the finished faces.
-export function cellSteps({w,l,h,extendMiddle,shedCrown,stock}){
- const samples=[areaControl.initial,areaControl.max,5,4.5,4,3.5,3,2.5,2,1.5,1.25,1,.75,areaControl.min];
+export function cellSteps({system,w,l,h,frontBay,extendMiddle,shedCrown,stock,skirtHeight=0,hd6Family=false,production=false}){
+ const initial=production?panelLimit:areaControl.initial;
+ const samples=[initial,...(production?[]:[areaControl.max,5,4.5,4,3.5,3,2.5,2]),1.5,1.25,1,.75,areaControl.min];
  const byCount=new Map();
  for(const limit of samples){
   const maxCellArea=limit===areaControl.initial?undefined:limit;
   try{
-   const {faces}=strictSingleShell(w,l,h,{extendMiddle,shedCrown,stock,maxCellArea});
+   const ref=hd6Family&&limit===initial&&referenceShell({w,l,h});
+   const shell=ref&&(!production||panelSizes(ref.faces).maxArea<=hd6Limits.maxArea+1e-8)?ref:system&&system!=='hexa'?systemMesh(system,{w,l,h,frontBay,systemMiddle:extendMiddle},production&&limit===initial?undefined:maxCellArea,false,production):strictSingleShell(w,l,h,{extendMiddle,shedCrown,stock,maxCellArea});
+   const faces=shell.faces.slice();
+   if(skirtHeight>0)for(const [i,a] of shell.floor.entries()){
+    const b=shell.floor[(i+1)%shell.floor.length],below=([x,,z])=>[x,-skirtHeight,z];
+    faces.push({kind:'skirt',p:[a,b,below(b),below(a)]});
+   }
    if(!byCount.has(faces.length))byCount.set(faces.length,{limit,count:faces.length,mean:panelSizes(faces,maxCellArea).meanArea});
   }catch(e){if(!(e instanceof RangeError))throw e}
  }

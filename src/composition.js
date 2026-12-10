@@ -1,4 +1,5 @@
 // Composition in metres. Only two compatible module outlines open a joint.
+import {hd6Shape,referenceShell} from "./house-shell.js";
 import {add,sub,mul,dot,cross,mag,unit,dist,mean} from './geometry.js';
 import {applyJointDepths,placeSide,defaultBearing,facePairs,planGap} from './docking.js';
 import {totalLength} from './section-shell.js';
@@ -8,6 +9,7 @@ import {modularShell,adaptiveShell} from './modular-shell.js';
 import {placeFreeSide,placeFreeTop} from './free-placement.js';
 import {applyCrownSlope} from './crown-slope.js';
 import {strictSingleShell} from './strict-single.js';
+import {systemMesh} from './system-mesh.js';
 import {freeExterior} from './free-exterior.js';
 const E=1e-8,cache=new Map(),pal=(id,parent,dir,w=6,l=6,h=3.2)=>({id,parent,dir,w,l,h});
 export function preset(type,n=type==='temple'?6:type==='court'?4:2,freePlacement=false){
@@ -23,7 +25,8 @@ export function append(c,side,selected){
  const p=layout(c).filter(p=>p.role!=='top');p.sort((a,b)=>dir==='left'?a.x-b.x:b.x-a.x);parent=p[0].id}
  const id=++c.serial;const node=dir==='top'?pal(id,parent,dir,2.4,2.4,3.8):c.type==='temple'?pal(id,parent,dir,4.4,4.4,2.6):pal(id,parent,dir);
  if(dir!=='top'&&(side||c.type!=='temple')){
- const anchor=c.nodes.find(n=>n.id===parent);for(const k of ['w','l','h','size','growth','bays','extendMiddle'])if(anchor?.[k]!=null)node[k]=anchor[k]}
+ const anchor=c.nodes.find(n=>n.id===parent);for(const k of ['w','l','h','size','growth','bays','extendMiddle','systemMiddle'])if(anchor?.[k]!=null)node[k]=anchor[k]}
+ if(c.system==='tria'||c.system==='zome')node.depth=dir==='top'?0:Math.round(node.w*(c.system==='zome' ? .42 : .35)*20)/20;
  c.nodes.push(node);
  if(!c.freePlacement&&!side&&c.type==='temple'&&dir!=='top'){const fitted=fitNeighbour(c,id);if(fitted)Object.assign(node,fitted)}
  return node
@@ -44,10 +47,14 @@ function base(node,mirror,shedCrown,stock,strict=false,maxCellArea){
  if(mirror){const flip=([x,y,z])=>[-x,y,z];if(r.topAnchor)r.topAnchor=flip(r.topAnchor);r.floor=r.floor.map(flip).reverse();r.faces=r.faces.map(f=>({...f,n:flip(f.n),p:f.p.map(flip).reverse()}))}
  cache.set(key,r)}return cache.get(key);
 }
-export function layout(c){
+export function layout(c,{refine=false}={}){
  const out=[];for(const node of c.nodes){
  const size=node.size||1,parent=out.find(p=>p.id===node.parent),mirror=node.fixedMirror??(parent&&node.dir!=='top'?!parent.mirror:false);
- const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',maxCellArea:c.maxCellArea,local:base(node,mirror,node.roofSlope??(c.shedCrown===true),c.stock,c.strictPanels,c.maxCellArea)};
+ const part={...node,w:node.w*size,h:node.h*size,l:totalLength(node)*size,x:0,y:0,z:0,mirror,role:node.dir==='top'?'top':'base',maxCellArea:c.maxCellArea,local:null};
+ if(c.hd6Pair&&c.nodes.length===2&&c.system==='hexa'&&!c.customGrid)part.local={...referenceShell(part),system:'hexa'};
+ else if(hd6Shape(c))part.local=referenceShell(part);
+ else if(c.system&&c.system!=='hexa')part.local=systemMesh(c.system,part,c.maxCellArea,refine,c.productionGrid);
+ else part.local=base(node,mirror,node.roofSlope??(c.shedCrown===true),c.stock,c.strictPanels,c.maxCellArea);
  if(c.freePlacement&&c.stock)part.designStock=c.stock;
  if(!parent){out.push({...part,joint:'root'});continue}
  if(node.dir==='top'&&!c.freePlacement){
@@ -137,7 +144,7 @@ export function exterior(input,options){
 export function addWings(c,parent){
  if(c.nodes.length>6)return;
  const right=append(c,'right',parent),left=append(c,'left',parent);
- right.depth=left.depth=Math.round(right.w*2/3*20)/20;
+ if(!c.system||c.system==='hexa')right.depth=left.depth=Math.round(right.w*2/3*20)/20;
  const root=c.nodes[0];
  if(c.strictPanels&&c.freePlacement&&c.nodes.length===3&&root.id===parent&&root.w===6&&root.l===6&&root.h===3.2){
   root.separateCrowns=true;
@@ -149,7 +156,7 @@ export function addWings(c,parent){
 export function syncWings(c,n){
  const peer=c.nodes.find(p=>p.id===n.reflectFrom||p.reflectFrom===n.id);
  if(!peer)return;
- for(const key of ['w','l','h','extendMiddle','depth','shiftZ','fitGrid'])peer[key]=n[key];
+ for(const key of ['w','l','h','extendMiddle','systemMiddle','depth','shiftZ','fitGrid'])peer[key]=n[key];
  peer.shiftX=-(n.shiftX??0);
  const a=n.bearing??defaultBearing[n.dir];
  peer.bearing=a<0?-180-a:180-a;

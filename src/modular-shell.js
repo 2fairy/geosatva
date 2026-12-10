@@ -7,18 +7,21 @@ export function referenceShell(density=1){
  if(![1,2,3].includes(density))throw RangeError('Число рядов вне диапазона');
  return frequencyShell(2*density,density)
 }
-function frequencyShell(freq,row){
- const keyOfTemplate=freq+'/'+row;
+export function sphericalGoldberg3(){
+ return frequencyShell(3,1,true)
+}
+function frequencyShell(freq,row,whole=false){
+ const keyOfTemplate=whole?'sphere/'+freq:freq+'/'+row;
  if(templates.has(keyOfTemplate))return templates.get(keyOfTemplate);
  // A continuous row follows the same barycentric latitude through every mixed
  // triangle. Center it on the ground before projecting onto the sphere.
- const ground=(1-2*row/freq)/Math.sqrt(5);
+ const ground=whole?0:(1-2*row/freq)/Math.sqrt(5);
  const V=[[0,1,0],[0,-1,0]],sites=new Map();
  for(let r=0;r<2;r++)for(let j=0;j<5;j++){const a=(j+r*.5)*2*Math.PI/5;V.push([2*Math.cos(a)/Math.sqrt(5),(1-2*r)/Math.sqrt(5),2*Math.sin(a)/Math.sqrt(5)])}
- function triangle(a,b,c){if(Math.min(a[1],b[1],c[1])< -1e-9)return;
+ function triangle(a,b,c){if(!whole&&Math.min(a[1],b[1],c[1])< -1e-9)return;
  const normal=cross(sub(b,a),sub(c,a)),p=mul(normal,1/dot(normal,a));
  for(const v of [a,b,c]){const k=key(v);if(!sites.has(k))sites.set(k,{v,points:[]});const pts=sites.get(k).points;pts.push(p);
- if(Math.abs(v[1])<1e-9)pts.push([p[0],-p[1],p[2]])}}
+ if(!whole&&Math.abs(v[1])<1e-9)pts.push([p[0],-p[1],p[2]])}}
  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++)for(let k=j+1;k<12;k++){
  const [a,b,c]=[V[i],V[j],V[k]];if(Math.max(dist(a,b),dist(b,c),dist(c,a))>1.06)continue;
  const pt=(s,t)=>{
@@ -29,7 +32,7 @@ function frequencyShell(freq,row){
  for(let s=0;s<freq;s++)for(let t=0;t<freq-s;t++){triangle(pt(s,t),pt(s+1,t),pt(s,t+1));if(s+t+1<freq)triangle(pt(s+1,t),pt(s+1,t+1),pt(s,t+1))}
  }
  const source=[...sites.values()].map(({v,points})=>{const u=unit(sub(points[0],v)),w=cross(v,u),angle=p=>Math.atan2(dot(sub(p,v),w),dot(sub(p,v),u));return points.sort((a,b)=>angle(a)-angle(b)).map(([x,y,z])=>[x*Math.cos(Math.PI/10)+z*Math.sin(Math.PI/10),y,z*Math.cos(Math.PI/10)-x*Math.sin(Math.PI/10)])});
- if(source.some(p=>![5,6].includes(p.length)||(p.some(v=>v[1]<0)&&p.length!==6)))throw Error('Недопустимый контур блока');
+ if(source.some(p=>![5,6].includes(p.length)||(!whole&&p.some(v=>v[1]<0)&&p.length!==6)))throw Error('Недопустимый контур блока');
  templates.set(keyOfTemplate,source);return source
 }
 function shellFrom(source,w,l,h){

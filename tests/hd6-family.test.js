@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeDesign,adaptGallerySystem,findDesign} from '../src/gallery.js';
+import {buildFrame} from '../src/model.js';
+import {constructionBase} from '../src/construction-base.js';
+import {deckPlan} from '../src/deck.js';
+import {buildEntry} from '../src/entry-preview.js';
+import {withOpening} from '../src/opening-model.js';
+import {projectFile,readProject} from '../src/project-file.js';
+for(const id of ['satva','home','tall','pod','low','hall','arena'])test('HD6 family '+id,()=>{
+ const c=makeDesign(id,'hexa'),m=buildFrame(readProject(projectFile({c,active:1})).c);
+ const [,,w,l,h]=findDesign(id);
+ assert.ok(m.hd6Scale&&!m.hd6);
+ for(const [k,v] of Object.entries({w,l,h}))assert.ok(Math.abs(m.dim[k]-v)<1e-6);
+ assert.equal(m.faces.length,76);
+ assert.equal(m.faces.filter(f=>f.referenceWindow).length,2);
+ assert.equal(m.faces.filter(f=>f.skirt).length,15);
+ assert.equal(m.rails.validation.invalid+m.rails.validation.clashes,0);
+ const b=constructionBase(m,c.accessories);
+ assert.equal(b.joists.length,15);assert.equal(b.piles.length,9);
+ assert.ok(b.boards.every(q=>q.thickness===.027));
+ const e=buildEntry(deckPlan(m,0),c.accessories,{},m.faces,m);
+ assert.ok(e?.userData.portal&&e.userData.roof);
+ const o=withOpening(m,e).opening;
+ assert.equal(o.dimensions.width,1.04);
+ assert.equal(o.dimensions.height,2.16);
+ if(id!=='home')assert.deepEqual(o.panels.canopy.map(p=>p.kind),['Н','О','П','Р','С']);
+});
+test('legacy saved house and multi-dome retain their original generators',()=>{
+ const c=makeDesign('satva');delete c.shellFamily;delete c.skirtHeight;c.nodes[0].h=4.3;
+ assert.equal(buildFrame(readProject(projectFile({c,active:1})).c).faces.length,46);
+ assert.equal(makeDesign('duet').shellFamily,undefined);
+ const next=makeDesign('home','tria');adaptGallerySystem(next,'hexa');
+ assert.ok(buildFrame(next).hd6Scale);
+ adaptGallerySystem(next,'zome');assert.equal(buildFrame(next).system,'zome');
+});

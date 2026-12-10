@@ -56,7 +56,7 @@ test('one picked cell changes finish without rebuilding rails or losing face ide
  const p=[[0,0,0],[1,0,0],[1,1,0],[0,1,0]];
  stage.setFilled(true);
  stage.show({parts:[],rails:{rails:[]},faces:['a','b'].map(faceKey=>({id:1,faceKey,p,n:[0,0,1]}))},1);
- assert.deepEqual(stage.panels[0].userData.cells,['a','a','b','b']);
+ assert.deepEqual(stage.panels[0].userData.cells,[...Array(12).fill('a'),...Array(12).fill('b')]);
  stage.setGlazing(new Set(['b']));
  assert.equal(stage.panels.length,2);
  assert.equal(stage.panels.find(o=>o.userData.cells[0]==='a').material,fills[1]);

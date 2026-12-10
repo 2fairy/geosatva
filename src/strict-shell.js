@@ -25,7 +25,12 @@ const positiveRing=(p,n)=>p.every((q,i)=>{
 });
 function fitTemplate(template,pts,bb,minimum,slack,cap=0,symmetric=false){
  const fs=[...template.faces,{p:template.floor,n:[0,-1,0],bottom:true}],floor=fs.length-1;
- const h=fs.map(f=>Math.max(...pts.map(q=>dot(q,f.n)))),lo=h.map((v,i)=>cap&&i!==floor?v-.19:v);
+ const h=fs.map(({n})=>{
+  let high=-Infinity;
+  for(const p of pts)high=Math.max(high,p[0]*n[0]+p[1]*n[1]+p[2]*n[2]);
+  return high;
+ });
+ const lo=h.map((v,i)=>cap&&i!==floor?v-.19:v);
  const nodes=new Map();
  fs.forEach((f,i)=>f.p.forEach(q=>{const k=key(q),v=nodes.get(k)??{q,ids:[]};nodes.set(k,v);v.ids.push(i)}));
  for(const v of nodes.values()){
@@ -54,14 +59,40 @@ function fitTemplate(template,pts,bb,minimum,slack,cap=0,symmetric=false){
  // Project successively onto linear half-spaces. If an incompatible normal
  // fan cannot satisfy the bounded solve we discard it; no distorted face
  // is emitted. All inequalities are checked again on the resulting mesh.
- let error=Infinity;
- for(let sweep=0;sweep<260&&error>5e-8;sweep++){
-  error=0;for(const {arr,low,den} of constraints){
-   const deficit=low-arr.reduce((s,[j,c])=>s+h[j]*c,0);
-   if(deficit<=1e-9)continue;error=Math.max(error,deficit);
-   for(const [j,c] of arr)h[j]+=deficit*c/den
+ // The same sparse rows are visited up to 260 times. Pack coefficients
+ // once, keeping the insertion order and arithmetic of each projection.
+ const terms=constraints.reduce((sum,c)=>sum+c.arr.length,0);
+ const indices=new Uint32Array(terms),coefficients=new Float64Array(terms);
+ let offset=0;
+ for(const row of constraints){
+  row.start=offset;
+  for(const [index,coefficient] of row.arr){
+   indices[offset]=index;
+   coefficients[offset++]=coefficient;
   }
-  for(let j=0;j<floor;j++){error=Math.max(error,lo[j]-h[j]);h[j]=Math.max(h[j],lo[j])}
+  row.end=offset;
+ }
+ let error=Infinity;
+ const previous=new Float64Array(h.length);
+ for(let sweep=0;sweep<260&&error>5e-8;sweep++){
+  previous.set(h);
+  error=0;
+  for(const {start,end,low,den} of constraints){
+   let projection=0;
+   for(let i=start;i<end;i++)projection+=h[indices[i]]*coefficients[i];
+   const deficit=low-projection;
+   if(deficit<=1e-9)continue;
+   error=Math.max(error,deficit);
+   for(let i=start;i<end;i++)h[indices[i]]+=deficit*coefficients[i]/den;
+  }
+  let changed=false;
+  for(let j=0;j<floor;j++){
+   error=Math.max(error,lo[j]-h[j]);
+   h[j]=Math.max(h[j],lo[j]);
+   if(h[j]!==previous[j])changed=true;
+  }
+  // An exact fixed point will repeat the same residual on every later sweep.
+  if(!changed)break;
  }
  // Reflection preserves each linear constraint. Average paired plane
  // distances before intersecting them to remove projection-order bias.
@@ -93,25 +124,45 @@ function distanceTo(b){
   return {o:f.p[0],n:f.n,edges:f.p.map((a,i)=>{const u=sub(f.p[(i+1)%f.p.length],a);
    return {a,u,d:dot(u,u),side:mul(cross(f.n,u),orient)}})}
  });
- return p=>{
+ // This loop runs for every sampled point against every face. Keep the
+ // same projections and edge distances without allocating temporary vectors.
+ return (p,threshold=0)=>{
   let best=Infinity;
   for(const {o,n,edges} of faces){
-   const d=dot(sub(p,o),n);if(d<=1e-8||d>=best)continue;
-   if(edges.every(e=>dot(sub(p,e.a),e.side)>=-1e-9)){best=d;continue}
-   for(const e of edges){const v=sub(p,e.a),t=Math.max(0,Math.min(1,dot(v,e.u)/e.d));best=Math.min(best,mag(sub(v,mul(e.u,t))))}
+   const d=(p[0]-o[0])*n[0]+(p[1]-o[1])*n[1]+(p[2]-o[2])*n[2];
+   if(d<=1e-8||d>=best)continue;
+   let inside=true;
+   for(const {a,side} of edges){
+    const value=(p[0]-a[0])*side[0]+(p[1]-a[1])*side[1]+(p[2]-a[2])*side[2];
+    if(value< -1e-9){inside=false;break}
+   }
+   if(inside){if(d<=threshold)return d;best=d;continue}
+   for(const {a,u,d:den} of edges){
+    const x=p[0]-a[0],y=p[1]-a[1],z=p[2]-a[2];
+    const t=Math.max(0,Math.min(1,(x*u[0]+y*u[1]+z*u[2])/den));
+    best=Math.min(best,Math.hypot(x-u[0]*t,y-u[1]*t,z-u[2]*t));
+    if(best<=threshold)return best;
+   }
   }return Number.isFinite(best)?best:0
  }
 }
-function sampleDeviation(body,pts,distances){
- const toCandidate=distanceTo(body);
- // Distance to a convex target is convex, hence its maximum over EACH
- // source solid is attained at a source vertex.
- const inward=Math.max(...pts.map(toCandidate));let outward=0,samples=0;
+function sampleDeviation(body,inward,distances,maxOut,score,bestRank){
+ let outward=0,samples=0;
  for(const f of body)for(let i=1;i<f.p.length-1;i++){
   const [a,b,c]=[f.p[0],f.p[i],f.p[i+1]],u=sub(b,a),v=sub(c,a);
   const steps=Math.max(1,Math.ceil(Math.max(mag(u),mag(v),dist(b,c))/.42));
   for(let j=0;j<=steps;j++)for(let k=0;k<=steps-j;k++){const p=add(a,add(mul(u,j/steps),mul(v,k/steps)));
-   outward=Math.max(outward,Math.min(...distances.map(fn=>fn(p))));samples++}
+   // Once one host is nearer than the known maximum, the remaining
+   // hosts cannot increase this sample's contribution to the maximum.
+   let nearest=Infinity;
+   for(const fn of distances){
+    nearest=Math.min(nearest,fn(p,outward));
+    if(nearest<=outward)break;
+   }
+   outward=Math.max(outward,nearest);
+   if(outward>maxOut||Math.max(inward,outward)+.3*inward+.8*score>=bestRank)return null;
+   samples++;
+  }
  }
  return {inwardDeviation:inward,outwardDeviation:outward,maxDeviation:Math.max(inward,outward),sampleSpacing:.42,samples}
 }
@@ -226,19 +277,24 @@ function solveShell(parts,solids,contours,retry,probe=false){
   }
  }
  const coarse=candidates.map(c=>{
-  const fn=distanceTo(c.body),inside=Math.max(...pts.map(fn));
-  if(inside>maxIn)return null;
+  // The maximum distance to a convex target occurs at a source vertex.
+  const fn=distanceTo(c.body);
+  let inside=0;
+  for(const p of pts){
+   inside=Math.max(inside,fn(p));
+   if(inside>maxIn)return null;
+  }
   const outside=Math.max(...c.body.filter(f=>!f.bottom).map(f=>Math.min(...distances.map(fn=>fn(mean(f.p))))));
-  return {...c,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
+  return {...c,inside,estimate:Math.max(inside,outside)+.3*inside+.8*c.score}
  }).filter(Boolean);
- const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,twin||relaxed?80:16),eligible=[];
+ const shortlist=coarse.sort((a,b)=>a.estimate-b.estimate).slice(0,twin||relaxed?80:16);
+ // Rank only improves when a fully validated shell wins. The running
+ // maximum deviation is a lower bound, so a later tie cannot displace it.
+ let bestRank=Infinity,best=null;
  for(const c of shortlist){
-  const deviation=sampleDeviation(c.body,pts,distances);
-  if(deviation.inwardDeviation>maxIn||deviation.outwardDeviation>maxOut)continue;
-  eligible.push({...c,deviation,rank:deviation.maxDeviation+.3*deviation.inwardDeviation+.8*c.score})
- }
- for(const c of eligible.sort((a,b)=>a.rank-b.rank)){
-  const {body,t,style,dv,df,deviation}=c,counts={};
+  const deviation=sampleDeviation(c.body,c.inside,distances,maxOut,c.score,bestRank);
+  if(!deviation)continue;
+  const {body,t,style,dv,df}=c,counts={};
   for(const [i,f] of body.entries()){
    const q=mean(f.p),residuals=solids.map(s=>Math.max(...s.map(g=>dot(sub(q,g.p[0]),g.n))));
    const id=parts[residuals.indexOf(Math.min(...residuals))].id;
@@ -261,8 +317,9 @@ function solveShell(parts,solids,contours,retry,probe=false){
   const actualBounds=bounds(body.flatMap(f=>f.p)),boundsChange=bb.map(([a,b],k)=>Math.max(Math.abs(actualBounds[k][0]-a),Math.abs(actualBounds[k][1]-b)));
   if(boundsChange.some(d=>d>eps))continue;
   if(water.basins||parts.some(p=>p.local.crownSlope?.actualPercent>0)&&water.flatFaces||!stocks(parts,faces,edges))continue;
-  return {body,info:{kind:'strict',panelSizes:c.sizes,template:t,method:style,counts,panels:faces.length,volumeChange:dv,footprintChange:df,...deviation,
+  bestRank=deviation.maxDeviation+.3*deviation.inwardDeviation+.8*c.score;
+  best={body,info:{kind:'strict',panelSizes:c.sizes,template:t,method:style,counts,panels:faces.length,volumeChange:dv,footprintChange:df,...deviation,
    containsInput:deviation.inwardDeviation<eps,moduleEdge,jointPitch,builtMedian:builtLengths[builtLengths.length>>1],limits:{inward:maxIn,outward:maxOut,relativeVolume:.13,relativeFootprint:.10},bounds:actualBounds,boundsChange}}
  }
- return null
+ return best
 }

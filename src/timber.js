@@ -44,8 +44,9 @@ export function timberStudy(model,material={}){
  const density=woodDensity(material);
  const rails=model.rails.rails.map(r=>sum(r.solid.valid?r.solid.pieces.map(solidMeasure):[],density));
  const posts=(model.postStudy?.posts??[]).map(p=>solidMeasure(p.surfaces));
- const total=sum([...rails,...posts],density);
- return {...total,density,rails,postMass:sum(posts,density).mass,missing:rails.filter(r=>!r.volume).length,
+ const members=model.opening?.members??[];
+ const total=sum([...rails,...posts,...members],density);
+ return {...total,density,rails,entryMass:sum(members,density).mass,postMass:sum(posts,density).mass,missing:rails.filter(r=>!r.volume).length,
   serviceMass:total.mass*(100+(material.to??17))/(100+(material.from??12))};
 }
 

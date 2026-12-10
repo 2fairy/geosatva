@@ -7,7 +7,7 @@ const turn=([x,y,z],a)=>[Math.cos(a)*x-Math.sin(a)*z,y,Math.sin(a)*x+Math.cos(a)
 const angle=n=>Math.atan2(n[2],n[0]);
 const shift=(p,d)=>[p[0]+d.x,p[1]+d.y,p[2]+d.z];
 const floor=d=>d.local.floor.map(p=>shift(p,d));
-export const ports=local=>local.faces.map((f,i)=>({...f,i})).filter(f=>f.kind==='half');
+export const ports=local=>local.faces.map((f,i)=>({...f,i})).filter(f=>f.kind==='half'||(local.system&&f.p.filter(p=>Math.abs(p[1])<EPS).length===2));
 function rotated(local,a){return {...local,floor:local.floor.map(p=>turn(p,a)),faces:local.faces.map(f=>({...f,n:turn(f.n,a),p:f.p.map(p=>turn(p,a))}))}}
 // Opposing winding, cyclic starting corner. Comparing every corner disallows
 // both one-edge contact and non-congruent, equal-perimeter outlines.

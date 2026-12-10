@@ -7,7 +7,8 @@ import {frameStudy} from '../src/frame-study.js';
 import {dot,sub} from '../src/geometry.js';
 
 test('Duet uses one stock size and seats incoming rails on both sides of the valley',()=>{
- const config=autoTower(makeDesign('duet'));
+ // Preserve the independent mass reference for the original roof without a wall belt.
+ const config=autoTower({...makeDesign('duet'),skirtHeight:0,autoSkirt:false});
  assert.equal(config.stock.compensate,false);
  const m=buildFrame(config);
  const rails=m.rails.rails,seams=rails.filter(r=>r.seam);

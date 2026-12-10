@@ -10,9 +10,38 @@ import {buildRails} from './rails.js';
 import {buildRailSolids} from './rail-ends.js';
 import {otherRailIntersections} from './rail-intersections.js';
 import {dot,sub} from './geometry.js';
-export function buildFrame(config,options){
+import {systemShell} from './system-shell.js';
+import {fitBelt} from './lower-belt.js';
+import {hd6Shape,hd6Size,raiseShell,trimShell} from './house-shell.js';
+import {measureBodies,sourceBody} from './free-exterior.js';
+function buildShell(config,options){
+ if(config.hd6Pair&&config.nodes.length===2&&config.system==='hexa'&&!config.customGrid){
+  const parts=layout(config),d=parts[1];
+  const joined=measureBodies(parts,parts.map(sourceBody),[{a:d.id,b:d.parent,kind:'overlap',depth:d.depth,offset:d.offset??0}],contours);
+  for(const f of joined.faces)if(f.trimmed){f.hd6Joint=true;delete f.hd6Type}
+  const m=strictExterior(joined,contours,{preview:true});
+  m.system='hexa';return m;
+ }
+ if(hd6Shape(config)){
+  const m=exterior(layout(config));
+  m.system='hexa';m.hd6=Object.keys(hd6Size).every(k=>Math.abs(m.dim[k]-hd6Size[k])<1e-6);
+  m.hd6Scale={x:m.dim.w/hd6Size.w,y:m.dim.h/hd6Size.h,z:m.dim.l/hd6Size.l};
+  m.strictPanels={complete:true,openEdges:0,missing:0,missingArea:0,affected:[],unified:[],count:m.faces.length};
+  return m;
+ }
+ if(config.system!=null&&config.system!=='hexa')return systemShell(config,options);
  const source=exterior(layout(config),config.strictPanels?{...options,preview:true}:options);
- const m=config.strictPanels?strictExterior(source,contours,options):source,study=buildRails(m,config.stock||{}),rails=study.rails;
+ const m=config.strictPanels?strictExterior(source,contours,options):source;
+ m.system='hexa';
+ return m;
+}
+export function buildFrame(config,options){
+ const m=frameAtHeight(config,options);
+ return fitBelt(m,config,height=>frameAtHeight({...config,skirtHeight:height},options));
+}
+function frameAtHeight(config,options){
+ const m=raiseShell(trimShell(buildShell(config,options),config.cutHeight??0,contours),config.skirtHeight??0,contours),study=buildRails(m,config.stock||{}),rails=study.rails;
+ m.design=config.design;
  const floors=new Map(m.parts.map(p=>[p.id,p.y]));
  for(const r of rails)r.floorY=m.freePlacement?0:Math.min(...r.owners.map(id=>floors.get(id)));
  const solids=buildRailSolids(rails);
@@ -84,6 +113,17 @@ export function buildFrame(config,options){
   j.passageClearance={...result,width,min:minPassageHeight}
  }
 
+ // A short seam fragment may be narrower than the stock. Try the next
+ // subdivision before changing any requested dimension or centre distance.
+ if(m.system!=='hexa'&&m.parts.length>1&&!options?.refine&&study.validation.invalid&&
+    m.parts.every(p=>p.dir!=='top')&&m.faces.length<1200){
+  try{
+   const next=frameAtHeight(config,{...options,refine:true});
+   const issues=frame=>frame.rails.rails.filter(railProblem).length;
+   if(next.rails.validation.invalid<study.validation.invalid&&issues(next)<issues(m)&&
+      m.joints.every(j=>!j.passageClearance?.ok||next.joints.find(k=>k.a===j.a)?.passageClearance?.ok))return next;
+  }catch(error){if(!(error instanceof RangeError))throw error}
+ }
  const extent=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
  for(const solid of [...solids.filter(s=>s.valid),...(m.postStudy?.posts??[])])for(const face of solid.surfaces)for(const p of face)for(let k=0;k<3;k++){
   extent[k][0]=Math.min(extent[k][0],p[k]);extent[k][1]=Math.max(extent[k][1],p[k]);

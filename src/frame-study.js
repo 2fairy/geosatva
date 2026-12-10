@@ -3,6 +3,7 @@
 import {timberStudy} from './timber.js';
 export function frameStudy(model,material) {
   const timber=timberStudy(model,material);
+  if(model.opening)return {...timber,upperMass:0,sites:[],resolved:false};
   const nodes = new Map();
   function vertex(p) {
     const key = p.map(x => Math.round(x * 1e6)).join('/');

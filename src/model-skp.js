@@ -1,3 +1,7 @@
+import {zomeSkin} from './zome-skin.js';
+import {frameAudit} from './frame-audit.js';
+import {serviceBays} from './lower-belt.js';
+import {constructionBase} from './construction-base.js';
 // The editor works in metres with Y up. SketchUp stores inches, with Z up.
 // A proper rotation keeps the handedness (and front/back of cut faces).
 import {add,mul,dist} from './geometry.js';
@@ -19,17 +23,20 @@ function body(group,surfaces,material){
 function cuts(s,side){
  return s.valid?s['end'+side+'Planes'].map(p=>({miter:p.miter,tilt:p.tilt,...(p.butt?{butt:true,mates:p.mates.map(i=>i+1),pointM:p.point}:{}),contactMM2:p.contactArea,neighbour:p.neighbour==null?null:p.neighbour+1})):[]
 }
-export function modelSKP(m,writer){
- const rails=m.rails.rails,posts=m.postStudy?.posts??[],panels=classifyPanels(m),labels=catalogue(m).items;
+export function modelSKP(m,writer,accessories){
+ const rails=m.rails.rails,posts=m.postStudy?.posts??[],panels=m.opening?new Map(m.faces.filter(f=>!f.bottom).map(f=>[f.faceKey,{}])):classifyPanels(m),labels=catalogue(m).items;
  const create=writer.createVff??writer.create;
- const b=create(data({railCount:rails.length,panelCount:panels.size,postCount:posts.length,
+ const audit=frameAudit(m),checks=new Map(audit.rows.map(r=>[r.index,r]));
+ const checked=index=>{const r=checks.get(index);return {mark:r.mark,geometryIssues:r.issues.join(' · '),geometryContacts:JSON.stringify(r.contacts.map(i=>checks.get(i).mark))}};
+ const b=create(data({geometryMembers:audit.rows.length,geometryWarnings:audit.bad,railCount:rails.length,panelCount:panels.size,postCount:posts.length,
   ...(m.postStudy?.type==='tower'?{postType:'tower',postStatus:m.postStudy.status,postReason:m.postStudy.reason??''}:{}),
   missingPanels:m.strictPanels?.missing??0,geometryCheckedOnly:1,
-  validation:JSON.stringify(m.rails.validation),dimensionsM:JSON.stringify(m.dim),
+  validation:JSON.stringify(m.opening?{opening:true,verified:false}:m.rails.validation),dimensionsM:JSON.stringify(m.dim),
   unified:JSON.stringify(m.strictPanels?.unified??[])}));
  if(!writer.createVff)b.setDocumentOptions?.({lengthUnit:2,lengthPrecision:1});
  const wood=b.addMaterial('Дерево',[222,155,78]),warning=b.addMaterial('Проверить стык',[220,82,48]);
  const shell=b.addMaterial('Оболочка',[113,177,151],{opacity:.25}),support=b.addMaterial('Стойки',[151,102,56]);
+ const glass=m.glassCells?.size||m.opening?.fillings?.some(q=>q.material==='glass')?b.addMaterial('Стекло',[137,202,223],{opacity:.42}):null;
  const timber=b.addLayer('Рейки'),skin=b.addLayer('Панели',{hidden:true});
  const axes=rails.some(r=>!r.solid.valid)?b.addLayer('Оси непостроенных реек',{color:[220,82,48]}):null;
  const supports=posts.length?b.addLayer('Стойки'):null;
@@ -40,8 +47,8 @@ export function modelSKP(m,writer){
   if(span>0)b.setCamera(skp(add(mid,mul([.94,.82,1.24],span))),skp(mid),{up:[0,0,1],fov:42})
  }
  for(const r of rails){
-  const s=r.solid,number=r.index+1,issue=railProblem(r),name=(s.valid?'Рейка ':'Ось рейки ')+number;
-  const attributes={type:'rail',number,status:!s.valid?'axis-only':issue?'review':'ok',
+  const s=r.solid,number=r.index+1,issue=checks.get(r.index).issues.length>0||railProblem(r),name=(s.valid?'Рейка ':'Ось рейки ')+number;
+  const attributes={...checked(r.index),type:'rail',number,status:!s.valid?'axis-only':issue?'review':'ok',
    ...(r.edgewise?{edgewise:1,blankWidthMM:r.bundle?.width??r.depth,blankDepthMM:r.bundle?.depth??r.width}:{}),
    ...(r.bundle?{memberCount:3,pieceLengthsMM:JSON.stringify(r.pieceLengths??[]),fastenersChecked:0}:{}),
    owners:r.owners.join(','),widthMM:r.width,depthMM:r.depth,axisLengthMM:dist(r.a,r.b)*1000,
@@ -61,21 +68,60 @@ export function modelSKP(m,writer){
    else g.addPolyline([skp(r.a),skp(r.b)])
   },{name,layer:s.valid?timber:axes,...data(attributes)})
  }
+ const skinGeometry=zomeSkin(m,new Set(m.opening?.excludedCells??[]));
+ if(skinGeometry.flashing.length)b.addGroup(g=>body(g,skinGeometry.flashing,shell),{name:'ZOME · капельники, колпак и накладки',layer:skin});
  const outlines=new Map();
  for(const f of m.faces)if(!f.bottom&&!outlines.has(f.faceKey))outlines.set(f.faceKey,{f,edges:[]});
  for(const e of m.edges)for(const key of e.signature.split(','))outlines.get(key)?.edges.push(e);
  let i=0;
  for(const [faceKey,{f,edges}] of outlines){
-  const label=labels[i++].group,entry=panels.get(faceKey);
+  const item=labels[i++],label=item.group,entry=panels.get(faceKey),finish=item.glass?glass:shell;
   // One native face per panel. No fan diagonals, internal CSG edges or floor.
-  const ring=entry?.outline??singleLoop(edges,f.n);
+  if(m.opening){
+   const fragments=m.faces.filter(q=>q.faceKey===faceKey&&!q.bottom);
+   b.addGroup(g=>{for(const q of fragments)surface(g,skinGeometry.panels.get(q.faceKey)?.p??q.p,finish)},
+    {name:'Панель '+i+' · '+label,layer:skin,...data({type:'panel',number:i,label,faceKey,glazed:Number(item.glass)})});
+   continue;
+  }
+  const ring=skinGeometry.panels.get(faceKey)?.p??entry?.outline??singleLoop(edges,f.n);
   if(!ring?.length)throw Error('Не удалось восстановить контур панели '+label);
-  b.addGroup(g=>surface(g,ring,shell),{name:'Панель '+i+' · '+label,layer:skin,
-   ...data({type:'panel',number:i,label,faceKey,family:f.kind,owner:f.id,corners:ring.length})})
+  b.addGroup(g=>surface(g,ring,finish),{name:'Панель '+i+' · '+label,layer:skin,
+   ...data({type:'panel',number:i,label,faceKey,glazed:Number(item.glass),family:f.kind,owner:f.id,corners:ring.length})})
+ }
+ if(m.opening){
+  const layer=b.addLayer('Каркас входа');
+  if(m.opening.fillings?.length){
+   const door=b.addLayer('Заполнение входа'),metal=b.addMaterial('Фурнитура',[90,95,101]);
+   for(const q of m.opening.fillings)b.addGroup(g=>body(g,q.surfaces,q.material==='glass'?glass:q.material==='steel'?metal:wood),
+    {name:q.name,layer:door,...data({type:'filling',finish:q.material})});
+  }
+  for(const [i,part] of m.opening.members.entries())b.addGroup(g=>body(g,part.surfaces,checks.get(-i-1).issues.length?warning:wood),{
+   name:part.name,layer,...data({...checked(-i-1),type:'entry',volumeM3:part.volume})});
+  for(const [i,faces] of m.opening.skins.entries())b.addGroup(g=>body(g,faces,shell),{
+   name:i?'Козырёк':'Откосы входа',layer:skin});
  }
  for(const [i,p] of posts.entries()){
   b.addGroup(g=>body(g,p.surfaces,support),{name:'Стойка '+(i+1),layer:supports,
-   ...data({type:'post',number:i+1,owner:p.owner,...(p.tower!=null?{tower:p.tower,floorMM:p.base[1]*1000}:{}),rail:p.railIndex+1,widthMM:p.width,depthMM:p.depth,heightMM:p.height*1000,contactMM2:p.contactArea})})
+   ...data({...checked(-1-i-(m.opening?.members.length??0)),type:'post',number:i+1,owner:p.owner,...(p.tower!=null?{tower:p.tower,floorMM:p.base[1]*1000}:{}),rail:p.railIndex+1,widthMM:p.width,depthMM:p.depth,heightMM:p.height*1000,contactMM2:p.contactArea})})
+ }
+ if(m.lowerBelt?.reserve){
+  const zone=b.addLayer('Юбка · резерв под коммуникации',{hidden:true}),tone=b.addMaterial('Резерв',[70,162,210],{opacity:.5});
+  for(const bay of serviceBays(m))if(bay.outline.length)b.addGroup(g=>surface(g,bay.outline,tone),
+   {name:'Резерв · '+bay.key,layer:zone,...data({type:'service-zone',faceKey:bay.key,heightMM:m.lowerBelt.reserve*1000})});
+ }
+ if(accessories){
+  const base=constructionBase(m,accessories);
+  const tags=new Map(),steel=b.addMaterial('Сталь основания',[80,89,95]),floor=b.addMaterial('Пол',[178,177,170]);
+  for(const part of base.parts){
+   const {id,name,kind,thickness,surfaces}=part;
+   if(!tags.has(name))tags.set(name,b.addLayer('Основание · '+name));
+   const material=kind==='layer'?floor:kind==='pile'||kind==='cap'?steel:wood;
+   b.addGroup(g=>body(g,surfaces,material),{name:id+' · '+name,layer:tags.get(name),
+    ...data({type:kind,id,thicknessMM:thickness*1000,geometryStudy:1,
+     ...(part.terrace?{terrace:1,...(part.width?{widthMM:part.width*1000}:{})}:{}),
+     ...(part.sector?{sector:part.sector,row:part.row,profile:part.type}:{}),
+     ...(part.length?{lengthMM:part.length*1000}:{})})});
+  }
  }
  return b.toBytes()
 }

@@ -1,3 +1,5 @@
+import {tubeSizes} from './profile-estimate.js';
+import {normalizeAccessories} from './accessory-state.js';
 import {migrateComposition} from './design-state.js';
 import {materialDefaults,woods} from './timber.js';
 import {areaSetting,grids} from './modular-shell.js';
@@ -23,6 +25,7 @@ export function restoreScene(saved){
       && composition.nodes?.length >= 1 && composition.nodes.length <= 8
       && composition.nodes.every((n, i) => Number.isSafeInteger(n.id) && n.id>0 && !composition.nodes.slice(0,i).some(p=>p.id===n.id)
         && [n.shiftX,n.shiftZ,n.fixedYaw].every(v=>v==null||Number.isFinite(v))
+        && (n.frontBay==null||Number.isFinite(n.frontBay)&&n.frontBay>0&&n.frontBay<=5)
         && (n.fitGrid==null||templates.has(n.fitGrid))
         && (n.bearing == null || Number.isFinite(n.bearing) && Math.abs(n.bearing) <= 180)
         && (n.depth == null || Number.isFinite(n.depth))
@@ -31,6 +34,12 @@ export function restoreScene(saved){
         && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
     const c = {...composition,freePlacement:true,strictPanels:true};
+    if(c.serviceHeight!=null&&(!Number.isFinite(c.serviceHeight)||c.serviceHeight<0||c.serviceHeight>3))throw new Error('Invalid service reserve');
+    if(c.autoSkirt!=null&&typeof c.autoSkirt!=='boolean')throw new Error('Invalid skirt mode');
+    if(c.cutHeight!=null&&(!Number.isFinite(c.cutHeight)||c.cutHeight<0||c.cutHeight>1.5||c.nodes.some(p=>p.dir!=='top'&&p.h<=c.cutHeight)))throw new Error('Invalid lower cut');
+    if(c.skirtHeight!=null&&(!Number.isFinite(c.skirtHeight)||c.skirtHeight<0||c.skirtHeight>3))throw new Error('Invalid skirt height');
+    if(c.system!=null && !['hexa','tria','zome'].includes(c.system))throw new Error('Invalid dome system');
+    if(c.accessories!=null)c.accessories=normalizeAccessories(c.accessories);
     if(c.maxCellArea!=null)c.maxCellArea=areaSetting(c.maxCellArea);
     c.serial = Math.max(Number.isInteger(c.serial) ? c.serial : 1, ...c.nodes.map(n => n.id));
     const valid = (value, min, max, fallback) => Number.isFinite(value) && value >= min && value <= max ? value : fallback;
@@ -41,6 +50,8 @@ export function restoreScene(saved){
       compensate: c.stock?.compensate === true
     };
     const material={...materialDefaults};
+    const tube=saved.material?.tube;
+    if(tubeSizes.includes(tube?.size)&&['steel','aluminium'].includes(tube.kind))material.tube={kind:tube.kind,size:tube.size};
     for (const [k, hi] of Object.entries({from: 30, to: 30, kw: .8, kt: .8, kl: .1}))
       material[k] = valid(saved.material?.[k], k === 'from' || k === 'to' ? 5 : 0, hi, materialDefaults[k]);
     if(Object.hasOwn(woods,saved.material?.species))material.species=saved.material.species;

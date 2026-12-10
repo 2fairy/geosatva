@@ -25,9 +25,16 @@ export function placeFreeSide(parent,part,bearing=0){
  const theta=bearing*rad,normal=[Math.cos(theta),0,Math.sin(theta)],tangent=[-normal[2],0,normal[0]];
  const parentPort=facingPort(parent.local,normal),portalNormal=horizontal(parentPort.n);
  const against=mul(portalNormal,-1),childPort=facingPort(part.local,against);
- const turn=turnBy(part.fixedYaw??(heading(against)-heading(childPort.n)));
+ // Circular and elliptical systems keep their axes aligned when the grid changes.
+ const axial=part.local.system!=null;
+ const turn=turnBy(part.fixedYaw??(axial?0:heading(against)-heading(childPort.n)));
  const anchor=add([parent.x,parent.y,parent.z],groundCenter(parentPort));
- const nominal=sub(anchor,turn(groundCenter(childPort)));
+ let nominal=sub(anchor,turn(groundCenter(childPort)));
+ if(axial){
+  const reach=ring=>Math.max(...ring.map(p=>dot(p,normal)));
+  const span=reach(parent.local.floor)+reach(part.local.floor.map(turn));
+  nominal=add([parent.x,parent.y,parent.z],mul(normal,span));
+ }
  const depth=travel(part.depth),offset=travel(part.offset);
  const [x,y,z]=add([travel(part.shiftX),0,travel(part.shiftZ)],add(nominal,add(mul(normal,-depth),mul(tangent,offset))));
  return {...part,local:rotate(part.local,turn),x,y,z,joint:'free',actualBearing:heading(portalNormal)/rad,

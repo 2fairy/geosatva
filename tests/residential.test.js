@@ -14,7 +14,9 @@ for(const [id,title] of [...designs,...archivedDesigns])test('Жилой мас�
   assert.equal(m.rails.effectiveDepth,45);
   for(const key of ['invalid','clashes','noContact','unsupportedEnds','affectedSeams'])
    assert.equal(m.rails.validation[key],0,key);
-  assert.equal(m.drainage.counts.problemFaces,0);
+  // The actual HD6 has a horizontal crown. Retain the drainage warning.
+  assert.equal(m.drainage.counts.problemFaces,m.hd6Scale?1:0);
+  if(m.hd6Scale){assert.equal(m.drainage.counts.flatFaces,1);assert.equal(m.drainage.counts.basins,0)}
  }
  const obstacles=m.rails.rails.concat((m.postStudy?.posts??[]).map(solid=>({solid})));
  for(const part of m.parts){

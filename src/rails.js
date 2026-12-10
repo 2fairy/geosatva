@@ -96,18 +96,20 @@ export function railSection(edge, faces, width, depth) {
  return profile;
 }
 
-function medianHexSide(faces) {
- const lengths = faces.filter(f => f.kind === 'hex').flatMap(f => f.p.map((p, i) => dist(p, f.p[(i + 1) % f.p.length]))).sort((a, b) => a - b);
+function medianSide(faces,kind='hex') {
+ const lengths = faces.filter(f => f.kind === kind).flatMap(f => f.p.map((p, i) => dist(p, f.p[(i + 1) % f.p.length]))).sort((a, b) => a - b);
  if (!lengths.length) return null;
  const half = Math.floor(lengths.length / 2);
  return (lengths[half] + lengths[Math.floor((lengths.length - 1) / 2)]) / 2;
 }
 let baseline;
 
-function stockFor(parts, options) {
- baseline ??= medianHexSide(modularShell(defaults.w, defaults.l, defaults.h, 1).faces);
+function stockFor({parts,system}, options) {
+ baseline ??= medianSide(modularShell(defaults.w, defaults.l, defaults.h, 1).faces);
  return Object.fromEntries(parts.map(part => {
-  const median = medianHexSide(part.local.faces);
+  // Compare full cell edges to the same physical reference across systems.
+  const kind=system==='tria'?'triangle':system==='zome'?'diamond':'hex';
+  const median = medianSide(part.local.faces,kind);
   const scale = options.proportional && median ? median / baseline : 1;
   return [part.id, {width: options.width * scale, depth: options.depth * scale, scale}];
  }));
@@ -179,7 +181,7 @@ function summary(rails, stock) {
 export function buildRails(model, settings = {}) {
  const options = {...DEFAULT_RAIL_STOCK, ...settings};
  if (![options.width, options.depth].every(x => Number.isFinite(x) && x > 0)) throw new RangeError('Сечение рейки должно быть положительным');
- const stock = stockFor(model.parts, options);
+ const stock = stockFor(model, options);
  // One blank for the whole editor assembly, even when scaling with edge length.
  if(model.strictPanels && options.proportional && model.parts.length>1){
   const scale=Math.max(...Object.values(stock).map(s=>s.scale));

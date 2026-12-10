@@ -17,3 +17,20 @@ test('reject unrelated, corrupt and unsupported files',()=>{
  c.nodes[1].id=1;
  assert.throws(()=>readProject(projectFile({c})));
 });
+
+test('project restores system, glass and entrance, rejecting incompatible combinations',()=>{
+ const c=makeDesign('home');
+ c.system='zome';
+ c.glazing={layout:'zome/5',cells:[1,3]};
+ c.accessories={deck:1.7,entry:'round',side:'left',canopy:true,ramp:true,rampLength:6,rampWidth:1.2,heatedFloor:false};
+ const read=()=>readProject(projectFile({c,active:1,material:materialDefaults})).c;
+ assert.deepEqual(read().accessories,c.accessories);
+ assert.deepEqual(read().glazing,c.glazing);
+ assert.equal(read().system,'zome');
+ c.accessories.deck=-8;
+ assert.equal(read().accessories.deck,0);
+ c.nodes=makeDesign('duet').nodes;
+ assert.equal(read().nodes.length,2);
+ c.system='unknown';
+ assert.throws(read,/Invalid dome system/);
+});

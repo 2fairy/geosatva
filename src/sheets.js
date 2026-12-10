@@ -2,7 +2,7 @@
 import {sub,dot,cross,unit,dist,mean} from './geometry.js';
 import {singleLoop,cornerFamily} from './panel-outline.js';
 export function catalogue(m){
- const items=new Map();for(const f of m.faces){if(f.bottom)continue;let p=items.get(f.faceKey);if(!p){p={owner:f.id,kind:f.kind,n:f.n,fragments:[],edges:[]};items.set(f.faceKey,p)}p.fragments.push(f.p)}
+ const items=new Map();for(const f of m.faces){if(f.bottom)continue;let p=items.get(f.faceKey);if(!p){p={faceKey:f.faceKey,glass:!!m.glassCells?.has(f.faceKey),owner:f.id,kind:f.kind,n:f.n,fragments:[],edges:[]};items.set(f.faceKey,p)}p.fragments.push(f.p)}
  for(const e of m.edges)for(const id of e.signature.split(','))items.get(id)?.edges.push(e);
  const groups=new Map();
  for(const [id,p] of items){
@@ -10,7 +10,7 @@ export function catalogue(m){
  if(p.kind==='transition')p.family=cornerFamily(ring,p.n);
  if(ring){const tokens=ring.map((v,i)=>{const a=sub(ring[(i+ring.length-1)%ring.length],v),b=sub(ring[(i+1)%ring.length],v);
  return Math.round(dist(v,ring[(i+1)%ring.length])*1e6)+':'+Math.round(Math.atan2(dot(cross(a,b),p.n),dot(a,b))*1e7)});
- const cycle=tokens.map((_,i)=>tokens.slice(i).concat(tokens.slice(0,i)).join('|'));sig=p.kind+'/'+cycle.sort()[0];
+ const cycle=tokens.map((_,i)=>tokens.slice(i).concat(tokens.slice(0,i)).join('|'));sig=(p.glass?'glass/':'')+p.kind+'/'+cycle.sort()[0];
  p.edges=ring.map((a,i)=>{const b=ring[(i+1)%ring.length],u=sub(a,ring[(i+ring.length-1)%ring.length]),v=sub(b,a);return {a,b,angle:180-Math.atan2(dot(cross(u,v),p.n),dot(u,v))*180/Math.PI}})
  }
  let g=groups.get(sig);if(!g){g={label:'М'+String(groups.size+1).padStart(2,'0'),sample:p,items:[]};groups.set(sig,g)}p.group=g.label;g.items.push(p)
