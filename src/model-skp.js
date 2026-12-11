@@ -4,7 +4,7 @@ import {serviceBays} from './lower-belt.js';
 import {constructionBase} from './construction-base.js';
 // The editor works in metres with Y up. SketchUp stores inches, with Z up.
 // A proper rotation keeps the handedness (and front/back of cut faces).
-import {add,mul,dist} from './geometry.js';
+import {add,mul,dist,mag,cross,sub} from './geometry.js';
 import {catalogue} from './sheets.js';
 import {classifyPanels} from './strict-panels.js';
 import {singleLoop} from './panel-outline.js';
@@ -18,7 +18,12 @@ const surface=(group,points,material)=>group.addFace(points.map(skp),{material,b
 function body(group,surfaces,material){
  const verts=[];
  const weld=p=>{const q=verts.find(q=>dist(p,q)<1e-8);if(q)return q;verts.push(p);return p};
- for(const face of surfaces)surface(group,face.map(weld),material)
+ for(const face of surfaces){
+  const ring=[...new Set(face.map(weld))];
+  if(ring.length<3)continue;
+  const normal=ring.slice(2).reduce((n,p,i)=>add(n,cross(sub(ring[i+1],ring[0]),sub(p,ring[0]))),[0,0,0]);
+  if(mag(normal)>1e-12)surface(group,ring,material);
+ }
 }
 function cuts(s,side){
  return s.valid?s['end'+side+'Planes'].map(p=>({miter:p.miter,tilt:p.tilt,...(p.butt?{butt:true,mates:p.mates.map(i=>i+1),pointM:p.point}:{}),contactMM2:p.contactArea,neighbour:p.neighbour==null?null:p.neighbour+1})):[]
@@ -76,17 +81,19 @@ export function modelSKP(m,writer,accessories){
  let i=0;
  for(const [faceKey,{f,edges}] of outlines){
   const item=labels[i++],label=item.group,entry=panels.get(faceKey),finish=item.glass?glass:shell;
+  const wall=f.firstFloor?{firstFloor:1,wallBay:f.wallBay,host:f.host}:{};
+  const name=(f.firstFloor?'Панель этажа ':'Панель ')+i+' · '+label;
   // One native face per panel. No fan diagonals, internal CSG edges or floor.
   if(m.opening){
    const fragments=m.faces.filter(q=>q.faceKey===faceKey&&!q.bottom);
    b.addGroup(g=>{for(const q of fragments)surface(g,skinGeometry.panels.get(q.faceKey)?.p??q.p,finish)},
-    {name:'Панель '+i+' · '+label,layer:skin,...data({type:'panel',number:i,label,faceKey,glazed:Number(item.glass)})});
+    {name,layer:skin,...data({...wall,type:'panel',number:i,label,faceKey,glazed:Number(item.glass)})});
    continue;
   }
   const ring=skinGeometry.panels.get(faceKey)?.p??entry?.outline??singleLoop(edges,f.n);
   if(!ring?.length)throw Error('Не удалось восстановить контур панели '+label);
-  b.addGroup(g=>surface(g,ring,finish),{name:'Панель '+i+' · '+label,layer:skin,
-   ...data({type:'panel',number:i,label,faceKey,glazed:Number(item.glass),family:f.kind,owner:f.id,corners:ring.length})})
+  b.addGroup(g=>surface(g,ring,finish),{name,layer:skin,
+   ...data({...wall,type:'panel',number:i,label,faceKey,glazed:Number(item.glass),family:f.kind,owner:f.id,corners:ring.length})})
  }
  if(m.opening){
   const layer=b.addLayer('Каркас входа');
@@ -105,7 +112,7 @@ export function modelSKP(m,writer,accessories){
    ...data({...checked(-1-i-(m.opening?.members.length??0)),type:'post',number:i+1,owner:p.owner,...(p.tower!=null?{tower:p.tower,floorMM:p.base[1]*1000}:{}),rail:p.railIndex+1,widthMM:p.width,depthMM:p.depth,heightMM:p.height*1000,contactMM2:p.contactArea})})
  }
  if(m.lowerBelt?.reserve){
-  const zone=b.addLayer('Юбка · резерв под коммуникации',{hidden:true}),tone=b.addMaterial('Резерв',[70,162,210],{opacity:.5});
+  const zone=b.addLayer(m.firstFloor?'Первый этаж · резерв под коммуникации':'Юбка · резерв под коммуникации',{hidden:true}),tone=b.addMaterial('Резерв',[70,162,210],{opacity:.5});
   for(const bay of serviceBays(m))if(bay.outline.length)b.addGroup(g=>surface(g,bay.outline,tone),
    {name:'Резерв · '+bay.key,layer:zone,...data({type:'service-zone',faceKey:bay.key,heightMM:m.lowerBelt.reserve*1000})});
  }
@@ -115,7 +122,7 @@ export function modelSKP(m,writer,accessories){
   for(const part of base.parts){
    const {id,name,kind,thickness,surfaces}=part;
    if(!tags.has(name))tags.set(name,b.addLayer('Основание · '+name));
-   const material=kind==='layer'?floor:kind==='pile'||kind==='cap'?steel:wood;
+   const material=kind==='layer'||part.wet===true?floor:kind==='pile'||kind==='cap'?steel:wood;
    b.addGroup(g=>body(g,surfaces,material),{name:id+' · '+name,layer:tags.get(name),
     ...data({type:kind,id,thicknessMM:thickness*1000,geometryStudy:1,
      ...(part.terrace?{terrace:1,...(part.width?{widthMM:part.width*1000}:{})}:{}),

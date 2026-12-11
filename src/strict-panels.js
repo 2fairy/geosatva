@@ -108,10 +108,17 @@ export function classifyPanels(m){
   if(first.floorTrim&&first.trimmed&&first.kind==='cut'&&pts.filter(p=>Math.abs(p[1]-lift)<eps).length===2){
    result.set(key,{allowed:true,corners,family:'cut',outline:pts,reason:null});continue;
   }
+  if(first.firstFloor){
+   const sides=m.system==='hexa'?6:m.system==='zome'?4:3;
+   const cap=sides===6&&corners===5&&[0,lift].some(y=>pts.filter(p=>Math.abs(p[1]-y)<eps).length===2);
+   const valid=(corners===3||corners===sides||cap)&&Math.abs(n[1])<eps&&pts.every(p=>p[1]>=-eps&&p[1]<=lift+eps);
+   if(!valid){fail('wall',corners);continue}
+   result.set(key,{allowed:true,corners,family:'wall',outline:pts,reason:null});continue;
+  }
   if(first.skirt){
    const valid=lift>0&&corners===4&&Math.abs(n[1])<eps&&pts.every((p,i)=>{
     const q=pts[(i+1)%4];
-    return (Math.abs(p[1])<eps||Math.abs(p[1]-lift)<eps)&&
+    return p[1]>=-eps&&p[1]<=lift+eps&&
      (Math.abs(p[1]-q[1])<eps||Math.hypot(p[0]-q[0],p[2]-q[2])<eps);
    });
    if(!valid){fail('skirt',corners);continue}

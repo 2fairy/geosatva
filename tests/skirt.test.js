@@ -55,3 +55,27 @@ for(const system of ['hexa','tria','zome'])test('separate cut and wall elevation
  assert.throws(()=>readProject(projectFile({c:{...c,skirtHeight:-.1},active:1})));
  assert.throws(()=>readProject(projectFile({c:{...c,cutHeight:9},active:1})));
 });
+
+test('nominal HD6 belt reproduces the reference cassette corners and handed marks',async()=>{
+ const {hd6Reference}=await import('../src/hd6-reference.js');
+ const r=hd6Reference(),m=buildFrame(makeDesign('hd6'));
+ const skirt=m.faces.filter(f=>f.skirt);
+ for(const panel of r.belt){
+  const vertices=panel.p.map(([x,y,z])=>[x,y+r.sectionHeight,z]);
+  const matches=skirt.filter(f=>f.hd6Type===panel.type&&vertices.every(p=>f.p.some(q=>dist(p,q)<1e-7)));
+  assert.equal(matches.length,1,panel.type);
+ }
+});
+
+test('high skirt uses the fewest shared horizontal courses that fit the panel area',()=>{
+ const c=makeDesign('hd6'),m=buildFrame({...c,skirtHeight:2.4,maxCellArea:1.82});
+ const cells=m.faces.filter(f=>f.skirt),classes=classifyPanels(m);
+ assert.equal(cells.length,30);
+ for(const f of cells){
+  assert.ok(classes.get(f.faceKey)?.allowed);
+  assert.equal(f.hd6Type,undefined);
+  assert.ok(dist(f.p[0],f.p[1])*dist(f.p[1],f.p[2])<=1.82+1e-8);
+ }
+ assert.ok(m.lowerBelt.panels.every(p=>Math.abs(p.height-1.2)<1e-7));
+ assert.ok(m.lowerBelt.panels.some(p=>p.bottom>1&&p.clear?.bottom>=p.bottom));
+});

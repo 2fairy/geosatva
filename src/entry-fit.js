@@ -37,7 +37,8 @@ export function fitEntrance(anchor,options,stock,faces,materials,porch,faceted){
  const margin=(stock.width??95)/1000,depth=(stock.depth??45)/1000;
  const adaptive=(system==='tria'||system==='zome')&&faces.length>0;
  const allowance=options.canopy&&options.canopyWidth!=null?options.canopyWidth-width-2*margin:Infinity;
- const wide=adaptive&&!faceted&&!porch&&options.leaf!=='open'&&allowance>=.2;
+ const hexaBay=system==='hexa'&&faces.length>0;
+ const wide=(hexaBay||adaptive||stock.firstFloor||(stock.skirtHeight??0)>.8)&&!faceted&&(hexaBay||!porch)&&options.leaf!=='open'&&allowance>=.2;
  // Use a single lower facet whenever both jambs and useful glazing fit.
  const spare=(anchor.seat?.available??0)-width-2*margin-.002;
  const sizes=wide?[Math.min(.42,allowance,spare>=.2?spare:Infinity),.2,0]:[0];
@@ -50,6 +51,12 @@ export function fitEntrance(anchor,options,stock,faces,materials,porch,faceted){
    edges=reveals(faces,cut);
   }
   if(!edges)continue;
+  if(side&&porch&&hexaBay){
+   // A sidelight can extend along one facade bay. Across the re-entrant
+   // junction between domes it would carry the flat canopy through a rib.
+   const seats=new Set(edges.map(edge=>edge.faceKey));
+   if(new Set(faces.filter(face=>seats.has(face.faceKey)).map(face=>face.id)).size>1)continue;
+  }
   const depths=edges.flatMap(({a,b})=>[a[2],b[2]]);
   const seat=depths.length?T.MathUtils.clamp((Math.min(...depths)+Math.max(...depths))/2,-.36,.16):0;
   // Keep the back face of a straight jamb outside the projecting wall

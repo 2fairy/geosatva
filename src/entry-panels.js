@@ -22,7 +22,7 @@ export function panelSet(material,vertical=false){
    joints.get(key).count++;joints.get(key).kinds.add(kind);
   });
  }
- function finish(parent,contact,innerTrim){
+ function finish(parent,contact,innerTrim,showEdge){
   for(const {p,q,length,count,kinds} of joints.values()){
    if(count>1&&kinds.size===1)continue;
    for(const kind of kinds)panels.get(kind).edges.push({a:p.toArray(),b:q.toArray(),length});
@@ -30,7 +30,7 @@ export function panelSet(material,vertical=false){
   const rings=faces.map(points=>{
    const borders=points.map((p,i)=>{
     const {count,kinds}=joints.get(edgeKey(p,points[(i+1)%3]));
-    return count===1||kinds.size>1;
+    return (count===1||kinds.size>1)&&(!showEdge||showEdge(p,points[(i+1)%3]));
    });
    const n=new T.Triangle(...points).getNormal(new T.Vector3());
    if(!vertical&&n.y<0){n.negate();points.reverse();[borders[0],borders[1]]=[borders[1],borders[0]]}

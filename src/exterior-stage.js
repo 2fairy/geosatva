@@ -12,7 +12,7 @@ import {makeClearing,lightScene} from './clearing.js';
 import {facadeProfile} from './facade-profile.js';
 import {softwood,cladding} from './exterior-materials.js';
 import {buildFurniture} from './furniture-preview.js';
-import {deckPlan,deckMaterials,deckGround} from './deck.js';
+import {contains,deckPlan,deckMaterials,deckGround} from './deck.js';
 import {cutMesh,locateEntry,revealDepth} from './entry-cut.js';
 import {buildEntry} from './entry-preview.js';
 import {Stage} from './scene.js';
@@ -193,11 +193,15 @@ export class ExteriorStage extends Stage{
    this.plans=deckPlan(this.model,this.accessories?.deck);
    if(this.plans.length){
     this.deckFinishes??=deckMaterials(this.texture);
-    const base=constructionBase(this.model,{...this.accessories,deck:this.plans[0].width},this.plans);
-    this.deck=baseMeshes(base,this.deckFinishes);
     this.entryPreview=buildEntry(this.plans,this.accessories,{
      ...this.deckFinishes,beam:this.postWood??this.deckFinishes.beam,skin:this.fills[0],profile:this.roofProfile??this.profileMaterial,entryProfile:this.entryProfile,innerTrim:this.innerTrim,trim:this.trim,glass:this.fills[2],lining:this.lining
-    },this.model.faces,{system:this.model.system,hd6:this.model.hd6,hd6Scale:this.model.hd6Scale,skirtHeight:this.model.skirtHeight,width:this.model.rails.settings?.width,depth:this.model.rails.effectiveDepth});
+    },this.model.faces,{system:this.model.system,hd6:this.model.hd6,hd6Scale:this.model.hd6Scale,firstFloor:this.model.firstFloor,skirtHeight:this.model.skirtHeight,width:this.model.rails.settings?.width,depth:this.model.rails.effectiveDepth});
+    const base=constructionBase(this.model,{...this.accessories,deck:this.plans[0].width},this.plans,this.entryPreview?.userData);
+    if(base.vestibuleFloors.length){
+     this.entryPreview.userData.floorBeyondDeck=base.vestibuleFloors.some(part=>part.p.some(([x,,z])=>
+      !this.plans.some(plan=>contains(plan.rim,new T.Vector2(x,z)))));
+    }
+    this.deck=baseMeshes(base,this.deckFinishes);
     this.portal=this.entryPreview?.userData.portal;
     if(this.portal)this.group.add(this.portal);
     if(this.entryPreview)this.deck.add(this.entryPreview);
@@ -411,7 +415,58 @@ export class ExteriorStage extends Stage{
    inner.receiveShadow=inner.castShadow=true;
    interior.add(inner);
   }
+  // Follow the inner surface through sloping starter panels and mitred corners.
+  const addSkirt=(polygons,localEntry)=>{
+  const skirt=[];
+  for(let polygon of polygons){
+   for(const [level,sign] of [[-.004,1],[.045,-1]]){
+    const clipped=[];
+    polygon.forEach((a,i)=>{
+     const b=polygon[(i+1)%polygon.length];
+     if(sign*(a[1]-level)>=0)clipped.push(a);
+     if((a[1]-level)*(b[1]-level)<0){
+      const t=(level-a[1])/(b[1]-a[1]);
+      clipped.push(a.map((x,j)=>x+t*(b[j]-x)));
+     }
+    });
+    polygon=clipped;
+   }
+   if(localEntry?.userData.reference && polygon.length>=3){
+    for(const [i,a] of polygon.entries()){
+     const b=polygon[(i+1)%polygon.length];
+     if(Math.abs(a[1])>1e-6||Math.abs(b[1])>1e-6)continue;
+     // Bridge the 107 mm starter-ring recess at the HD6 insert feet.
+     // Preserve jamb width: both ends keep the same transverse coordinate.
+     if(Math.abs(a[0]-b[0])<1e-7)continue;
+     const lip=[a,b].map(([x,,z])=>[x,.001,z]);
+     const back=lip.map(([x,y,z])=>[x,y,z-.107]);
+     skirt.push(...lip[0],...lip[1],...back[1],...lip[0],...back[1],...back[0]);
+    }
+   }
+   for(let j=2;j<polygon.length;j++)skirt.push(...polygon[0],...polygon[j-1],...polygon[j]);
+  }
+  if(skirt.length){
+   const geo=new T.BufferGeometry();
+   geo.setAttribute('position',new T.Float32BufferAttribute(skirt,3));
+   this.skirtFinish??=new T.MeshBasicMaterial({color:0x313336,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-4});
+   const mesh=new T.Mesh(geo,this.skirtFinish);
+   if(localEntry){mesh.position.copy(localEntry.position);mesh.rotation.copy(localEntry.rotation);mesh.userData.cutEnd=true}
+   interior.add(mesh);
+  }
+  };
+  addSkirt(lining.filter(f=>!f.bottom&&!this.glassCells.has(f.faceKey)).map(f=>f.p));
   const entry=this.entryPreview;
+  if(entry){
+   // Fit the reveal skins to their posts before tracing the interior plinth.
+   // applyEntry reuses this assembled model from the opening cache.
+   withOpening(m,entry);
+   for(const skin of entry.userData.shellMeshes){
+    if(skin===entry.userData.canopyMesh)continue;
+    const pos=skin.geometry.attributes.position,triangles=[];
+    for(let i=0;i<pos.count;i+=3)triangles.push([0,1,2].map(j=>[pos.getX(i+j),pos.getY(i+j),pos.getZ(i+j)]));
+    addSkirt(triangles,entry);
+   }
+  }
   if(entry?.userData.cut&&this.lining){
    const ends=revealDepth(m.faces,lining,entry.userData.cut);
    const geo=new T.BufferGeometry();
@@ -421,6 +476,9 @@ export class ExteriorStage extends Stage{
    returns.position.copy(entry.position);returns.rotation.copy(entry.rotation);
    returns.userData.cutEnd=true;
    interior.add(returns);
+   const outline=new T.LineSegments(new T.EdgesGeometry(geo,12),this.jambSeam??=new T.LineBasicMaterial({color:0x252629}));
+   outline.position.copy(entry.position);outline.rotation.copy(entry.rotation);
+   interior.add(outline);
   }
  }
  this.profile=this.profileMaterial&&facadeProfile(surfaces,this.glassCells,this.profileMaterial,this.entryCells,flashing,false,sections);

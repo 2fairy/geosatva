@@ -36,7 +36,7 @@ export function assemblyDrawings(m,api,accessories,cat){
  const body=assembly(m);
  if(!body.faces.length)return;
  const pts=body.faces.flatMap(f=>f.p);
- const base=accessories?constructionBase(m.source??m,accessories):null;
+ const base=accessories?constructionBase(m,accessories):null;
  const supportFaces=base?.parts.flatMap(q=>q.surfaces.map(p=>({p,base:true})))??[];
  const sectionFaces=body.faces.concat(supportFaces);
  const sectionPoints=pts.concat(base?.parts.flatMap(q=>[q.p[0],[q.p[0][0],q.bottom,q.p[0][2]]])??[]);

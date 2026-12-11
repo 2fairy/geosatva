@@ -78,6 +78,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  const sidelightWidth=ref?.windows.find(p=>p.name==='Боковое окно')?.p;
  const side=ref?(sidelightWidth?sidelightWidth[1][0]-sidelightWidth[0][0]:0):fit.side;
  if(anchor.seat)group.userData.facadeSeat={...anchor.seat,single:anchor.seat.available>=fit.outer.half*2-1e-7};
+ group.userData.thresholdSpan=[offset-doorHalf,offset+doorHalf+side];
  group.userData.seat=front;
  group.userData.cut=ref?.shellCut??cut;
  group.userData.reference=!!ref;
@@ -100,9 +101,23 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  const lining=[];
  const sideFrame=new T.Group();
  const facets=panelSet(materials.entryProfile??materials.profile??trim,true);
- const fold=([x,y])=>[fit?.projecting?x+Math.sign(x)*w/2:x*(1.34-.11*y/cut.top),y*(1+.055/cut.top),front-.16];
+ // The fold and the door jamb are parallel lines, so each straight cheek
+ // can be cut from one flat sheet. Tapering its width up the jamb twisted it.
+ const fold=([x,y])=>{
+  const spread=fit?.projecting?w/2:half*.23;
+  const dx=T.MathUtils.clamp(x/(half-bevel),-1,1)*spread;
+  return [x+dx,y+.055*Math.min(1,y/height),front-.16];
+ };
  // Construct continuous jambs and headers independently of tessellation.
  const w=(stock.width??95)/1000,d=(stock.depth??45)/1000;
+ if(porch&&edges.length){
+  const feet=[-half,half].map(x=>edges.flatMap(e=>[e.a,e.b]).find(p=>Math.abs(p[0]-x)<1e-6&&Math.abs(p[1])<1e-6));
+  if(feet.every(Boolean)){
+   const world=([x,,z])=>[point.x+x*Math.cos(yaw)+z*Math.sin(yaw),0,point.y-x*Math.sin(yaw)+z*Math.cos(yaw)];
+   const [a,b]=feet,l=fold(a),r=fold(b);
+   group.userData.vestibuleFloor=[[a,b,r,l],[l,r,[half,0,front],[-half,0,front]]].map(poly=>poly.map(world));
+  }
+ }
  function member(a,b,name,section=w,thickness=d){
   const u=new T.Vector3(...a),v=new T.Vector3(...b),length=u.distanceTo(v);
   if(length<.001)return;
@@ -169,7 +184,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   // A continuous folded return from the shell to the inset door frame.
 
   const u=fold(a),v=fold(b);
-  face(a,b,u);face(b,v,u);zone='cheek-'+section;face(u,v,c);face(v,d,c);
+  face(a,b,u);face(b,v,u);zone='cheek-'+side;face(u,v,c);face(v,d,c);
  }
  if(ref){
   for(const {kind,p} of ref.inserts){
@@ -194,9 +209,10 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   const sill=window.name==='Боковое окно';
   if(sill){
    const x=a[0]-jamb/2;
-   member([x,jamb,front],[x,height,front],'Стойка бокового окна',jamb);
-   member([a[0]-jamb,jamb/2,front],[b[0],jamb/2,front],'Подоконник бокового окна',jamb);
-  }else member([a[0],a[1]+.021,a[2]],[b[0],b[1]+.021,b[2]],'Перекладина фрамуги',.042);
+   const backing=front-depth/2-d/2;
+   member([x,jamb,backing],[x,height,backing],'Стойка бокового окна',jamb);
+   member([a[0]-jamb,jamb/2,backing],[b[0],jamb/2,backing],'Подоконник бокового окна',jamb);
+  }else member([a[0],a[1]+.021,a[2]-depth/2-d/2],[b[0],b[1]+.021,b[2]-depth/2-d/2],'Перекладина фрамуги',.042);
  }
  const canopy=!options.canopy?null:ref?hd6Canopy(ref,materials,member,options,stock):fit.canopy;
  if(porch&&canopy){
@@ -206,7 +222,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    const t=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(roof,i+j));
    if(new T.Triangle(...t).getNormal(new T.Vector3()).y< -1e-6)triangles.push(t);
   }
-  function closeSpan(a,b,key){
+  function closeSpan(a,b,key,upright=true){
    const dx=b[0]-a[0],dz=b[2]-a[2],cuts=new Set([0,1]);
    for(const t of triangles)for(let i=0;i<3;i++){
     const p=t[i],q=t[(i+1)%3],u=q.x-p.x,v=q.z-p.z,det=dx*v-dz*u;
@@ -225,7 +241,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
     else if(prev){face(prev.lo,lo,hi);face(prev.lo,hi,prev.hi)}
     prev={lo,hi};
    }
-   if(prev.hi[1]-b[1]>.075)member(b,prev.hi,'Тамбур · опора козырька');
+   if(upright&&prev.hi[1]-b[1]>.075)member(b,prev.hi,'Тамбур · опора козырька');
   }
   const span=half-bevel;
   const left=[-span,cut.top,seatZ],right=[span,cut.top,seatZ];
@@ -234,7 +250,8 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    const back=fold(point);
    closeSpan(point,back,'shoulder-'+Math.sign(point[0]));
    const anchor=edges.flatMap(e=>[e.a,e.b]).find(p=>Math.hypot(p[0]-point[0],p[1]-cut.top)<1e-5);
-   if(anchor)closeSpan(back,anchor,'shoulder-'+Math.sign(point[0]));
+   // The rear end already lands on the shell portal and its roof tie.
+   if(anchor)closeSpan(back,anchor,'shoulder-'+Math.sign(point[0]),false);
   }
  }
  if(lining.length){
@@ -245,6 +262,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   group.userData.shellMeshes.push(skin);
   group.userData.reveals=facets.finish(skin,null,materials.innerTrim);
  }
+ if(group.userData.reveals)group.userData.revealMaterials={edge:materials.entryProfile??materials.profile??trim,inner:materials.innerTrim};
  const firstFilling=group.children.length;
  const inner=doorHalf-jamb,clearance=.005,leafHalf=inner-clearance,leafHeight=height-.08;
  // One continuous head across the door and the fixed pane. Both jambs
@@ -266,11 +284,17 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   for(const y of [.025,jambHeight-.007])box(2*inner-.028,.014,.006,trim,0,y,front-.034);
  }
  if(faceted){
-  const shape=new T.Shape();
-  shape.moveTo(-half,height);shape.lineTo(bevel-half,cut.top);shape.lineTo(half-bevel,cut.top);shape.lineTo(half,height);shape.closePath();
-  mesh(new T.ExtrudeGeometry(shape,{depth:paneDepth,bevelEnabled:false}),glass,0,0,front-paneDepth/2);
-  for(const sign of [-1,1])box(bevel*Math.SQRT2,.034,depth,trim,sign*(half-bevel/2),height+bevel/2,front).rotation.z=-sign*Math.PI/4;
-  box(2*(half-bevel)+.02,.034,depth,trim,0,cut.top,front);
+  // Cut the glass and three mitred frame strips from the same trapezoid.
+  const outer=[[-half,height],[bevel-half,cut.top],[half-bevel,cut.top],[half,height]];
+  const inset=.034, diagonal=inset*Math.SQRT2;
+  const inner=[[-half+diagonal,height],[bevel-half+diagonal-inset,cut.top-inset],
+   [half-bevel-diagonal+inset,cut.top-inset],[half-diagonal,height]];
+  function insert(points,thickness,material,name){
+   const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
+   mesh(new T.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false}),material,0,0,front-thickness/2).name=name;
+  }
+  insert(inner,paneDepth,glass,'Остекление фрамуги');
+  for(let i=0;i<3;i++)insert([outer[i],outer[i+1],inner[i+1],inner[i]],depth,trim,'Рама фрамуги '+(i+1));
  }
  const firstLeaf=group.children.length;
  if(leaf!=='open'){
@@ -283,9 +307,18 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    const face=new T.Shape();
    face.moveTo(-leafHalf,.023);face.lineTo(leafHalf,.023);face.lineTo(leafHalf,height-.057);face.lineTo(-leafHalf,height-.057);face.closePath();
    if(leaf==='round'){
-    const hole=new T.Path();hole.absarc(0,1.52,.184,0,Math.PI*2,true);face.holes.push(hole);
-    mesh(new T.TorusGeometry(.184,.014,8,48),trim,0,1.52,z+.021);
-    mesh(new T.CylinderGeometry(.185,.185,paneDepth,48).rotateX(Math.PI/2),glass,0,1.52,z);
+    // Use identical polygonal seats for the leaf, glazing bead and pane.
+    const circle=radius=>Array.from({length:48},(_,i)=>{
+     const angle=i*Math.PI/24;
+     return new T.Vector2(radius*Math.cos(angle),1.52+radius*Math.sin(angle));
+    });
+    const outside=circle(.184),inside=circle(.170);
+    face.holes.push(new T.Path(outside));
+    const bead=new T.Shape(outside);
+    bead.holes.push(new T.Path(inside));
+    const solid=(shape,depth)=>new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+    mesh(solid(bead,.044),trim,0,0,z-.022).name='Штапик иллюминатора';
+    mesh(solid(new T.Shape(inside),paneDepth),glass,0,0,z-paneDepth/2).name='Стекло иллюминатора';
    }
    const wood=new T.ExtrudeGeometry(face,{depth:.044,bevelEnabled:false});
    const uv=wood.attributes.uv;
@@ -293,7 +326,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    mesh(wood,beam,0,0,z-.022);
   }
   box(.022,.46,.026,steel,leafHalf-.101,1.04,z+.078);
-  for(const y of [.84,1.24])box(.022,.022,.064,steel,leafHalf-.101,y,z+.044);
+  for(const y of [.84,1.24])box(.022,.022,.043,steel,leafHalf-.101,y,z+.0435);
  }
  group.userData.fillings=group.children.slice(firstFilling).map((node,i)=>{
   node.position.x+=offset;
@@ -301,14 +334,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   const material=node.name==='Боковое окно'||node.material===glass?'glass':node.material===steel?'steel':'wood';
   return {node,name:node.name||name+' '+(i+1),material};
  });
- // The HD6 screed stops at the inside face of the starter ring.
- // Bridge the interrupted ring up to the back of the door assembly.
- if(ref&&materials.floor){
-  const rear=-.24,run=front-rear;
-  if(run>0)box(2*doorHalf+side,.035,run,options.heatedFloor===false?boards:materials.floor,
-   offset+side/2,-.018,(front+rear)/2).name='Добор пола у порога';
- }
- if(ref)group.userData.fillings.push(...hd6Windows({windows:windows.filter(p=>p.name!=='Боковое окно')},mesh,materials));
+ if(ref)group.userData.fillings.push(...hd6Windows({frameWidth:w,windows:windows.filter(p=>p.name!=='Боковое окно')},mesh,materials));
  group.userData.leaf=leaf;
  if(options.canopy){
   group.userData.canopyFits=!!canopy;

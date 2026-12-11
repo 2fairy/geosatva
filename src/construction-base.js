@@ -1,27 +1,27 @@
-import {terraceBoards} from './terrace-layout.js';
+import {terraceBoards,terraceLayout} from './terrace-layout.js';
 import {relief} from './terrain.js';
 import * as T from 'three';
 import {entryAnchor} from './entry-preview.js';
 import {deckPlan,deckGround,deckTop} from './deck.js';
 import {hd6Reference,hd6Finish} from './hd6-reference.js';
-import {add,sub,mul,dist,mean,unit,cross} from './geometry.js';
+import {add,sub,mul,dist,mean,unit,cross,dot} from './geometry.js';
 
 const pairs=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]);
 const to2=p=>new T.Vector2(p[0],p[2]);
 const at=(p,h)=>[p[0],h,p[2]];
 const mix=(a,b,t)=>add(a,mul(sub(b,a),t));
 const up=[0,1,0];
-const names={starter:'Стартовый брус',pile:'Свая',cap:'Оголовок',beam:'Обвязка',brace:'Распорка',joist:'Лага',board:'Доска',layer:'Слой'};
-const codes={starter:'СБ',pile:'СВ',cap:'ОГ',beam:'ОБ',brace:'РС',joist:'ЛГ',board:'ДС',layer:'СЛ'};
+const names={vestibuleFloor:'Пол тамбура',threshold:'Добор пола у порога',starter:'Стартовый брус',pile:'Свая',cap:'Оголовок',beam:'Обвязка',brace:'Распорка',joist:'Лага',board:'Доска',layer:'Слой',sleeper:'Подкладной брус сухого пола'};
+const codes={vestibuleFloor:'ПТ',threshold:'ДП',starter:'СБ',pile:'СВ',cap:'ОГ',beam:'ОБ',brace:'РС',joist:'ЛГ',board:'ДС',layer:'СЛ',sleeper:'ПБ'};
 
 // All sizes are in metres. The finished walking plane is the datum for the
 // portal, the walls and the stair. A dry floor omits the entire wet build-up.
-export function constructionBase(model,accessories={},plans=null){
+export function constructionBase(model,accessories={},plans=null,entry=model.opening){
  const m=model.source??model;
  const ref=m.hd6?hd6Reference():null;
- const result={parts:[],starters:[],piles:[],caps:[],beams:[],braces:[],joists:[],boards:[],layers:[],reference:!!ref};
+ const result={parts:[],vestibuleFloors:[],thresholds:[],starters:[],piles:[],caps:[],beams:[],braces:[],joists:[],boards:[],layers:[],sleepers:[],reference:!!ref};
  const layers=accessories?.heatedFloor===false?[]:hd6Finish;
- const floor=-layers.reduce((v,s)=>v+s.depth,0),lag=floor-.027,beam=lag-.161;
+ const floor=-layers.reduce((v,s)=>v+s.depth,0),lag=layers.length?floor-.027:-.129,beam=lag-.161;
  const scaled=!ref&&m.hd6Scale?hd6Reference():null;
  const rings=ref?[ref.rim]:deckPlan(m,0).map(plan=>plan.ring.map(v=>[v.x,0,v.y]));
  let sector=0;
@@ -32,14 +32,33 @@ export function constructionBase(model,accessories={},plans=null){
   const surfaces=[p,base.toReversed(),...pairs(p).map(([a,b],i)=>[b,a,base[i],base[(i+1)%p.length]])];
   const list=(extra.terrace?result.terrace:result)[kind+'s'];
   const id=(extra.terrace?'Т':'')+codes[kind]+'-'+(list.length+1);
+  if(extra.width&&extra.length){
+   const along=extra.along??(extra.a&&extra.b?unit(sub(extra.b,extra.a)):null);
+   if(along){
+    const stations=p.map(v=>dot(v,along));
+    extra.length=Math.max(...stations)-Math.min(...stations);
+   }
+  }
   const part={id,kind,name:(extra.terrace?'Терраса · ':'')+names[kind],p,top,bottom,thickness,surfaces,...extra};
   list.push(part);result.parts.push(part);
  }
- function bar(kind,a,b,width){
+ function trim(poly,normal,point){
+  const out=[];
+  for(const [a,b] of pairs(poly)){
+   const u=dot(sub(a,point),normal),v=dot(sub(b,point),normal);
+   if(u>=-1e-10)out.push(a);
+   if(u*v<0&&Math.abs(u)>1e-10&&Math.abs(v)>1e-10)out.push(mix(a,b,u/(u-v)));
+  }
+  return out;
+ }
+ function bar(kind,a,b,width,planes=[]){
   if(dist(a,b)<1e-5)return;
   const side=mul(unit(cross(up,sub(b,a))),width/2);
   const top=kind==='beam'?beam:lag;
-  prism(kind,[add(a,side),add(b,side),sub(b,side),sub(a,side)],top,.161,
+  let outline=[add(a,side),add(b,side),sub(b,side),sub(a,side)];
+  for(const [n,p] of planes)outline=trim(outline,n,p);
+  if(outline.length<3)return;
+  prism(kind,outline,top,.161,
    {a:at(a,top),b:at(b,top),length:dist(a,b),width});
  }
  function support([x,,z],central){
@@ -48,12 +67,23 @@ export function constructionBase(model,accessories={},plans=null){
   prism('pile',disk(.055),head-.012,head-.012-deckGround,{x,z,central});
   prism('cap',disk(central?.375:.10),head,.012,{x,z,central});
  }
- function belt(points){
-  for(const [a,b] of pairs(points)){
-   if(dist(a,b)<1e-5)continue;
-   const shift=mul(unit(cross(up,sub(b,a))),.054);
-   bar('beam',a,b,.054);bar('beam',add(a,shift),add(b,shift),.054);
+ // Offset each closed course at the intersection of its adjacent edge
+ // lines, so both faces at every corner share the same mitre plane.
+ function course(points,kind,lo,hi,top,terrace=false){
+  const normals=pairs(points).map(([a,b])=>unit(cross(up,sub(b,a))));
+  const offset=(v,i,d)=>{
+   const a=normals[(i+points.length-1)%points.length],b=normals[i];
+   return add(v,mul(add(a,b),d/Math.max(1e-8,1+a[0]*b[0]+a[2]*b[2])));
+  };
+  for(const [i,a] of points.entries()){
+   const j=(i+1)%points.length,b=points[j];
+   prism(kind,[offset(a,i,lo),offset(b,j,lo),offset(b,j,hi),offset(a,i,hi)],top,.161,
+    {a:at(a,top),b:at(b,top),length:dist(a,b),width:hi-lo,terrace});
   }
+ }
+ function belt(points){
+  course(points,'beam',-.027,.027,beam);
+  course(points,'beam',.027,.081,beam);
  }
  const anchor=m.edges&&entryAnchor(deckPlan(m,0),accessories);
  for(const ring of rings){
@@ -67,17 +97,52 @@ export function constructionBase(model,accessories={},plans=null){
    return add(p,mul(q,scale));
   });
   const outer=inset(.042),inner=inset(.107);
+  const inwardPlanes=points=>{
+   const cw=Math.sign(pairs(points).reduce((s,[a,b])=>s+a[0]*b[2]-a[2]*b[0],0));
+   return pairs(points).map(([a,b])=>[mul(unit(cross(sub(b,a),up)),cw),a]);
+  };
+  const boundaries=inwardPlanes(inner);
+  const wet=layers.length>0;
+  // Reference boards stop at the inboard edge of the full 129 mm starter.
+  // In generic wet-floor layouts the starter bears on the continuous subfloor.
+  const firstJoist=result.joists.length;
+  function drySupports(){
+   if(wet)return;
+   for(const joist of result.joists.slice(firstJoist)){
+    const centre=mean(joist.p);
+    // Clip only the local sides of a concave perimeter.
+    const cuts=boundaries.filter(([n,p])=>{
+     const initial=dot(n,sub(centre,p));
+     return initial>-.108 && joist.p.some(v=>Math.abs(dot(n,sub(v,p)))<.22);
+    });
+    const outline=cuts.reduce((poly,[n,p])=>trim(poly,n,p),joist.p);
+    if(outline.length>=3)prism('sleeper',outline,-.027,-.027-lag,
+      {a:joist.a,b:joist.b,width:joist.width,length:joist.length});
+   }
+  }
+  const starterDepth=(ref||scaled||!wet) ? .129 : Math.min(.129,-floor);
   for(const [i,[a,b]] of pairs(outer).entries()){
    const c=inner[i],d=inner[(i+1)%ring.length];
    if(dist(a,b)<1e-5||dist(c,d)<1e-5)continue;
    const intervals=[[0,1]];
    if(anchor){
-    const rel=p=>to2(p).sub(anchor.point),x=p=>rel(p).cross(anchor.axis);
+    const rel=p=>to2(p).sub(anchor.point),x=p=>entry?.cut?entry.cut.local(p)[0]:rel(p).cross(anchor.axis);
     const l=x(a),r=x(b),half=(accessories.openingWidth??1.04)/2+.05;
     if(Math.abs(l-r)>1e-8){
-     const [lo,hi]=[(-half-l)/(r-l),(half-l)/(r-l)].sort((u,v)=>u-v);
-     if(hi>0&&lo<1&&Math.abs(rel(mix(a,b,(Math.max(lo,0)+Math.min(hi,1))/2)).dot(anchor.axis))<1.85){
+     const span=entry?.thresholdSpan??[-half,half];
+     const [lo,hi]=span.map(value=>(value-l)/(r-l)).sort((u,v)=>u-v);
+     const mid=mix(a,b,(Math.max(lo,0)+Math.min(hi,1))/2);
+     const near=entry?.cut?Math.abs(entry.cut.local(mid)[2])<1.85:Math.abs(rel(mid).dot(anchor.axis))<1.85;
+     if(hi>0&&lo<1&&near){
       intervals.length=0;
+      if(entry?.cut&&entry.thresholdSpan){
+       // Fill only the missing strip between the finished floor and the
+       // outside deck. Share the starter's end cuts at both jambs.
+       const u=Math.max(0,lo),v=Math.min(1,hi),j=(i+1)%ring.length;
+       if(dist(a,b)*(v-u)>1e-5)prism('threshold',[
+        mix(ring[i],ring[j],u),mix(ring[i],ring[j],v),mix(c,d,v),mix(c,d,u)
+       ],0,.027,{wet});
+      }
       if(lo>0)intervals.push([0,lo]);
       if(hi<1)intervals.push([hi,1]);
      }
@@ -86,20 +151,26 @@ export function constructionBase(model,accessories={},plans=null){
    for(const [u,v] of intervals){
     const s=mix(a,b,u),t=mix(a,b,v);
     if(dist(s,t)<1e-5)continue;
-    prism('starter',[s,t,mix(c,d,v),mix(c,d,u)],0,.129,{a:s,b:t,length:dist(s,t),width:.065,coveredTop:!ref&&!scaled});
+    prism('starter',[s,t,mix(c,d,v),mix(c,d,u)],0,starterDepth,{a:s,b:t,length:dist(s,t),width:.065});
    }
   }
   let y=floor;
   for(const {name,depth} of layers){
-   y+=depth;prism('layer',ref||scaled?inner:ring,Math.abs(y)<1e-9?0:y,depth,{name});
+   y+=depth;prism('layer',inner,Math.abs(y)<1e-9?0:y,depth,{name});
   }
   if(ref){
    const outline=ref.piles.filter(p=>!p.central).map(p=>[p.x,0,p.z]);
    belt(outline);
    for(const {x,z,central} of ref.piles)support([x,0,z],central);
-   for(const {a,b} of ref.joists)bar('joist',a,b,.053);
-   for(const [a,b] of pairs(ref.joists.map(j=>j.b)))bar('brace',a,b,.053);
-   for(const {p,type,sector,row} of ref.subfloor)prism('board',p,floor,.027,{type,sector,row});
+   const ends=ref.joists.map(j=>j.b);
+   const innerCourse=inwardPlanes(ends).map(([n,p])=>[n,add(p,mul(n,.0265))]);
+   for(const {a,b} of ref.joists)bar('joist',a,b,.053,innerCourse);
+   course(ref.joists.map(j=>j.b),'brace',-.0265,.0265,lag);
+   for(const {p,type,sector,row} of ref.subfloor){
+    const outline=boundaries.reduce((poly,[n,a])=>trim(poly,n,a),p);
+    if(outline.length>=3)prism('board',outline,floor,.027,{type,sector,row});
+   }
+   drySupports();
    continue;
   }
   // Non-reference layouts are geometric studies. Split a re-entrant outline
@@ -119,8 +190,9 @@ export function constructionBase(model,accessories={},plans=null){
   for(const [a,b] of sides){
    const count=Math.ceil(dist(a,b)/2.5);
    if(!scaled)for(let j=0;j<count;j++)support(mix(a,b,j/count),false);
-   bar('brace',a,b,.053);
+
   }
+  course(inset(.0265),'brace',-.0265,.0265,lag);
   if(fan&&!scaled)support(centre,true);
   const seen=new Set();
   for(const triangle of triangles){
@@ -134,7 +206,19 @@ export function constructionBase(model,accessories={},plans=null){
     const key=[q.join(','),c.join(',')].sort().join('|');
     if(seen.has(key)||(!fan&&sides.some(([s,t])=>s===q&&t===c||s===c&&t===q)))continue;
     seen.add(key);
-    bar('joist',fan?mix(c,q,Math.min(.5,.14/dist(c,q))):c,q,.053);
+    const cuts=[];
+    for(const [n,p] of inwardPlanes(ring)){
+     if(Math.abs(dot(sub(q,p),n))<1e-7)cuts.push([n,add(p,mul(n,.053))]);
+    }
+    if(fan){
+     const idx=ring.indexOf(q),axis=unit(sub(q,c));
+     for(const j of [(idx+ring.length-1)%ring.length,(idx+1)%ring.length]){
+      const other=unit(sub(ring[j],c));
+      if(dist(axis,other)>1e-8)cuts.push([unit(sub(axis,other)),c]);
+     }
+    }
+    const start=fan?mix(c,q,Math.min(.5,Math.max(.14,.03/Math.sin(Math.PI/ring.length))/dist(c,q))):c;
+    bar('joist',start,q,.053,cuts);
    }
    const h=Math.abs(cross(unit(sub(b,a)),sub(c,a))[1]);
    if(h<1e-5)continue;
@@ -144,40 +228,94 @@ export function constructionBase(model,accessories={},plans=null){
     const u=i*.166/h,v=Math.min(1,u+.161/h);
     if((v-u)*h<1e-5)continue;
     const points=[mix(a,c,u),mix(b,c,u),...(v===1?[c]:[mix(b,c,v),mix(a,c,v)])];
-    prism('board',points,floor,.027,{type:'С'+sector,sector,row:count-i});
+    const outline=wet&&!scaled?points:boundaries.filter(([n,p])=>[a,b].some(v=>Math.abs(dot(sub(v,p),n))<.108001)).reduce((poly,[n,p])=>trim(poly,n,p),points);
+    if(outline.length>=3)prism('board',outline,floor,.027,{type:'С'+sector,sector,row:count-i});
    }
   }
+  drySupports();
  }
  // Continue the HD6 sector method outside the wall. The outside walking
  // surface stays at threshold level, independent of the wet floor layers.
  const terrace=result.terrace={boards:[],joists:[],beams:[],piles:[],caps:[],width:accessories.deck??0};
+ const floorCuts=[];
+ const hasArea=poly=>poly.length>=3&&Math.abs(T.ShapeUtils.area(poly.map(to2)))>1e-8;
+ if(entry?.vestibuleFloor?.length){
+  const reach=entry.dimensions.porchDepth+1;
+  for(const plan of plans??deckPlan(m,0)){
+   // Intersect the actual door footprint with the exterior of the base,
+   // including where an oblique entrance spans two facade panels.
+   for(const {a,b,c,d} of terraceLayout(plan.ring,reach).strips){
+    const sector=[a,b,c,d].map(p=>[p.x,0,p.y]);
+    const limits=clipPlanes(sector);
+    for(const footprint of entry.vestibuleFloor){
+     const polygon=limits.reduce((p,[n,a])=>trim(p,n,a),footprint);
+     if(!hasArea(polygon))continue;
+     prism('vestibuleFloor',polygon,0,.027-deckTop,{wet:layers.length>0});
+     floorCuts.push(clipPlanes(polygon));
+    }
+   }
+  }
+ }
+ function clipPlanes(poly){
+  const middle=mean(poly);
+  return pairs(poly).filter(([a,b])=>dist(a,b)>1e-8).map(([a,b])=>{
+   const n=unit(cross(sub(b,a),up));
+   return [dot(n,sub(middle,a))<0?mul(n,-1):n,a];
+  });
+ }
+ function outsideFloor(poly,planes){
+  if(planes.some(([n,a])=>poly.every(p=>dot(n,sub(p,a))<1e-9)))return [poly];
+  const outside=[];
+  for(const [n,a] of planes){
+   const fragment=trim(poly,mul(n,-1),a);
+   if(hasArea(fragment))outside.push(fragment);
+   poly=trim(poly,n,a);
+   if(!hasArea(poly))break;
+  }
+  return outside;
+ }
  if(terrace.width>0){
   const xyz=p=>[p.x,0,p.y],level=deckTop-.027,seat=level-.161;
   let index=0;
   const seen=new Set();
-  function runner(kind,a,b,width,top){
+  function runner(kind,a,b,width,top,limits=[]){
    const length=a.distanceTo(b);
    if(length<.0001)return;
-   const key=[a,b].map(p=>p.toArray().map(x=>x.toFixed(5)).join('/')).sort().join(':');
+   const key=[a,b].map(p=>p.toArray().map(x=>Math.round(x*1e5)).join('/')).sort().join(':');
    if(seen.has(key))return;
    seen.add(key);
    const v=b.clone().sub(a).normalize(),n=new T.Vector2(v.y,-v.x).multiplyScalar(width/2);
-   prism(kind,[a.clone().add(n),b.clone().add(n),b.clone().sub(n),a.clone().sub(n)].map(xyz),
-    top,.161,{length,width,terrace:true});
+   let outline=[a.clone().add(n),b.clone().add(n),b.clone().sub(n),a.clone().sub(n)].map(xyz);
+   for(const [normal,point] of limits)outline=trim(outline,normal,point);
+   if(outline.length<3)return;
+   prism(kind,outline,
+    top,.161,{length,width,along:xyz(v),terrace:true});
   }
   for(const plan of plans??deckPlan(m,terrace.width)){
    for(const {p,u,sector,row,width} of terraceBoards(plan,plan.width)){
     const points=p.map(xyz),along=[u.x,0,u.y];
     const xs=p.map(q=>q.dot(u));
-    prism('board',points,deckTop,.027,{terrace:true,sector:index+sector,row,width,along,
+    const pieces=floorCuts.reduce((parts,planes)=>parts.flatMap(poly=>outsideFloor(poly,planes)),[points]);
+    for(const piece of pieces)prism('board',piece,deckTop,.027,{terrace:true,sector:index+sector,row,width,along,
      type:'Т'+(index+sector),length:Math.max(...xs)-Math.min(...xs)});
    }
    index+=plan.ring.length;
    for(const {a,b,c,d} of plan.strips){
     const count=Math.ceil(Math.max(a.distanceTo(b),d.distanceTo(c))/.6);
-    for(let i=0;i<=count;i++)runner('joist',a.clone().lerp(b,i/count),d.clone().lerp(c,i/count),.053,level);
+    for(let i=0;i<=count;i++){
+     const start=a.clone().lerp(b,i/count),end=d.clone().lerp(c,i/count);
+     const axis=end.clone().sub(start),len=axis.length();
+     const cuts=[];
+     for(const [left,right,k] of [[a,d,0],[b,c,count]]){
+      if(i===k||left.distanceTo(right)<1e-7)continue;
+      const n=unit(cross(up,sub(xyz(right),xyz(left))));
+      if(dot(n,sub(xyz(start),xyz(left)))<0)n.forEach((v,j)=>n[j]=-v);
+      cuts.push([n,add(xyz(left),mul(n,.0265))]);
+     }
+     if(len>.055)runner('joist',start.addScaledVector(axis,.055/len),end,.053,level,cuts);
+    }
    }
-   for(const [a,b] of pairs(plan.support))runner('beam',a,b,.108,seat);
+   course(plan.support.map(xyz),'beam',-.054,.054,seat,true);
    for(const p of plan.piles){
     const x=p.x,z=p.y,head=seat-.161;
     const disk=r=>Array.from({length:16},(_,i)=>[x+r*Math.cos(i*Math.PI/8),0,z+r*Math.sin(i*Math.PI/8)]);
@@ -194,15 +332,13 @@ export function constructionBase(model,accessories={},plans=null){
 export function baseMeshes(base,finishes){
  const group=new T.Group(),batches=new Map();
  for(const part of base.parts){
-  const key=part.terrace&&part.kind==='board'?'terrace':part.kind==='layer'?'floor':['pile','cap'].includes(part.kind)?'steel':'beam';
+  const key=part.terrace&&part.kind==='board'?'terrace':(part.kind==='layer'||part.wet===true)?'floor':['pile','cap'].includes(part.kind)?'steel':'beam';
   if(!batches.has(key))batches.set(key,{positions:[],uv:[],colors:[]});
   const batch=batches.get(key);
   const origin=part.p[0],u=part.along??unit(sub(part.p[1],origin));
   const seed=part.terrace&&part.kind==='board'?(part.sector*103+part.row*197)%37:0;
   for(const [i,face] of part.surfaces.entries()){
-   // Where the finish runs to the shell, only the floor owns the visible
-   // walking plane. Retain the complete starter solid in the parts list.
-   if(i===0&&part.coveredTop)continue;
+
    const tris=i<2&&part.kind==='layer'?T.ShapeUtils.triangulateShape(face.map(to2),[]):
     Array.from({length:face.length-2},(_,j)=>[0,j+1,j+2]);
    for(const tri of tris){

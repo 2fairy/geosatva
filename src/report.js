@@ -206,7 +206,7 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   head('Просвет в прямом стыке','ПРОХОДЫ');
   text('Полоса '+Math.round(routes[0].passageClearance.width*100)+' см между помещениями. Требуемая высота до оболочки, реек и стоек 220 см.',14,45,10,muted);
   text(routes.every(j=>j.passageClearance.floorAllowance===.1)?'Заложено 10 см на чистый пол. Облицовка потолка не учтена.':'Ширина 80 см принята для эскиза. Отделка и чистый пол не учтены.',14,52,9,muted);
-  if(m.lowerBelt?.status==='raised')text('Автоподъём юбки с '+fmt(m.lowerBelt.minimum*1000)+' до '+fmt(m.lowerBelt.actual*1000)+' мм. Просвет проверен после перестроения.',14,171,10,green);
+  if(m.lowerBelt?.status==='raised')text((m.firstFloor?'Автоподъём стен первого этажа с ':'Автоподъём юбки с ')+fmt(m.lowerBelt.minimum*1000)+' до '+fmt(m.lowerBelt.actual*1000)+' мм. Просвет проверен после перестроения.',14,171,10,green);
   for(const [i,j] of routes.entries()){
    const c=j.passageClearance,y=66+i*13;text('Купола '+j.b+' и '+j.a,14,y,11);
    text(Number.isFinite(c.height)&&c.height>0?'Просвет '+Math.floor((c.height+1e-8)*100)+' см'+(c.ok?'':' · ниже 220 см'):'Проход по полосе не подтверждён',100,y,11);line([14,y+3],[280,y+3])
@@ -251,7 +251,7 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  for(const g of cat.groups){const p=g.sample,project=basis(p.n),map=fit(p.fragments.flatMap(f=>f.map(project)),[24,55,142,107]);
  const owners=[...new Set(g.items.map(p=>p.owner))].join(', ');
  for(let start=0;start<Math.max(1,p.edges.length);start+=16){
- head(({skirt:'Кассета юбки',triangle:'Треугольник',diamond:'Ромбовидная панель',hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина модуля',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind]??'Модуль')+' '+g.label+(g.hd6Type?' · '+g.hd6Type:''),'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
+ head(({wall:'Панель первого этажа',skirt:'Кассета юбки',triangle:'Треугольник',diamond:'Ромбовидная панель',hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина модуля',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind]??'Модуль')+' '+g.label+(g.hd6Type?' · '+g.hd6Type:''),'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
  for(const f of p.fragments)poly(f.map(q=>map(project(q))),paper);
  for(const [i,e] of p.edges.entries()){const a=map(project(e.a)),b=map(project(e.b));line(a,b,green,.55);
  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;doc.setFillColor(255,255,255);doc.circle(x,y,2.4,'F');text(i+1,x,y+.9,7,green,'center')}

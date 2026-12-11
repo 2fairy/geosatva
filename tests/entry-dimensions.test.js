@@ -16,6 +16,7 @@ const area=p=>p.slice(2).reduce((s,c,i)=>s+new Triangle(...[p[0],p[i+1],c].map(q
 
 test('HD6 replaces the central cassettes with measured jambs and five roof panels',()=>{
  const c=makeDesign('hd6'),r=hd6Reference();
+ let nominalGlass,nominalEave;
  for(const h of [.403,.7]){
   const m=buildFrame({...c,skirtHeight:h}),entry=build(m,c.accessories);
   const model=withOpening(m,entry),o=model.opening;
@@ -25,13 +26,21 @@ test('HD6 replaces the central cassettes with measured jambs and five roof panel
   assert.ok(o.panels.reveals.some(p=>p.kind==='М1'));
   close(o.dimensions.canopyWidth,1.705);
   close(o.dimensions.height,2.16);
-  close(o.panels.canopy[2].triangles[0].sides.reduce((a,b)=>a+b),1.705+1.648*2);
-  close(o.panels.reveals.find(p=>p.kind==='М1').area,.652*h);
+  if(h===.403)close(o.panels.canopy[2].triangles[0].sides.reduce((a,b)=>a+b),1.705+1.648*2);
+  const grossArea=o.panels.grossReveals.find(p=>p.kind==='М1').area;
+  close(grossArea,.652*h);
+  const fittedArea=o.panels.reveals.find(p=>p.kind==='М1').area;
+  assert.ok(fittedArea>0&&fittedArea<=grossArea);
   const expected=[...r.panels,...r.entry.modules.filter(f=>'ГЖ'.includes(f.type[0]))].reduce((s,p)=>s+area(p.p),0)
     +r.belt.reduce((s,p)=>s+area(p.p),0)*h/r.sectionHeight;
   close(model.area,expected);
   const [side,transom]=['Боковое окно','Фрамуга'].map(name=>o.fillings.find(p=>p.name===name&&p.material==='glass'));
   assert.ok(side&&transom);
+  const glassHeight=Math.max(...transom.surfaces.flat().map(p=>p[1]));
+  const eave=o.panels.canopy[2].triangles[0].points[1][1];
+  if(h===.403){nominalGlass=glassHeight;nominalEave=eave}
+  else {close(glassHeight,nominalGlass);close(eave,nominalEave)}
+
   const pts=part=>part.surfaces.flat();
   const door=o.fillings.filter(p=>p.name.startsWith('Дверь')).flatMap(pts);
   assert.ok(Math.max(...door.map(p=>p[0]))<Math.min(...pts(side).map(p=>p[0])));

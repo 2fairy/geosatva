@@ -1,3 +1,4 @@
+import {canopyBearings} from './canopy-bearings.js';
 import {defaultCanopyWidth,entryDimensions} from './accessory-state.js';
 import {panelSet} from './entry-panels.js';
 import * as T from 'three';
@@ -60,9 +61,16 @@ export function buildCanopy(faces,cut,front,system,materials,porch=false,project
  const base=cut.top+Math.max(.13,(stock.width??95)/2000+.08);
  // The soffit is 38 mm below the roof. A contact on the shell may
  // still cross a corner of the void after the door has been cut out.
- const thickness=.038,clearY=cut.top+thickness+.002;
+ const thickness=.038;
+ // On a vertical frontage the sloping wall plates share the plane of
+ // the door head. Reserve the full plate section below the soffit there.
+ const verticalFront=!porch&&(stock.firstFloor||stock.skirtHeight>=cut.top);
+ const plateClearance=verticalFront?Math.hypot(margin,(stock.depth??45)/1000):0;
+ const clearanceHalf=cut.half+plateClearance/2;
+ const clearY=cut.top+thickness+.002+plateClearance;
  const snap=(x,y,r,accept=()=>true)=>{
   const goal=new T.Vector2(x,y);
+  if(stock.firstFloor||(stock.skirtHeight??0)>.8)return goal;
   let best=r,result=goal;
   for(const p of nodes){
    const d=goal.distanceTo(p);
@@ -83,8 +91,8 @@ export function buildCanopy(faces,cut,front,system,materials,porch=false,project
    const end=snap(sign*(half+(zome ? .36 : .68)*scale),base-.36*scale,align ? .7 : .19*scale,
     p=>sign*p.x>=cut.half+margin+.07&&p.y<=base+.02&&p.y>=base-.78);
    const guides=[apex];
-   const clears=p=>sign*p.x>=cut.half||end.y>=clearY||
-    (p.y-clearY)*(sign*end.x-cut.half)>=(clearY-end.y)*(cut.half-sign*p.x);
+   const clears=p=>sign*p.x>=clearanceHalf||end.y>=clearY||
+    (p.y-clearY)*(sign*end.x-clearanceHalf)>=(clearY-end.y)*(clearanceHalf-sign*p.x);
    if(align){
     const target=hexa?half+.08:zome?half*.53:half*.65;
     const shoulder=snap(sign*target,base+(hexa ? .26 : zome ? .25 : .52),.55,
@@ -97,7 +105,7 @@ export function buildCanopy(faces,cut,front,system,materials,porch=false,project
    // along the facade instead of letting the wing enter the reveal.
    if(!clears(guides.at(-1))){
     if(guides.length>1)guides.pop();
-    if(!clears(apex))guides.push(new T.Vector2(sign*cut.half,clearY));
+    if(!clears(apex))guides.push(new T.Vector2(sign*clearanceHalf,clearY));
    }
    guides.push(end);
    const path=[];path.shoulder=-1;
@@ -148,10 +156,13 @@ export function buildCanopy(faces,cut,front,system,materials,porch=false,project
   const peak=wings[0][0];
   panel(peak,corners[1],corners[0]);edge(...corners);
   const frame=new T.Group(),bearings=new Set();
+  const roofFacets=[[peak,...corners],...wings.flatMap((path,i)=>path.slice(1).map((b,j)=>[path[j],b,corners[i]]))];
+  const bearing=canopyBearings(roofFacets,triangles.map(t=>t.p),thickness,stock);
   function spar(a,b,label){
    // The top contact is on the cladding. Seat the stock outboard, keeping
    // common endpoints for the ties, contact battens and projecting rafters.
-   const seat=p=>p.z===nose?p.clone().add(down):p.clone().add(new T.Vector3(0,0,bearings.has(p) ? .004 : (stock.depth??45)/2000));
+   const seat=p=>bearings.has(p)?p.clone().add(new T.Vector3(0,0,.004)):
+    bearing(p)??p.clone().add(new T.Vector3(0,0,(stock.depth??45)/2000));
    a=seat(a);b=seat(b);
    const axis=b.clone().sub(a);
    if(axis.length()<1e-5)return;

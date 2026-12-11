@@ -104,7 +104,7 @@ export function initAccessories({stage, getConfig, commit, slider, tr, glassCont
   find.onclick=()=>{
     const view=current(),m=view?.model;
     if(!m)return;
-    const position=nearestEntry(view.plans,read(),m.faces,{system:m.system,hd6:m.hd6,hd6Scale:m.hd6Scale,skirtHeight:m.skirtHeight,
+    const position=nearestEntry(view.plans,read(),m.faces,{system:m.system,hd6:m.hd6,hd6Scale:m.hd6Scale,firstFloor:m.firstFloor,skirtHeight:m.skirtHeight,
       width:m.rails.settings?.width,depth:m.rails.effectiveDepth});
     if(position==null){
       host.querySelector('#entryFit').textContent=tr('На этом контуре с шагом 1% подходящее место не найдено. Уменьшите проём или измените козырёк.',
@@ -241,6 +241,7 @@ export function initAccessories({stage, getConfig, commit, slider, tr, glassCont
     totals.textContent=[info?.reveals&&tr('Откосы','Returns')+' · '+info.reveals.panels.length+' · '+number(info.reveals.area,2)+tr(' м²',' m²'),info?.roof&&tr('Козырёк','Canopy')+' · '+info.roof.panels.length+' · '+number(info.roof.area,2)+tr(' м² · вылет ',' m² · projection ')+number(info.projection,2)+tr(' м',' m')].filter(Boolean).join(' / ');
     if(info?.dimensions?.porchDepth>(values.porchDepth??.5)+.0005)
       fit.textContent+=tr(' Тамбур вынесен за фасад до ',' Vestibule extended to clear the facade to ')+number(info.dimensions.porchDepth,3)+tr(' м.',' m.');
+    if(info?.floorBeyondDeck)fit.textContent+=tr(' Пол тамбура выходит за настил. Требуется отдельная опора.',' Vestibule floor extends beyond the deck and requires separate support.');
     if(info?.canopyFits===false)fit.textContent+=tooNarrow?
       tr(' Козырёк уже проёма с обвязкой. Увеличьте ширину.',' Canopy is narrower than the framed opening. Increase its width.'):
       tr(' Козырёк не помещается. Включите авторазмер или сдвиньте вход.',' Canopy does not fit. Auto-size it or move the entrance.');

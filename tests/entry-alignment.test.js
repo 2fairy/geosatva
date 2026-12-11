@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3} from 'three';
+import {Box3,Plane,Vector3} from 'three';
 import {volumeDesign,volumeSteps} from '../src/volume-series.js';
 import {frameAudit} from '../src/frame-audit.js';
 import {withOpening} from '../src/opening-model.js';
@@ -28,7 +28,7 @@ for(const system of ['hexa','tria','zome'])test(system+' common header and flush
   close(top.max.z,seat+.037);
   assert.ok(!e.getObjectByName('Внутренняя обвязка'));
   if(!e.userData.reference){
-   const returns=e.userData.reveals.panels.filter(q=>q.kind.startsWith('return-'));
+   const returns=withOpening(m,e).opening.panels.grossReveals.filter(q=>q.kind.startsWith('return-'));
    assert.ok(returns.length>=3);
    for(const panel of returns){
     const zs=panel.triangles.flatMap(t=>t.points.map(p=>p[2]));
@@ -68,18 +68,38 @@ test('each cut wall cell continues into one reveal panel per opening side',async
  const innerTrim=new MeshBasicMaterial({side:BackSide,vertexColors:true});
  for(const system of ['zome','tria','hexa']){
   const c=volumeDesign(system,3),m=buildFrame(c);
-  for(const vestibule of [false,true]){
-   const e=buildEntry(deckPlan(m),{...c.accessories,entry:'door',vestibule},{innerTrim},m.faces,m);
+  for(const vestibule of [false,true])for(const opening of ['rect','facet']){
+   const e=buildEntry(deckPlan(m),{...c.accessories,entry:'door',vestibule,opening},{innerTrim},m.faces,m);
    const {cut,shellMeshes,reveals:panels}=e.userData;
    const segments=reveals(m.faces,cut);
    const cells=new Set(segments.map(s=>s.side+'/'+s.faceKey));
    assert.ok(cells.size>3);
-   for(const prefix of vestibule?['return-','cheek-']:['return-']){
-    const parts=panels.panels.filter(p=>p.kind.startsWith(prefix));
-    assert.equal(parts.length,cells.size,system);
-    assert.equal(parts.reduce((n,p)=>n+p.edges.length,0),2*segments.length+2*cells.size);
+   const parts=panels.panels.filter(p=>p.kind.startsWith('return-'));
+   assert.equal(parts.length,cells.size,system);
+   assert.equal(parts.reduce((n,p)=>n+p.edges.length,0),2*segments.length+2*cells.size);
+   if(vestibule){
+    const cheeks=panels.panels.filter(p=>p.kind.startsWith('cheek-'));
+    assert.equal(cheeks.length,new Set(segments.map(s=>s.side)).size);
+    for(const panel of cheeks){
+     const vertices=panel.triangles.flatMap(t=>t.points.map(p=>new Vector3(...p)));
+     const plane=new Plane().setFromCoplanarPoints(...vertices.slice(0,3));
+     assert.ok(vertices.every(p=>Math.abs(plane.distanceToPoint(p))<1e-6));
+    }
    }
    assert.ok(shellMeshes[0].children.some(mesh=>mesh.material===innerTrim));
   }
  }
+});
+
+test('canopy plates clear the door header on a vertical ZOME ground floor',async()=>{
+ const {otherRailIntersections}=await import('../src/rail-intersections.js');
+ const c=volumeDesign('zome',4);
+ const m=buildFrame({...c,firstFloor:true,skirtHeight:2.4,autoSkirt:false});
+ const e=buildEntry(deckPlan(m),{...c.accessories,canopy:true,vestibule:false},{},m.faces,m);
+ const opening=withOpening(m,e).opening;
+ const header=opening.fillings.find(p=>p.name==='Коробка · перемычка');
+ const plates=opening.members.filter(p=>p.name==='Козырёк · примыкание');
+ assert.ok(header&&plates.length);
+ const body=p=>({valid:true,surfaces:p.surfaces,pieces:p.pieces??[p.surfaces]});
+ for(const plate of plates)assert.deepEqual(otherRailIntersections([],[body(header),body(plate)]),[]);
 });

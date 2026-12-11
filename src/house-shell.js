@@ -24,24 +24,77 @@ const skirt=reference.floor.map((a,i)=>{
 export const hd6Limits=panelSizes([...reference.faces,...skirt]);
 export const panelLimit=Math.floor(hd6Limits.maxArea*100)/100;
 
+// Keep each starter cassette on its roof bay. When a tall lift exceeds
+// the panel area limit, every bay meets its neighbours at the same levels.
+export function skirtPanels(a,b,height,limit=panelLimit,longestBay=dist(a,b)){
+ if(!Number.isFinite(limit)||limit<=0)throw new RangeError('Недопустимая площадь кассеты юбки');
+ const rows=Math.max(1,Math.ceil(height*longestBay/limit-1e-8));
+ const at=(p,row)=>[p[0],height*row/rows,p[2]];
+ return Array.from({length:rows},(_,i)=>[at(a,i),at(b,i),at(b,i+1),at(a,i+1)]);
+}
+
+// Subdivide a vertical bay into planar wall panels. The central HEXA cell
+// occupies three quarters of its bay, a diamond or triangle one half.
+export function wallPanels(a,b,height,system,limit=panelLimit,longestBay=dist(a,b)){
+ if(!Number.isFinite(limit)||limit<=0)throw new RangeError('Недопустимая площадь стеновой панели');
+ const fraction=system==='tria'||system==='zome'?.5:.75;
+ // Adjacent bays must agree on course levels even when their widths differ.
+ const required=height*longestBay*fraction/limit;
+ const rows=Math.max(1,Math.ceil(required-1e-8));
+ const at=(t,y)=>[a[0]+t*(b[0]-a[0]),y,a[2]+t*(b[2]-a[2])];
+ const result=[];
+ // On a tall wall, end the first and last cell at a full-width shoulder.
+ // The floor and roof then meet one panel per bay. At an interior course
+ // boundary the two coplanar corner scraps form a single triangular panel.
+ const staggered=rows>1&&system!=='tria';
+ const shoulder=system==='zome'?.5:.25;
+ const courses=staggered?Math.max(3,Math.ceil(required+2*shoulder-1e-8)):rows;
+ const offset=staggered?shoulder:0;
+ const levels=courses-2*offset;
+ for(let row=0;row<courses;row++){
+  const point=(t,y)=>at(t,height*(row+y-offset)/levels);
+  const A=point(0,0),B=point(1,0),C=point(1,1),D=point(0,1);
+  if(system==='tria'){result.push([A,B,C],[A,C,D]);continue}
+  const foot=point(.5,0),peak=point(.5,1),left=point(0,shoulder),right=point(1,shoulder);
+  const topLeft=point(0,1-shoulder),topRight=point(1,1-shoulder);
+  const center=system==='zome'?[foot,right,peak,left]:[foot,right,topRight,peak,topLeft,left];
+  if(!staggered){
+   result.push([A,foot,left],[foot,B,right],[D,topLeft,peak],[peak,topRight,C],center);
+   continue;
+  }
+  if(row>0){
+   result.push([point(0,-shoulder),foot,left],[foot,point(1,-shoulder),right]);
+  }
+  if(row===0)center.shift();
+  if(row===courses-1)center.splice(center.indexOf(peak),1);
+  result.push(center);
+ }
+ return result;
+}
+
 // Extrude only the exposed, directed boundary of the finished union.
 // Keeping the floor fixed also keeps the door sill and deck at the same datum.
-export function raiseShell(m,height,contours){
+export function raiseShell(m,height,contours,firstFloor=false,limit=panelLimit){
+ m.firstFloor=firstFloor;
  if(height===0){m.skirtHeight=0;return m}
  if(!Number.isFinite(height)||height<0||height>3)throw new RangeError('Высота юбки вне диапазона 0–3000 мм');
  const up=([x,y,z])=>[x,y+height,z],ground=([x,,z])=>[x,0,z];
  const faces=m.faces.map(f=>f.bottom?f:{...f,p:f.p.map(up)});
  const source=new Map(faces.map(f=>[f.faceKey,f]));
  let count=0,area=0;
- for(const e of m.edges){
-  if(Math.max(Math.abs(e.a[1]),Math.abs(e.b[1]))>1e-6)continue;
+ const boundary=m.edges.filter(e=>Math.max(Math.abs(e.a[1]),Math.abs(e.b[1]))<=1e-6&&
+  e.signature.split(',').filter(k=>source.has(k)&&!source.get(k).bottom).length===1);
+ const longestBay=boundary.reduce((max,e)=>Math.max(max,dist(e.a,e.b)),0);
+ for(const e of boundary){
   const keys=e.signature.split(',').filter(k=>source.has(k)&&!source.get(k).bottom);
-  if(keys.length!==1)continue;
   const key=keys[0],host=source.get(key),sign=e.faceDirections[key];
   const [a,b]=(sign>0?[e.a,e.b]:[e.b,e.a]).map(ground);
-  const p=[a,b,up(b),up(a)],n=unit(cross(sub(b,a),[0,1,0]));
-  faces.push({id:host.id,owners:e.owners,faceKey:host.id+'/skirt/'+count++,kind:'skirt',skirt:true,host:key,
-   hd6Type:host.hd6Type?host.hd6Type+'1':undefined,p,n});
+  const n=unit(cross(sub(b,a),[0,1,0]));
+  const cells=firstFloor?wallPanels(a,b,height,m.system,limit,longestBay):skirtPanels(a,b,height,limit,longestBay);
+  const wallBay=host.id+'/bay/'+count;
+  for(const polygon of cells)faces.push({id:host.id,owners:e.owners,faceKey:host.id+'/skirt/'+count++,
+   kind:firstFloor?'wall':'skirt',firstFloor,wallBay,skirt:true,host:key,
+   hd6Type:!firstFloor&&m.hd6&&Math.abs(height-.403)<1e-7&&cells.length===1&&host.hd6Type?host.hd6Type+'1':undefined,p:polygon,n});
   area+=height*dist(a,b);
  }
  const edges=contours(faces);

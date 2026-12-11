@@ -1,3 +1,4 @@
+import {wallProjection,wallClearBox} from './wall-panel-study.js';
 import {dist,dot} from './geometry.js';
 import {minPassageHeight} from './passage-clearance.js';
 
@@ -14,7 +15,15 @@ export function beltStudy(m,config){
  for(const f of m.faces)if(f.skirt){
   const upper=faces.get(f.host);
   const tilt=upper?Math.atan2(-upper.n[1],dot(f.n,upper.n))*180/Math.PI:null;
-  panels.push({key:f.faceKey,host:f.host,owner:f.id,width:dist(f.p[0],f.p[1]),height:m.skirtHeight,clear:clearBox(f,frame.get(f.faceKey)??[]),tilt});
+  const rails=frame.get(f.faceKey)??[];
+  if(f.firstFloor){
+   const layout=wallProjection(f),ys=layout.outline.map(p=>p[1]);
+   const bottom=Math.min(...ys),top=Math.max(...ys);
+   panels.push({key:f.faceKey,host:f.host,owner:f.id,bay:f.wallBay??f.host,
+    firstFloor:true,polygon:layout.outline,axis:layout.axis,origin:layout.origin,
+    width:Math.max(...layout.outline.map(p=>p[0])),height:top-bottom,bottom,top,
+    clear:wallClearBox(layout,rails,config.serviceHeight??0),tilt:Math.abs(top-m.skirtHeight)<1e-6?tilt:null});
+  }else panels.push({key:f.faceKey,host:f.host,owner:f.id,width:dist(f.p[0],f.p[1]),height:f.p[2][1]-f.p[0][1],bottom:f.p[0][1],top:f.p[2][1],clear:clearBox(f,rails),tilt:Math.abs(f.p[2][1]-m.skirtHeight)<1e-6?tilt:null});
  }
  const routes=m.joints.filter(j=>m.parts.find(p=>p.id===j.a)?.dir!=='top').map(j=>{
   const c=j.passageClearance;
@@ -57,12 +66,12 @@ export function fitBelt(m,config,rebuild){
 export function serviceBays(m,excluded=new Set(m.opening?.excludedCells??[])){
  const plan=m.lowerBelt;
  if(!plan?.panels?.length)return [];
- const faces=new Map(m.faces.filter(f=>f.skirt&&f.kind==='skirt').map(f=>[f.faceKey,f]));
+ const faces=new Map(m.faces.filter(f=>f.skirt&&(f.kind==='skirt'||f.kind==='wall')).map(f=>[f.faceKey,f]));
  return plan.panels.flatMap(p=>{
   const f=faces.get(p.key);
   if(!f||excluded.has(p.key)||m.glassCells?.has(p.key)||!p.clear)return [];
   const {left,right,top,bottom}=p.clear,free=top-bottom;
-  const point=(x,y)=>f.p[0].map((v,i)=>i===1?y:v+(f.p[1][i]-v)*x/p.width);
+  const point=(x,y)=>p.firstFloor?[p.origin[0]+p.axis[0]*x,y,p.origin[2]+p.axis[2]*x]:f.p[0].map((v,i)=>i===1?y:v+(f.p[1][i]-v)*x/p.width);
   const h=plan.reserve;
   return [{...p,free,widthFree:right-left,fit:h<=free+1e-8,
    outline:h>0&&h<=free+1e-8?[point(left,bottom),point(right,bottom),point(right,bottom+h),point(left,bottom+h)]:[]}];
@@ -72,11 +81,11 @@ function clearBox(f,rails){
  if(rails.length!==4||rails.some(r=>!r.solid.valid||r.clashes.length))return null;
  const [a,b]=f.p,w=dist(a,b),u=b.map((v,i)=>(v-a[i])/w);
  const x=v=>dot(v,u)-dot(a,u);
- let left=0,right=w,bottom=0,top=f.p[2][1];
+ let left=0,right=w,bottom=a[1],top=f.p[2][1];
  for(const r of rails){
   const vs=r.solid.surfaces.flat();
   if(Math.abs(r.a[1]-r.b[1])<1e-6){
-   if(r.a[1]<1e-6)bottom=Math.max(...vs.map(v=>v[1]));
+   if(Math.abs(r.a[1]-a[1])<1e-6)bottom=Math.max(...vs.map(v=>v[1]));
    else top=Math.min(...vs.map(v=>v[1]));
   }else if(x(r.a)<w/2)left=Math.max(...vs.map(x));
   else right=Math.min(...vs.map(x));

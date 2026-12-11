@@ -1,3 +1,4 @@
+import {canopyBearings} from './canopy-bearings.js';
 import {flatUnit,paneDepth} from './window-section.js';
 import * as T from 'three';
 import {hd6Reference} from './hd6-reference.js';
@@ -7,7 +8,7 @@ import {entryDimensions} from './accessory-state.js';
 let entry;
 export function referenceEntrance(stock,options){
  const {x,y}=stock.hd6Scale??{x:1,y:1};
- return (stock.hd6||stock.hd6Scale) && (stock.skirtHeight??.403)+2.01681686*y>(options.openingHeight??2.16)+.05 &&
+ return !stock.firstFloor && (stock.skirtHeight??.403)<=.8 && (stock.hd6||stock.hd6Scale) && (stock.skirtHeight??.403)+2.01681686*y>(options.openingHeight??2.16)+.05 &&
   (options.position??0)%100===0 && (options.openingWidth??1.04)<=Math.min(1.32,1.514*x-.12) &&
   options.opening!=='facet' && !(options.vestibule??(options.entry==='porch'));
 }
@@ -44,7 +45,8 @@ export function hd6Portal(faces,cut,stock,options={}){
  const [head,bend]=panel('Д2').slice(1,3),base=panel('Е2')[2];
  const halfDepth=(stock.depth??45)/2000;
  const projection=p=>Math.hypot(1,(p[2]-bend[2])/(p[1]-bend[1]));
- const front=bend[2]+halfDepth*(1+Math.max(projection(head),projection(base)))+.001;
+ const frameZ=bend[2]+halfDepth*(1+Math.max(projection(head),projection(base)))+.001;
+ const front=frameZ+halfDepth+.074/2;
  const cells=new Set(faces.filter(f=>{
   const p=f.p.map(cut.local);
   return planes.every(plane=>p.some(q=>plane(q)>-1e-6));
@@ -76,11 +78,21 @@ export function hd6Portal(faces,cut,stock,options={}){
   }
   corners.push([head,at(head[1])]);
   const hand=sign<0?'левая':'правая';
-  ribs.push([head,at(head[1]),'Связь входа · '+hand],[at(0),at(head[1]),'Стойка входа · '+hand]);
+  const postAt=y=>[at(y)[0],at(y)[1],frameZ];
+  ribs.push([head,postAt(head[1]),'Связь входа · '+hand],[postAt(0),postAt(head[1]),'Стойка входа · '+hand]);
  }
  const [[a,b],[c,d]]=corners;
  inserts.push({kind:'Над фрамугой',p:[a,crest,c]});
- const windows=[{name:'Фрамуга',p:[b,d,c,a]}];
+ // Keep the transom at its nominal elevation. A solid infill takes
+ // the extra height between the glazing and the raised shell cassette.
+ const extra=Math.max(0,lift-.403);
+ const lower=p=>[p[0],p[1]-extra,p[2]];
+ const ca=lower(a),cc=lower(c);
+ if(extra>1e-8){
+  inserts.push({kind:'Добор над фрамугой',p:[ca,cc,c,a]});
+  ribs.push([ca,cc,'Фрамуга · опора добора']);
+ }
+ const windows=[{name:'Фрамуга',p:[b,d,cc,ca]}];
  if(offset){
   const divider=offset+cut.half;
   windows.push({name:'Боковое окно',p:[[divider,0,front],[right,0,front],d,[divider,cut.height,front]]});
@@ -89,7 +101,7 @@ export function hd6Portal(faces,cut,stock,options={}){
  ribs.push([a,c,'Фрамуга · верхняя перемычка']);
  for(const {kind,p} of inserts)if(kind.endsWith('1')||kind==='Над фрамугой')p.reverse();
  const portal=new T.Group();
- return {shellCut,front,cells,portal,inserts,ribs,local,offset,windows};
+ return {shellCut,front,cells,portal,inserts,ribs,local,offset,windows,extra,wall:faces.flatMap(f=>f.p.slice(2).map((v,i)=>[f.p[0],f.p[i+1],v].map(p=>new T.Vector3(...cut.local(p)))))};
 }
 
 export function hd6Canopy(reference,materials,member,options,stock){
@@ -104,14 +116,16 @@ export function hd6Canopy(reference,materials,member,options,stock){
  const {min,max}=entryDimensions.canopyRun;
  const projection=options.canopyRun??T.MathUtils.clamp(local(right)[2]-front,min,max);
  const positions=[],used=new Set(),contacts=new Set();
- for(const {type,p} of entry.canopy){
-  const tri=p.map(q=>{
+ const facets=entry.canopy.map(({type,p})=>({type,tri:p.map(q=>{
    const v=new T.Vector3(...local(q));
    // Preserve the five shell contacts. Only the two front tips can move.
-   if(q===left||q===right){v.x=centre+(q===left?-half:half);v.z=front+projection}
+   if(q===left||q===right){v.x=centre+(q===left?-half:half);v.z=front+projection;v.y-=reference.extra}
    else contacts.add(v);
    return v;
-  });
+  })}));
+ const plates=[];
+ const bearing=canopyBearings(facets.map(f=>f.tri),reference.wall,0,stock);
+ for(const {type,tri} of facets){
   if(new T.Triangle(...tri).getNormal(new T.Vector3()).y<0)tri.reverse();
   parts.add(type,...tri);
   for(const [i,a] of tri.entries()){
@@ -121,9 +135,20 @@ export function hd6Canopy(reference,materials,member,options,stock){
    used.add(key);
    const eave=q=>Math.abs(q.z-front-projection)<1e-6;
    const name=eave(a)&&eave(b)?'лобовая рейка':!eave(a)&&!eave(b)?'примыкание':'скат';
-   const seat=q=>[q.x,q.y,q.z+(eave(q)?0:(stock.depth??45)/2000)];
-   member(seat(a),seat(b),'Козырёк '+type+' · '+name);
+   const seat=q=>bearing(q).toArray();
+   const start=seat(a),end=seat(b);
+   member(start,end,'Козырёк '+type+' · '+name);
+   if(name==='примыкание')plates.push(new T.Line3(new T.Vector3(...start),new T.Vector3(...end)));
   }
+ }
+ // Carry the eave timber back to the transom even when the dome is
+ // scaled independently of the door stock.
+ const head=reference.ribs.find(r=>r[2]==='Фрамуга · верхняя перемычка');
+ for(const anchor of head.slice(0,2)){
+  const start=new T.Vector3(...anchor);
+  const candidates=plates.map(line=>line.closestPointToPoint(start,true,new T.Vector3()));
+  const end=candidates.sort((a,b)=>a.distanceToSquared(start)-b.distanceToSquared(start))[0];
+  if(end.distanceTo(start)>(stock.depth??45)/1000)member(anchor,end.toArray(),'Козырёк · опора на фрамугу');
  }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
@@ -148,6 +173,16 @@ export function hd6Windows(ref,mesh,materials){
  }
  for(const {name,p} of ref.windows){
   const outer=p.map(q=>new T.Vector3(...q));
+  const normal=new T.Triangle(...outer.slice(0,3)).getNormal(new T.Vector3());
+  if(normal.y<0)normal.negate();
+  // The frame sits on the exposed upper face of the transom rails.
+  for(const point of outer)point.addScaledVector(normal,(ref.frameWidth??.095)/2+.052/2);
+  // The head rail also carries the neighbouring shell panels. Seat the
+  // transom within its face, leaving the outboard half for the shell joint.
+  for(const [top,bottom] of [[2,1],[3,0]]){
+   const along=outer[bottom].clone().sub(outer[top]).normalize();
+   outer[top].addScaledVector(along,(ref.frameWidth??.095)/2);
+  }
   const inner=outer.map((q,i)=>{
    const inset=j=>outer[(i+j)%4].clone().sub(q).normalize().multiplyScalar(.042);
    return q.clone().add(inset(1)).add(inset(3));

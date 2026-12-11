@@ -105,11 +105,13 @@
                 <div><small id="usableLabel">Полезный объём</small><strong id="usableValue"></strong></div>
                 <div><small id="grossLabel">Общий объём</small><strong id="grossValue"></strong></div>
               </div>
-              <small id="standingVolume" hidden></small>
-              <small id="highArea" hidden></small>
-              <small id="planUse" hidden></small>
+              <details id="volumeDetail" class="minor" hidden>
+                <summary>Площадь по высоте</summary>
+                <small id="standingVolume"></small>
+                <small id="highArea"></small>
+              </details>
               <div id="volumeChoice">
-                <label for="volumeStep" id="volumeLabel">Круглый купол по полезному объёму</label>
+                <label for="volumeStep" id="volumeLabel">Размер по объёму</label>
                 <div class="volume-controls">
                   <button type="button" id="volumeDown" aria-label="Меньше">−</button>
                   <select id="volumeStep"></select>
@@ -156,6 +158,7 @@
           <div class="stage-content">
             <button type="button" id="matchVolume" hidden></button>
             <div id="dimensions"></div>
+            <label class="check" id="firstFloorField"><input id="firstFloor" type="checkbox"> Первый этаж с прямыми стенами</label>
             <label class="check" id="autoSkirtField"><input id="autoSkirt" type="checkbox"> Поднимать для прохода 2,20 м</label>
             <small id="serviceInfo" role="status" hidden></small>
             <small id="beltInfo" role="status" hidden></small>

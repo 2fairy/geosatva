@@ -1,3 +1,5 @@
+import {portalCells} from './frame-audit.js';
+import {fitRevealPanels} from './reveal-fit.js';
 import {fitEntryTimber} from './entry-joinery.js';
 import {contours} from './composition.js';
 import {Vector3,Matrix4} from 'three';
@@ -120,15 +122,27 @@ export function withOpening(model,entry){
   for(const child of node.children)walk(child,matrix);
  }
  walk(portal,new Matrix4());
- fitEntryTimber(members,rails,cut,half,subtract,clip,faces);
+
  for(const node of entry.userData.shellMeshes){
   node.updateMatrix();skins.push(triangles(node,new Matrix4().multiplyMatrices(entry.matrix,node.matrix)));
  }
+ const canopyIndex=entry.userData.shellMeshes.indexOf(entry.userData.canopyMesh);
+ fitEntryTimber(members,rails,cut,half,subtract,clip,faces,skins[canopyIndex]);
  const fillings=(entry.userData.fillings??[]).map(({node,name,material})=>{
   node.updateMatrix();
-  return {name,material,surfaces:triangles(node,new Matrix4().multiplyMatrices(entry.matrix,node.matrix))};
+  const surfaces=triangles(node,new Matrix4().multiplyMatrices(entry.matrix,node.matrix));
+  const shape=node.geometry.parameters?.shapes;
+  const pieces=shape?.holes?.length?portalCells(surfaces,cut.local):undefined;
+  return {name,material,surfaces,pieces};
  });
- const opening={facadeSeat:entry.userData.facadeSeat,excludedCells:[...(entry.userData.entryCells??[])],cut,seat,projection,changed,members,skins,fillings,leaf:entry.userData.leaf,reference:entry.userData.reference,dimensions:entry.userData.dimensions,panels:{
+ const grossReveals=entry.userData.reveals?.panels??[];
+ const fitted=fitRevealPanels(entry,members,rails,fillings,subtract,clip);
+ if(fitted){
+  const index=entry.userData.shellMeshes.findIndex(mesh=>mesh!==entry.userData.canopyMesh);
+  skins[index]=triangles(entry.userData.shellMeshes[index],entry.matrix);
+ }
+ const opening={vestibuleFloor:entry.userData.vestibuleFloor,thresholdSpan:entry.userData.thresholdSpan,facadeSeat:entry.userData.facadeSeat,excludedCells:[...(entry.userData.entryCells??[])],cut,seat,projection,changed,members,skins,fillings,leaf:entry.userData.leaf,reference:entry.userData.reference,dimensions:entry.userData.dimensions,panels:{
+  grossReveals,
   reveals:entry.userData.reveals?.panels??[],
   canopy:entry.userData.roof?.panels??[]
  }};

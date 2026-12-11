@@ -35,6 +35,9 @@ export function restoreScene(saved){
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
     const c = {...composition,freePlacement:true,strictPanels:true};
     if(c.serviceHeight!=null&&(!Number.isFinite(c.serviceHeight)||c.serviceHeight<0||c.serviceHeight>3))throw new Error('Invalid service reserve');
+    if(c.firstFloor!=null&&typeof c.firstFloor!=='boolean')throw new Error('Invalid first floor mode');
+    for(const key of ['savedSkirtHeight','savedFloorHeight'])if(c[key]!=null&&(!Number.isFinite(c[key])||c[key]<(key==='savedFloorHeight'?1:0)||c[key]>3))throw new Error('Invalid saved wall height');
+    if(c.firstFloor&&!(c.skirtHeight>=1))throw new Error('Invalid first floor height');
     if(c.autoSkirt!=null&&typeof c.autoSkirt!=='boolean')throw new Error('Invalid skirt mode');
     if(c.cutHeight!=null&&(!Number.isFinite(c.cutHeight)||c.cutHeight<0||c.cutHeight>1.5||c.nodes.some(p=>p.dir!=='top'&&p.h<=c.cutHeight)))throw new Error('Invalid lower cut');
     if(c.skirtHeight!=null&&(!Number.isFinite(c.skirtHeight)||c.skirtHeight<0||c.skirtHeight>3))throw new Error('Invalid skirt height');

@@ -5,6 +5,7 @@ const english = {
   'Высокий свод':'High dome','Купол диаметром 10 м с высотой 6,6 м и козырьком над входом.':'A 10 m dome with a height of 6.6 m and an entrance canopy.',
   'Резерв под коммуникации':'Service height reserve',
   'Поднимать для прохода 2,20 м':'Raise for 2.20 m headroom',
+  'Первый этаж с прямыми стенами':'Ground floor with vertical walls','Высота стен этажа':'Ground-floor wall height',
   'Мин. высота юбки':'Minimum skirt height',
   'Срез снизу':'Lower trim','см':'cm',
   'Высота купола':'Dome height','Высота юбки':'Skirt height',

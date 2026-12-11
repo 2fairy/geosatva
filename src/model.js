@@ -40,7 +40,7 @@ export function buildFrame(config,options){
  return fitBelt(m,config,height=>frameAtHeight({...config,skirtHeight:height},options));
 }
 function frameAtHeight(config,options){
- const m=raiseShell(trimShell(buildShell(config,options),config.cutHeight??0,contours),config.skirtHeight??0,contours),study=buildRails(m,config.stock||{}),rails=study.rails;
+ const m=raiseShell(trimShell(buildShell(config,options),config.cutHeight??0,contours),config.skirtHeight??0,contours,config.firstFloor===true,config.maxCellArea??undefined),study=buildRails(m,config.stock||{}),rails=study.rails;
  m.design=config.design;
  const floors=new Map(m.parts.map(p=>[p.id,p.y]));
  for(const r of rails)r.floorY=m.freePlacement?0:Math.min(...r.owners.map(id=>floors.get(id)));

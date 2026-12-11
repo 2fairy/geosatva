@@ -560,7 +560,7 @@ function previewSize(step){
 }
 function syncSizes(part,sizes){
   const single=c.nodes.length===1;
-  const spec=single?{production:c.productionGrid,system:c.system,frontBay:part.frontBay,skirtHeight:m.skirtHeight,hd6Family:(c.design==='hd6'||c.shellFamily==='hd6')&&(c.system??'hexa')==='hexa',w:part.w,l:part.l,h:part.h,extendMiddle:!!part[middleKey()],
+  const spec=single?{production:c.productionGrid,system:c.system,frontBay:part.frontBay,firstFloor:!!c.firstFloor,skirtHeight:m.skirtHeight,hd6Family:(c.design==='hd6'||c.shellFamily==='hd6')&&(c.system??'hexa')==='hexa',w:part.w,l:part.l,h:part.h,extendMiddle:!!part[middleKey()],
     shedCrown:part.roofSlope??(c.shedCrown===true),stock:c.stock}:null;
   const key=JSON.stringify(spec);
   if(key!==gridKey){
@@ -644,11 +644,24 @@ $('#autoSkirt').onchange=()=>edit(()=>{
   if(!c.autoSkirt&&m?.lowerBelt?.status==='raised')c.skirtHeight=m.skirtHeight;
   selectedRail=null;refitModel=true;
 });
+$('#firstFloor').onchange=()=>edit(()=>{
+ if($('#firstFloor').checked){
+  c.savedSkirtHeight=c.skirtHeight??0;
+  c.skirtHeight=c.savedFloorHeight??Math.max(2.4,c.savedSkirtHeight);
+  c.firstFloor=true;
+ }else{
+  c.savedFloorHeight=c.skirtHeight;
+  c.skirtHeight=c.savedSkirtHeight??.403;
+  c.firstFloor=false;
+ }
+ selectedRail=null;refitModel=true;
+});
 slider('skirt','#dimensions','Высота юбки',{
-  label:()=>c.autoSkirt&&lateral(c).length?'Мин. высота юбки':'Высота юбки',
-  min:0,max:3000,step:1,unit:'мм',read:()=>Math.round((c.skirtHeight??0)*1000),
+  label:()=>c.firstFloor?'Высота стен этажа':c.autoSkirt&&lateral(c).length?'Мин. высота юбки':'Высота юбки',
+  min:()=>c.firstFloor?1000:0,max:3000,step:1,unit:'мм',read:()=>Math.round((c.skirtHeight??0)*1000),
   write:mm=>edit(()=>{c.skirtHeight=mm/1000;selectedRail=null;refitModel=true})
 });
+$('#r-skirt').closest('.slider').before($('#firstFloorField'));
 slider('serviceHeight','#dimensions','Резерв под коммуникации',{
   min:0,max:3000,step:1,unit:'мм',read:()=>Math.round((c.serviceHeight??0)*1000),
   write:mm=>edit(()=>{c.serviceHeight=mm/1000})
@@ -836,6 +849,7 @@ function sync() {
   $('#r-spacing').closest('.slider').hidden=$('#spacingHint').hidden=!lateral(c).length;
   $('#autoSkirtField').hidden=!lateral(c).length;
   $('#autoSkirt').checked=!!c.autoSkirt;
+  $('#firstFloor').checked=!!c.firstFloor;
   const hint=$('#spacingHint');
   hint.textContent=fitNote?.key===JSON.stringify(c)?fitNote.text():
     '';
@@ -1040,7 +1054,7 @@ function rails(part) {
 function selectVolumeDesign(system,step){
  const next=volumeDesign(system,step);
  return {...next,accessories:c.accessories??next.accessories,stock:c.stock,glassBySystem:c.glassBySystem,
-  serviceHeight:c.serviceHeight,autoSkirt:c.autoSkirt};
+  serviceHeight:c.serviceHeight,autoSkirt:c.autoSkirt,...(c.firstFloor?{firstFloor:true,skirtHeight:c.skirtHeight,savedSkirtHeight:c.savedSkirtHeight,savedFloorHeight:c.savedFloorHeight}:{})};
 }
 function setVolumeStep(step){
  if(!volumeSteps.includes(step)||c.nodes.length!==1)return;
@@ -1056,7 +1070,8 @@ function updateVolume(){
  const closed=m.strictPanels?.complete&&Number.isFinite(m.volume);
  const single=c.nodes.length===1;
  button.hidden=true;
- $('#highArea').hidden=$('#planUse').hidden=$('#volumeReadout').hidden=info.hidden=!closed;
+ $('#volumeDetail').hidden=$('#volumeReadout').hidden=!closed;
+ $('#volumeDetail summary').textContent=tr('Площадь по высоте','Area by headroom');
  $('#volumeChoice').hidden=!closed||!single;
  if(!closed)return;
  const space=standingVolume(m.faces),units=tr(' м³',' m³');
@@ -1067,11 +1082,9 @@ function updateVolume(){
  info.textContent=tr('Высота от 2,20 м','Headroom ≥ 2.20 m')+' · '+format(space.area,1)+tr(' м²',' m²')+' · '+format(space.volume/referenceVolume,2)+'× HD6';
  info.title=tr('По оболочке, без вычета каркаса и отделки.','Shell geometry before framing and finishes.');
  const current=seriesStep(c),select=$('#volumeStep');
- const program=programs[current];
- $('#planUse').textContent=program?tr('Идея планировки · ','Layout idea · ')+tr(program[2],program[3]):'';
  $('#highArea').textContent=tr('Высота от 3,80 м','Headroom ≥ 3.80 m')+' · '+format(standingVolume(m.faces,3.8).area,1)+tr(' м²',' m²');
  if(!single)return;
- $('#volumeLabel').textContent=tr('Круглый купол по полезному объёму','Round dome by usable volume');
+ $('#volumeLabel').textContent=tr('Размер по объёму','Size by volume');
  if(select.dataset.language!==language||select.dataset.family!==c.system||!select.options.length){
   select.dataset.family=c.system;
   select.replaceChildren(new Option(tr('Подобрать размер','Choose size'),''));
