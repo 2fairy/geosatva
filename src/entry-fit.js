@@ -43,7 +43,7 @@ export function fitEntrance(anchor,options,stock,faces,materials,porch,faceted){
  const spare=(anchor.seat?.available??0)-width-2*margin-.002;
  const sizes=wide?[Math.min(.42,allowance,spare>=.2?spare:Infinity),.2,0]:[0];
  for(const side of new Set(sizes)){
-  const settings={...options,openingWidth:width+side};
+  const settings={...options,openingWidth:width+side,preferNodes:hexaBay&&side>0&&!stock.firstFloor&&stock.skirtHeight<=.8&&options.canopyWidth==null};
   const cut=aperture(anchor,faceted,0,settings),outer=aperture(anchor,faceted,margin,settings);
   let edges=faces.length?reveals(faces,cut):[];
   if(faces.length&&(!edges||!reveals(faces,outer))){

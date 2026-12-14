@@ -120,6 +120,13 @@ export function buildCanopy(faces,cut,front,system,materials,porch=false,project
    wings.push(path);
   }
   if(wings.length!==2)continue;
+  // Fit the optional sidelight only if the two outer ends, shoulders
+  // and ridge can still seat on real shell nodes.
+  if(hexa&&options.preferNodes){
+   const seats=new Set(wings.flat().map(q=>nodes.findIndex(p=>q.distanceTo(p)<1e-5)));
+   seats.delete(-1);
+   if(seats.size<5)continue;
+  }
   const nose=Math.max(front+(projection??(porch ? .34 : .48)),...wings.flat().map(p=>p.z+.14));
   if(nose-front>(options.canopyRun??entryDimensions.canopyRun.max)+1e-7)continue;
   const corners=[-1,1].map(s=>new T.Vector3(s*half,base,nose));

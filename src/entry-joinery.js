@@ -66,7 +66,10 @@ export function fitEntryTimber(members,rails,cut,half,subtract,clip,faces,roof=[
    const body=tools[i],q=boards[i-offset];
    for(const tool of tools[j].pieces){
     if(!otherRailIntersections([],[body,{valid:true,pieces:[tool],surfaces:tool}]).length)continue;
-    const trimmed=bearingCut(q,body.surfaces,tool,half);
+    // A full-width header carries both head ties. Notch a crossing
+    // canopy member instead of shortening the header past a jamb.
+    const trimmed=q.name==='Вход · перемычка'&&boards[j-offset]?.name.startsWith('Козырёк')?
+     null:bearingCut(q,body.surfaces,tool,half);
     if(trimmed){body.surfaces=trimmed;body.pieces=[trimmed]}
    }
    if(!otherRailIntersections([],[tools[i],tools[j]]).length)break;
