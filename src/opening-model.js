@@ -1,3 +1,6 @@
+import {referenceLining,liningArea} from './entry-lining.js';
+import {liningFaces} from './panel-lining.js';
+import {revealDepth} from './entry-cut.js';
 import {portalCells} from './frame-audit.js';
 import {fitRevealPanels} from './reveal-fit.js';
 import {fitEntryTimber} from './entry-joinery.js';
@@ -136,16 +139,35 @@ export function withOpening(model,entry){
   return {name,material,surfaces,pieces};
  });
  const grossReveals=entry.userData.reveals?.panels??[];
- const fitted=fitRevealPanels(entry,members,rails,fillings,subtract,clip);
+ const returns=revealDepth(model.faces,liningFaces(model.faces),cut);
+ const inside=entry.userData.reference?referenceLining(grossReveals,seat,returns,entry.userData.thresholdSpan,entry.userData.postWidth):{panels:[],parts:[],seams:[]};
+ const fitted=fitRevealPanels(entry,members,rails,fillings,subtract,clip,inside);
  if(fitted){
   const index=entry.userData.shellMeshes.findIndex(mesh=>mesh!==entry.userData.canopyMesh);
   skins[index]=triangles(entry.userData.shellMeshes[index],entry.matrix);
  }
  const opening={vestibuleFloor:entry.userData.vestibuleFloor,thresholdSpan:entry.userData.thresholdSpan,facadeSeat:entry.userData.facadeSeat,excludedCells:[...(entry.userData.entryCells??[])],cut,seat,projection,changed,members,skins,fillings,leaf:entry.userData.leaf,reference:entry.userData.reference,dimensions:entry.userData.dimensions,panels:{
   grossReveals,
+  finish:entry.userData.reveals?.finish??[],
   reveals:entry.userData.reveals?.panels??[],
   canopy:entry.userData.roof?.panels??[]
  }};
+ opening.lining={matrix:entry.matrix.clone(),returns,...inside};
+ const panels=opening.panels.reveals;
+ if(opening.reference){
+  for(const [prefix,list] of [['Н',panels],['ВН',inside.parts]]){
+   list.forEach((p,i)=>{p.mark=prefix+String(i+1).padStart(2,'0')});
+  }
+ }
+ opening.takeoff={
+  sheetArea:inside.parts.reduce((sum,p)=>sum+p.area,0),
+  finishArea:opening.panels.finish.reduce((sum,p)=>sum+p.area,0),
+  skinArea:panels.reduce((sum,p)=>sum+p.area,0),
+  liningArea:liningArea(opening.lining.returns)+liningArea(inside.panels),
+  frameVolume:members.reduce((sum,q)=>sum+q.volume,0),
+  changedRails:changed.length,
+  frameCount:members.length
+ };
  const result={...model,source:model,opening,faces,edges,length,area,volume:null,rails:{...model.rails,rails}};
  cache.set(entry,result);return result;
 }

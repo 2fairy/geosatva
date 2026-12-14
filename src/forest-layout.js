@@ -1,7 +1,9 @@
+import {gardenPlan} from './garden-plan.js';
 import {Box3,Matrix4,Vector2} from 'three';
 import {contains} from './deck.js';
 import {relief} from './terrain.js';
 import sample from './forest-sample.js';
+import {rng} from './poslesvet.js';
 
 // Approximate plan envelopes in metres, including room for branches over the deck edge.
 const radii={T11:1.9,T12:2.1,T13:1.4,T01:2,T02:2,T03:1.5,
@@ -50,9 +52,30 @@ export function forestClearance(plans=[],entry){
  };
 }
 
-export function forestLayout(plans,entry){
- const free=forestClearance(plans,entry);
+export function forestLayout(plans,entry,setting){
+ const site=setting?null:gardenPlan(plans,entry),clear=forestClearance(plans,entry);
+ const free=(x,z,r)=>clear(x,z,r)&&(!site||site.distance(x,z)>r*.7);
  const rows=sample.map(([id,familyId,x,z,rotation,scale,variant])=>({id,familyId,x,z,rotation,scale,variant}));
+ if(setting){
+  const kept=rows.filter(d=>{
+   const tree=d.familyId.startsWith('T'),r=radii[d.familyId]*d.scale;
+   if(!clear(d.x,d.z,r+(tree?2.4:0)))return false;
+   if(setting.kind==='estate'&&tree&&d.x>setting.house.x-10&&d.x<setting.pond.x+12&&
+      d.z>setting.house.z&&d.z<setting.view[2])return false;
+   return setting.space(d.x,d.z)>r+(tree?1.5:0);
+  });
+  const random=rng(6134);
+  for(const [i,[u,v]] of (setting.groves??[]).entries()){
+   const camp=setting.kind==='camp';
+   const x=u+(random()-.5)*(camp?.3:3),z=v+(random()-.5)*(camp?1.3:3);
+   const scale=camp?.34+random()*.23:.48+random()*.32;
+   const r=5*scale;
+   if(Math.max(Math.abs(x),Math.abs(z))+r>65||!clear(x,z,r)||setting.space(x,z)<r)continue;
+   if(kept.some(d=>Math.hypot(d.x-x,d.z-z)<r+radii[d.familyId]*d.scale))continue;
+   kept.push({id:'grove-'+i,familyId:i%3?'T13':'T11',x,z,scale,rotation:random()*Math.PI*2,variant:i%2});
+  }
+  return kept.map(d=>({...d,y:setting.ground(d.x,d.z,relief(d.x,d.z))}));
+ }
  const pending=[],fixed=[];
  const radius=d=>radii[d.familyId]*d.scale;
  const clearance=d=>radius(d)+(d.familyId.startsWith("T")?4.8:0);
@@ -74,3 +97,7 @@ export function forestLayout(plans,entry){
  const retained=new Set(fixed);
  return rows.filter(d=>retained.has(d)).map(d=>({...d,y:relief(d.x,d.z)}));
 }
+
+// The clearing owns a single set of rounded stones shared by the live
+// renderer and PNG. Keep the original proxies for layout and footprints.
+export const gardenStone=d=>d.familyId.startsWith('R')&&Math.hypot(d.x,d.z)<24;

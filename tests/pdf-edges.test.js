@@ -18,6 +18,7 @@ test('the schedule retains picking indices and never uses the axis as the size o
 test('real PDF output keeps all rows and the module album with an unfinished shell and no usable image',async t=>{
  const {c}=makeDemo();c.strictPanels=true;c.stock={width:220,depth:7};
  const m=buildFrame(c);m.volume=null;m.footprint=null;m.drainage=null;
+ m.source={...m,volume:12345};
  m.strictPanels={complete:false,missingArea:1,openEdges:2,unified:[]};
  const chosen=m.rails.rails.find(r=>!r.solid.valid);assert.ok(chosen);
  const texts=[];const previous=globalThis.window;
@@ -30,11 +31,13 @@ test('real PDF output keeps all rows and the module album with an unfinished she
  const out=await makeReport(m,{edgeIndex:chosen.index,accessories:{deck:2.5,heatedFloor:false},sceneImage:{width:3,height:1,data:'data:image/png;base64,eA=='}});
  assert.equal(out.type,'application/pdf');assert.ok(out.size>20000);
  const read=texts.map(q=>q.s).join('\n');
+ assert.doesNotMatch(read,/12345/, 'An open current shell must not inherit the source volume');
  assert.match(read,/Оболочка не замкнута/);assert.match(read,/Рёбра с замечаниями/);
  assert.match(read,/План и вид с торца/);assert.match(read,/КОНТУР МОДУЛЯ/);
  assert.match(read,/Общий вид конструкции/);assert.match(read,/Фасады и сечение/);
  assert.match(read,/План основания и террасы/);assert.match(read,/Заливной пол выключен/);
  assert.doesNotMatch(read,/NaN|undefined|Infinity/);
+
  const indices=[];let inSchedule=false;
  for(const {s,x,y} of texts){
   if(s.startsWith('ГРАНЬ   /'))inSchedule=s.includes('КАРКАС  /  ММ');

@@ -7,7 +7,7 @@ export function facadeProfile(faces,glassCells,material,entryCells=new Set(),fla
  const positions=[],colors=[],cells=[];
  const seam=new T.Color(0x17191b),lip=new T.Color(0x787c80);
  const gasket=new T.Color(0x15181c),aluminium=new T.Color(0x464c50);
- for(const {p,n,faceKey,borders,flush,id} of faces){
+ for(const {p,n,faceKey,borders,flush,id,lapped} of faces){
   const owner=!interior&&glassCells.has(faceKey)&&!entryCells.has(faceKey)?{id,cell:faceKey}:null;
   if(!n||p.length<3)continue;
   const normal=new T.Vector3(...n),ring=p.map(q=>new T.Vector3(...q));
@@ -47,10 +47,10 @@ export function facadeProfile(faces,glassCells,material,entryCells=new Set(),fla
     // Close the distance between the structural opening and the weather
     // surface, including the varying stand-off of a lapped ZOME diamond.
     const heel=inset(.012,.002),rim=inset(.047,.002);
-    belt(ring,heel,new T.Color(0x969da0));
-    belt(heel,rim,new T.Color(0x343b40));
-    belt(rim,inset(.051,.009),new T.Color(0x858d91));
-    belt(inset(.051,.009),at(.052,-.064),new T.Color(0x525b60));
+    belt(ring,heel,new T.Color(0x322c27));
+    belt(heel,rim,new T.Color(0x171a1c));
+    belt(rim,inset(.051,.009),new T.Color(0x3e4547));
+    belt(inset(.051,.009),at(.052,-.064),new T.Color(0x24292c));
     belt(at(.052,-.064),back,gasket);
    }else{
     belt(ring,at(.035,.014),aluminium);
@@ -61,11 +61,11 @@ export function facadeProfile(faces,glassCells,material,entryCells=new Set(),fla
     belt(front,back,new T.Color(0x637779));
    }
   }else if(interior){
-   belt(inset(0,-.001),inset(.0025,-.002),new T.Color(0xb3b4b5));
+   belt(inset(0,-.001),inset(.0025,-.002),new T.Color(0x302a25));
   }else{
-   const edge=inset(.006,.002);
+   const edge=inset(lapped?.012:.006,.002);
    belt(inset(0,.001),edge,seam);
-   belt(edge,inset(.009,.001),lip);
+   belt(edge,inset(lapped?.016:.009,.001),lip);
 
   }
  }

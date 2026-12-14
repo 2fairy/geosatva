@@ -5,6 +5,24 @@ import {buildFrame} from '../src/model.js';
 import {deckPlan} from '../src/deck.js';
 import {buildEntry} from '../src/entry-preview.js';
 import {constructionBase} from '../src/construction-base.js';
+import {volumeDesign} from '../src/volume-series.js';
+import {withOpening} from '../src/opening-model.js';
+import {frameAudit} from '../src/frame-audit.js';
+
+test('simple vestibule has one floor and a clear canopy in each system',()=>{
+ for(const system of ['hexa','tria','zome']){
+  const design=volumeDesign(system,4),model=buildFrame(design);
+  const options={...design.accessories,entry:'door',vestibule:true,canopy:true};
+  const entry=buildEntry(deckPlan(model),options,{},model.faces,model);
+  assert.ok(entry?.userData.canopyFits,system);
+  assert.equal(entry.userData.vestibuleFloor?.length,1,system);
+  assert.ok(!entry.userData.reveals.panels.some(p=>p.kind.startsWith('cheek-')),system);
+  const assembled=withOpening(model,entry);
+  assert.equal(assembled.opening.fillings.filter(f=>f.name.startsWith('Тамбур · нижняя кромка')).length,2,system);
+  const audit=frameAudit(assembled);
+  assert.deepEqual(audit.rows.filter(r=>r.kind==='entry'&&r.issues.length).map(r=>r.name),[],system);
+ }
+});
 
 test('HD7 vestibule has a continuous floor even when the terrace is removed',()=>{
  const design=catalogDesign('hd7');

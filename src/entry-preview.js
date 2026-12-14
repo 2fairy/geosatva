@@ -64,13 +64,24 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  const {point,yaw,wall,edge}=anchor;
  const group=new T.Group();
  group.position.set(point.x,0,point.y);group.rotation.y=yaw;
- const {beam,steel,boards,trim,glass}=materials;
+ const {beam,steel=new T.MeshBasicMaterial(),boards,trim,glass=new T.MeshBasicMaterial()}=materials;
+ const frameFinish=materials.frameWood??(stock.system==='zome'?(boards??beam??trim):trim);
  const mesh=(geometry,material,x,y,z)=>{
   const part=new T.Mesh(geometry,material);
   part.position.set(x,y,z);part.castShadow=part.receiveShadow=true;group.add(part);
   return part;
  };
- const box=(w,h,d,mat,x,y,z)=>mesh(new T.BoxGeometry(w,h,d),mat,x,y,z);
+ const box=(w,h,d,mat,x,y,z)=>{
+  const geometry=new T.BoxGeometry(w,h,d);
+  if(mat&&(mat===materials.frameWood||mat===materials.doorWood)){
+   const {position:p,uv}=geometry.attributes;
+   for(let i=0;i<p.count;i++){
+    const [u,v]=h>w?[p.getY(i),p.getX(i)]:[p.getX(i),p.getY(i)];
+    uv.setXY(i,u*.59+x+y*.71,(v+p.getZ(i))*2.4+y*.39);
+   }
+  }
+  return mesh(geometry,mat,x,y,z);
+ };
  const cut=ref?aperture(anchor,faceted,0,options):fit.cut;
  const {half,height,bevel}=cut;
  const edges=fit?.edges??[],front=ref?.front??fit.front;
@@ -92,7 +103,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   group.userData.entryCells=band.cells;
   const portal=band.frame(beam);
   portal.position.copy(group.position);portal.rotation.copy(group.rotation);
-  // The cut wall already carries its own white lining. Keep the collar
+  // The cut wall already carries its own interior lining. Keep the collar
   // solely in the structural group, including on oblique facets.
   group.userData.portal=portal;
  }
@@ -100,22 +111,25 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  group.userData.shellMeshes=[];
  const lining=[];
  const sideFrame=new T.Group();
+ const vestibuleEdges=[];
  const facets=panelSet(materials.entryProfile??materials.profile??trim,true);
- // The fold and the door jamb are parallel lines, so each straight cheek
- // can be cut from one flat sheet. Tapering its width up the jamb twisted it.
- const fold=([x,y])=>{
-  const spread=fit?.projecting?w/2:half*.23;
-  const dx=T.MathUtils.clamp(x/(half-bevel),-1,1)*spread;
-  return [x+dx,y+.055*Math.min(1,y/height),front-.16];
- };
  // Construct continuous jambs and headers independently of tessellation.
  const w=(stock.width??95)/1000,d=(stock.depth??45)/1000;
  if(porch&&edges.length){
   const feet=[-half,half].map(x=>edges.flatMap(e=>[e.a,e.b]).find(p=>Math.abs(p[0]-x)<1e-6&&Math.abs(p[1])<1e-6));
   if(feet.every(Boolean)){
    const world=([x,,z])=>[point.x+x*Math.cos(yaw)+z*Math.sin(yaw),0,point.y-x*Math.sin(yaw)+z*Math.cos(yaw)];
-   const [a,b]=feet,l=fold(a),r=fold(b);
-   group.userData.vestibuleFloor=[[a,b,r,l],[l,r,[half,0,front],[-half,0,front]]].map(poly=>poly.map(world));
+   const [a,b]=feet;
+   group.userData.vestibuleFloor=[[a,b,[half,0,front],[-half,0,front]]].map(poly=>poly.map(world));
+   // A finish strip on the passage side, above the finished floor. Stop
+   // at the backs of the box and sill stock, clear of the door swing.
+   for(const foot of feet){
+    const end=front-.074/2-d,start=foot[2],length=end-start;
+    if(length>.001){
+     const edge=box(.004,.072,length,trim,Math.sign(foot[0])*(half-.002),.036,(start+end)/2);
+     edge.name='Тамбур · нижняя кромка';vestibuleEdges.push(edge);
+    }
+   }
   }
  }
  function member(a,b,name,section=w,thickness=d){
@@ -137,7 +151,6 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  if(edges.length){
   const corners=[[-half,0],[-half,height],...(faceted?[[bevel-half,cut.top],[half-bevel,cut.top]]:[]),[half,height],[half,0]];
   const rings=[corners.map(([x,y])=>[x+Math.sign(x)*w/2,y+(y?w/2:0),front-d/2])];
-  if(porch)rings.unshift(corners.map(fold));
   for(const [j,ring] of rings.entries())for(let i=1;i<ring.length;i++){
    const where=j<rings.length-1?'Тамбур':'Вход';
    const label=i===1?'левая стойка':i===ring.length-1?'правая стойка':
@@ -160,9 +173,9 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
     if(end[2]-start[2]<.001)return;
    }
    member(start,end,(y?'Связь проёма':'Порог')+(x<0?' · слева':' · справа'));
-   if(porch)member(rings[0][i],rings[1][i],'Тамбур · связь '+(i+1));
   });
  }
+ group.userData.postWidth=w;
  const jamb=.052,depth=.074;
  // Straight returns meet the rear perimeter of the box. Extending them
  // to its centre duplicates the side and head faces over half its depth.
@@ -180,11 +193,8 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   const section=side+'-'+cells.get(faceKey);
   zone='return-'+section;
   const c=[a[0],a[1],seatZ],d=[b[0],b[1],seatZ];
-  if(!porch){face(a,b,c);face(b,d,c);continue}
-  // A continuous folded return from the shell to the inset door frame.
-
-  const u=fold(a),v=fold(b);
-  face(a,b,u);face(b,v,u);zone='cheek-'+side;face(u,v,c);face(v,d,c);
+  // One straight return joins each shell edge directly to the jamb.
+  face(a,b,c);face(b,d,c);
  }
  if(ref){
   for(const {kind,p} of ref.inserts){
@@ -192,9 +202,9 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    for(let i=1;i<p.length-1;i++)face(p[0],p[i],p[i+1]);
   }
   const used=new Set();
-  for(const [a,b,name] of ref.ribs){
+  for(const [a,b,name,section,thickness] of ref.ribs){
    const key=[a.join(),b.join()].sort().join('/');
-   if(!used.has(key))member(a,b,name);
+   if(!used.has(key))member(a,b,name,section,thickness);
    used.add(key);
   }
  }
@@ -247,11 +257,9 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   const left=[-span,cut.top,seatZ],right=[span,cut.top,seatZ];
   closeSpan(left,right,'header');
   for(const point of [left,right]){
-   const back=fold(point);
-   closeSpan(point,back,'shoulder-'+Math.sign(point[0]));
    const anchor=edges.flatMap(e=>[e.a,e.b]).find(p=>Math.hypot(p[0]-point[0],p[1]-cut.top)<1e-5);
-   // The rear end already lands on the shell portal and its roof tie.
-   if(anchor)closeSpan(back,anchor,'shoulder-'+Math.sign(point[0]),false);
+   // The shell and front jamb share one straight shoulder under the canopy.
+   if(anchor)closeSpan(point,anchor,'shoulder-'+Math.sign(point[0]),false);
   }
  }
  if(lining.length){
@@ -268,14 +276,16 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  // One continuous head across the door and the fixed pane. Both jambs
  // terminate under it. The right door jamb also seats the fixed glass.
  const jambHeight=height-jamb;
- for(const sign of [-1,1])box(jamb,jambHeight,depth,trim,sign*(doorHalf-jamb/2),jambHeight/2,front).name=
+ for(const sign of [-1,1])box(jamb,jambHeight,depth,frameFinish,sign*(doorHalf-jamb/2),jambHeight/2,front).name=
   sign<0?'Коробка · левая стойка':'Коробка · правая стойка';
- box(2*doorHalf+side,jamb,depth,trim,side/2,height-jamb/2,front).name='Коробка · перемычка';
- box(inner*2,.018,.095,steel,0,.009,front).name='Коробка · порог';
+ box(2*doorHalf+side,jamb,depth,frameFinish,side/2,height-jamb/2,front).name='Коробка · перемычка';
+ const sillDepth=.095;
+ if(ref)Object.assign(ref.shellCut,{sillFront:front+sillDepth/2,sillBack:seatZ});
+ box(inner*2,.018,sillDepth,steel,0,.009,front).name='Коробка · порог';
  if(side){
   const right=doorHalf+side,light=side-jamb;
-  box(jamb,jambHeight,depth,trim,right-jamb/2,jambHeight/2,front).name='Боковое окно · стойка';
-  box(light,jamb,depth,trim,doorHalf+light/2,jamb/2,front).name='Боковое окно · низ';
+  box(jamb,jambHeight,depth,frameFinish,right-jamb/2,jambHeight/2,front).name='Боковое окно · стойка';
+  box(light,jamb,depth,frameFinish,doorHalf+light/2,jamb/2,front).name='Боковое окно · низ';
   mesh(new T.BoxGeometry(light,jambHeight-jamb,paneDepth),glass,doorHalf+light/2,height/2,front).name='Боковое окно';
  }
  if(leaf!=='open'){
@@ -303,6 +313,14 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    for(const sign of [-1,1])box(.035,leafHeight,.044,steel,sign*(leafHalf-.0175),.023+leafHeight/2,z);
    for(const y of [.044,height-.078])box(leafHalf*2-.07,.042,.044,steel,0,y,z);
    mesh(new T.BoxGeometry(leafHalf*2-.07,leafHeight-.084,paneDepth),glass,0,.023+leafHeight/2,z);
+  }else if(leaf==='wood'){
+   // Five flush courses with a recessed spline closing each shadow joint.
+   const joint=.009,course=(leafHeight-4*joint)/5;
+   for(let i=0;i<5;i++){
+    const y=.023+i*(course+joint);
+    box(2*leafHalf,course,.044,materials.doorWood??beam,0,y+course/2,z).name='Дверь · секция '+(i+1);
+    if(i<4)box(2*leafHalf,joint,.030,trim,0,y+course+joint/2,z).name='Дверь · стык '+(i+1);
+   }
   }else{
    const face=new T.Shape();
    face.moveTo(-leafHalf,.023);face.lineTo(leafHalf,.023);face.lineTo(leafHalf,height-.057);face.lineTo(-leafHalf,height-.057);face.closePath();
@@ -323,10 +341,24 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
    const wood=new T.ExtrudeGeometry(face,{depth:.044,bevelEnabled:false});
    const uv=wood.attributes.uv;
    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getY(i)*.45,uv.getX(i)+.5);
-   mesh(wood,beam,0,0,z-.022);
+   mesh(wood,materials.doorWood??beam,0,0,z-.022);
   }
-  box(.022,.46,.026,steel,leafHalf-.101,1.04,z+.078);
-  for(const y of [.84,1.24])box(.022,.022,.043,steel,leafHalf-.101,y,z+.0435);
+  // The glass door takes its fixings on the stile. Both pulls meet the
+  // same 44 mm leaf, including on the room side.
+  const x=leafHalf-(leaf==='glass' ? .021 : .104),length=Math.min(1.24,leafHeight*.6);
+  for(const sign of [-1,1]){
+   const label=sign>0?'снаружи':'изнутри';
+   box(.026,length,.03,steel,x,1.04,z+sign*.079).name='Дверь · ручка '+label;
+   for(const end of [-1,1]){
+    box(.022,.028,.042,steel,x,1.04+end*(length/2-.085),z+sign*.043).name=
+     'Дверь · крепление '+label+(end>0?' верх':' низ');
+   }
+  }
+ }
+ if(leaf!=='open'){
+  const pivot=new T.Group();
+  pivot.position.set(offset-leafHalf,0,front+.014);
+  group.userData.swing={pivot,width:2*leafHalf,height:leafHeight+.023,angle:0,parts:group.children.slice(firstLeaf)};
  }
  group.userData.fillings=group.children.slice(firstFilling).map((node,i)=>{
   node.position.x+=offset;
@@ -334,7 +366,8 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   const material=node.name==='Боковое окно'||node.material===glass?'glass':node.material===steel?'steel':'wood';
   return {node,name:node.name||name+' '+(i+1),material};
  });
- if(ref)group.userData.fillings.push(...hd6Windows({frameWidth:w,windows:windows.filter(p=>p.name!=='Боковое окно')},mesh,materials));
+ group.userData.fillings.push(...vestibuleEdges.map((node,i)=>({node,name:node.name+' '+(i+1),material:'steel'})));
+ if(ref)group.userData.fillings.push(...hd6Windows({frameWidth:w,postFace:ref.postFace,windows:windows.filter(p=>p.name!=='Боковое окно')},mesh,materials));
  group.userData.leaf=leaf;
  if(options.canopy){
   group.userData.canopyFits=!!canopy;
@@ -360,6 +393,7 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   box(right-left,.14,landing-rim,boards,(left+right)/2,deckTop-.07,(landing+rim)/2);
  }
  const start=Math.max(landing,edge-wall);
+ group.userData.approach={type:approach,start,width,offset};
  if(approach==='stairs'){
   const {rises,rise,tread}=stairProfile();
   const thickness=.04;

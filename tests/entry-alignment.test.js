@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3,Plane,Vector3} from 'three';
+import {Box3} from 'three';
 import {volumeDesign,volumeSteps} from '../src/volume-series.js';
 import {frameAudit} from '../src/frame-audit.js';
 import {withOpening} from '../src/opening-model.js';
@@ -78,13 +78,8 @@ test('each cut wall cell continues into one reveal panel per opening side',async
    assert.equal(parts.length,cells.size,system);
    assert.equal(parts.reduce((n,p)=>n+p.edges.length,0),2*segments.length+2*cells.size);
    if(vestibule){
-    const cheeks=panels.panels.filter(p=>p.kind.startsWith('cheek-'));
-    assert.equal(cheeks.length,new Set(segments.map(s=>s.side)).size);
-    for(const panel of cheeks){
-     const vertices=panel.triangles.flatMap(t=>t.points.map(p=>new Vector3(...p)));
-     const plane=new Plane().setFromCoplanarPoints(...vertices.slice(0,3));
-     assert.ok(vertices.every(p=>Math.abs(plane.distanceToPoint(p))<1e-6));
-    }
+    assert.equal(panels.panels.filter(p=>p.kind.startsWith('cheek-')).length,0);
+    assert.equal(e.userData.vestibuleFloor?.length,1);
    }
    assert.ok(shellMeshes[0].children.some(mesh=>mesh.material===innerTrim));
   }

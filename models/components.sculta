@@ -1,0 +1,9 @@
+# Convex profiles in Sculta coordinates (Z up). Bake each part separately.
+stock = box(1,1,1) | bevel(all,0.06,segs=2)
+upholstery = box(1,1,1) | bevel(all,0.155,segs=5)
+barrel = cyl(1,1,segs=32) | bevel(top_rim,0.06,segs=3) | bevel(bottom_rim,0.06,segs=3)
+table = cyl(1,1,segs=64) | bevel(top_rim,0.035,segs=3) | bevel(bottom_rim,0.035,segs=3)
+
+# Small instanced meadow details without bevels
+stem = box(1,1,1)
+floret = cyl(1,1,segs=6)

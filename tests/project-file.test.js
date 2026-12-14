@@ -34,3 +34,11 @@ test('project restores system, glass and entrance, rejecting incompatible combin
  c.system='unknown';
  assert.throws(read,/Invalid dome system/);
 });
+
+test('facade finish survives the project round trip and rejects unknown keys',()=>{
+ for(const finish of ['silver','gray','gold','constructor', ['gray']]){
+  const state={c:makeDesign('home'),active:1,material:{...materialDefaults,finish}};
+  const restored=readProject(projectFile(state));
+  assert.equal(restored.material.finish,['silver','gray','gold'].includes(finish)?finish:undefined);
+ }
+});

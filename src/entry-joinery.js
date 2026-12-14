@@ -44,7 +44,17 @@ export function fitEntryTimber(members,rails,cut,half,subtract,clip,faces,roof=[
  for(const [i,q] of boards.entries()){
   const raw=solids[i]?.valid?solids[i].surfaces:q.surfaces;
   const {a,b}=axis(q);
-  const body=q.name.startsWith('Козырёк')?seat(raw,[a,b]):raw;
+  let body=q.name.startsWith('Козырёк')?seat(raw,[a,b]):raw;
+  // Rip the head ties and infill uprights back to the edge of the
+  // adjacent D sheet before fitting the other joints to these bodies.
+  if(cut.cassetteLimit&&/^(Связь входа|Добор) ·/.test(q.name)){
+   const sign=Math.sign(cut.local(q.center)[0]);
+   const inside=p=>{
+    const [x,y]=cut.local(p);
+    return cut.cassetteLimit(y)-sign*x;
+   };
+   if(body.some(f=>f.some(p=>inside(p)<-1e-8)))body=half(body,inside);
+  }
   tools.push({valid:true,pieces:[body],surfaces:body});
  }
  const pairs=otherRailIntersections([],tools);

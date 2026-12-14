@@ -1,3 +1,5 @@
+import {structuralSheet} from './structural-report.js';
+import {reportSpace,reportScope} from './report-scope.js';
 import {standingVolume} from './volume-fit.js';
 import {dist,sub,dot,cross,unit,mean,mag} from './geometry.js';
 import {frameAudit} from './frame-audit.js';
@@ -28,7 +30,7 @@ function fit(points,[x,y,w,h]){
  const s=Math.min(w/Math.max(hi[0]-lo[0],1e-8),h/Math.max(hi[1]-lo[1],1e-8));
  return p=>[x+w/2+(p[0]-(lo[0]+hi[0])/2)*s,y+h/2-(p[1]-(lo[1]+hi[1])/2)*s]
 }
-export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories}={}){
+export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories,engineering=null}={}){
  const [PDF,font]=await load(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Грань. Геометрия купольной композиции',subject:'Общие виды, маркировка и размеры модулей',author:'Грань'});
  const cat=catalogue(m),rows=edgeRows(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
@@ -69,6 +71,43 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   let y=54;
   const put=s=>{if(y>179){head('Вход · продолжение','КАРКАС  /  ММ');y=46}text(s,140,y,9);y+=6};
   for(const q of o.changed)put('№ '+(q.index+1)+'   '+(q.parts.map(r=>'№ '+(r.index+1)+' · '+fmt(r.stockLength)).join(' / ')||'убрана'));
+  if(o.takeoff){
+   if(o.reference){
+    if(y>115){head('Вход · стыки кассет','МОДУЛИ  /  ММ');y=46}
+    const adjacent=m.faces.filter(f=>/^[ГЖ][12]$/.test(f.hd6Type))
+      .map(f=>({name:f.hd6Type,p:f.p.map(local)}));
+    const inserts=o.panels.grossReveals.filter(p=>/^[ДЕМ][12]$/.test(p.kind));
+    const xy=p=>p.slice(0,2);
+    const points=[...adjacent.flatMap(f=>f.p),...inserts.flatMap(p=>p.edges.map(e=>xy(e.a)))];
+    if(points.length){
+     const project=fit(points,[15,53,111,110]);
+     const label=(p,name)=>text(name,...project(mean(p)),9,green,'center');
+     text('Сопряжение кассет · вид снаружи',14,44,11);
+     for(const {p,name} of adjacent){
+      poly(p.map(project),paper);
+      p.forEach((v,i)=>line(project(v),project(p[(i+1)%p.length]),muted));
+      label(p,name);
+     }
+     for(const part of inserts){
+      for(const tri of part.triangles)poly(tri.points.map(p=>project(xy(p))),[211,232,220]);
+      for(const {a,b} of part.edges)line(project(xy(a)),project(xy(b)),green,.35);
+      label(part.edges.map(e=>xy(e.a)),part.kind);
+     }
+     text('Г и Ж — соседние панели оболочки',14,174,9,muted);
+     text('Д, Е и М — кассеты входа до подрезки',14,179,9,green);
+    }
+   }
+   const t=o.takeoff;
+   put('Каркас входа · '+t.frameCount+' дет. · '+fmt(t.frameVolume,4)+' м³');
+   put('Наружные панели входа · '+fmt(t.skinArea,3)+' м²');
+   if(o.reference){
+    put('Отделка каркаса отдельно · '+fmt(t.finishArea,3)+' м²');
+    put('Внутренние листы · '+fmt(t.sheetArea,3)+' м²');
+    put('Торцы и примыкания · '+fmt(t.liningArea-t.sheetArea,3)+' м²');
+   }
+   put((o.reference?'Обшивка и торцы':'Торцы проёма')+' · '+fmt(t.liningArea,3)+' м²');
+   for(const p of o.lining.parts)put((p.mark??'Изнутри')+' · '+p.kind+' · '+fmt(p.area,4)+' м²');
+  }
   put('Элементы входа · длина × ширина × глубина, мм');
   for(const [i,q] of o.members.entries())put('В'+(i+1)+' · '+q.name+'   '+(q.length?[q.length,q.width,q.height].map(x=>fmt(x*1000)).join(' × '):fmt(q.volume,5)+' м³'));
   if(o.fillings?.length){
@@ -159,9 +198,11 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   if(q.unified?.length)text('Общая раскладка меняет наружную форму соединённых куполов.',15,185,9,muted);
  }
  const dimensions=d=>[d?.w,d?.l,d?.h].every(Number.isFinite)?[d.w,d.l,d.h].map(x=>fmt(x,3)).join(' × ')+' м':'—';
- const envelope=m.source??m;
- const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь блоков',fmt(m.area,2)+' м²'],['Полезный / общий объём',Number.isFinite(envelope.volume)?fmt(standingVolume(envelope.faces).volume,1)+' / '+fmt(envelope.volume,1)+' м³':'Не замкнут'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
+ const space=reportSpace(m);
+ const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь оболочки',fmt(m.area,2)+' м²'],['Полезный / общий объём',space?fmt(space.volume,1)+' / '+fmt(space.total,1)+' м³':'Не замкнут'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=43+i*15.6;text(k,200,y,8,muted);doc.setFontSize(13);text(v,200,y+7,Math.min(13,13*81/doc.getTextWidth(String(v))));line([200,y+10],[282,y+10])});
+ reportScope(m,material,api,engineering);
+ structuralSheet(engineering,api);
  assemblyDrawings(m,api,accessories,cat);
  auditSheets();
  beltDrawings(m,cat,api);
@@ -264,6 +305,6 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  }}
  if(m.rails?.rails?.length)boardAlbum(m,material,api);
  }
- for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text('Геометрическая схема · без припусков, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
+ for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text(engineering?'Геометрия и сценарий нагрузки · предварительно, не рабочий проект':'Геометрическая схема · без припусков, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
  return doc.output('blob')
 }

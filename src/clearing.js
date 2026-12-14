@@ -1,10 +1,14 @@
+import {settingPlan} from './setting-plan.js';
+import {cloudLayer} from './sky-clouds.js';
+import {gardenStone} from './forest-layout.js';
 import {horizon} from './forest-horizon.js';
 import * as T from 'three';
 import {relief} from "./terrain.js";
+import {facadeEnvironment} from './exterior-materials.js';
 
 export const lighting={
  frame:{sky:0xe0ecff,ground:0xcab69e,ambient:1.58,sun:0xfff0d8,power:2.25,position:[-8,10,6],inside:0},
- day:{sky:0xe7f2ff,ground:0xd9d3b2,ambient:1.85,sun:0xfff3d9,power:2.75,position:[-8,13,-8],inside:0},
+ day:{sky:0xe7f2ff,ground:0xe1c696,ambient:1.88,sun:0xffdcab,power:3.18,position:[-10,9,-7],inside:0},
  evening:{sky:0xc6ceff,ground:0xe9a475,ambient:1.17,sun:0xffb467,power:3.3,position:[-10,4,-10],inside:.48},
  night:{sky:0x9abbff,ground:0x6982bd,ambient:.64,sun:0xabcaff,power:1.14,position:[-9,11,-10],inside:1.15}
 };
@@ -33,6 +37,40 @@ export function clearingGeometry(){
  }
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
 }
+// The clearing switches between standard and enhanced soil at draw time.
+// Feather both materials into the exact sky texel behind each edge pixel.
+export function borderBlend(backdrop){
+ const prepared=new WeakSet();
+ return (_renderer,_scene,_camera,_geometry,material)=>{
+  if(!material.isMeshStandardMaterial||prepared.has(material))return;
+  prepared.add(material);
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'|clearing-rim';
+  material.onBeforeCompile=function(shader,renderer){
+   compile.call(this,shader,renderer);
+   shader.uniforms.horizonMap={value:backdrop};
+   shader.uniforms.horizonOffset={value:backdrop.offset};
+   shader.vertexShader='varying vec3 rimPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    rimPoint=(modelMatrix*vec4(transformed,1.)).xyz;`);
+   shader.fragmentShader='varying vec3 rimPoint; uniform sampler2D horizonMap; uniform vec2 horizonOffset;\n'+shader.fragmentShader
+    .replace('#include <opaque_fragment>',`
+     float rimFade=smoothstep(55.,69.,max(abs(rimPoint.x),abs(rimPoint.z)));
+     if(rimFade>0.){
+      vec3 ray=normalize(rimPoint-cameraPosition);
+      vec2 uvSky=vec2(atan(ray.z,-ray.x)*0.159154943,0.5+asin(clamp(ray.y,-1.,1.))*0.318309886);
+      outgoingLight=mix(outgoingLight,texture2D(horizonMap,uvSky+horizonOffset).rgb,rimFade);
+     }
+     #include <opaque_fragment>`)
+    .replace('#include <fog_fragment>',`
+     vec3 clearRim=gl_FragColor.rgb;
+     #include <fog_fragment>
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,clearRim,rimFade);`);
+  };
+  material.needsUpdate=true;
+ };
+}
+
 export async function makeClearing(key){
  const [{createBatches},{forestLayout},{createCover}]=await Promise.all([import('./forest-assets.js'),import('./forest-layout.js'),import('./forest-cover.js')]);
  const sky=new T.Group(),night=key==='night',evening=key==='evening';
@@ -41,45 +79,67 @@ export async function makeClearing(key){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
  const ctx=canvas.getContext('2d'),gradient=ctx.createLinearGradient(0,0,0,280);
  gradient.addColorStop(0,night?'#040a20':evening?'#474666':'#477bb2');
+ if(!night&&!evening)gradient.addColorStop(.76,"#719ec7");
  gradient.addColorStop(1,night?'#172d47':evening?'#ffc18a':'#e0e6dc');
  ctx.fillStyle=gradient;ctx.fillRect(0,0,1024,512);
+ if(!night)cloudLayer(ctx,evening);
  if(night){
   const halo=ctx.createRadialGradient(210,205,5,210,205,38);
   halo.addColorStop(0,'#ffffef');halo.addColorStop(.15,'#c7e4ff88');halo.addColorStop(1,'#93bbff00');
   ctx.fillStyle=halo;ctx.fillRect(170,165,80,80);
  }
- const reflection=new T.CanvasTexture(canvas);reflection.colorSpace=T.SRGBColorSpace;reflection.mapping=T.EquirectangularReflectionMapping;
  const backdrop=new T.CanvasTexture(horizon(canvas,key));backdrop.colorSpace=T.SRGBColorSpace;
+ // Match the visible horizon, using a small separate map for PMREM.
+ const reflection=facadeEnvironment(backdrop);
  const dome=new T.Mesh(new T.SphereGeometry(95,64,32),new T.MeshBasicMaterial({map:backdrop,side:T.BackSide,fog:false}));
- const fog=new T.Fog(night?0x102335:evening?0x555955:0x566f68,21,64);
+ const fog=new T.Fog(night?0x102335:evening?0x555955:0x354f48,21,64);
+ // A background sphere must never occlude distant cabins on a wide plan.
+ dome.material.depthWrite=false;dome.renderOrder=-1000;
+ backdrop.wrapS=T.RepeatWrapping;
+ ground.onBeforeRender=borderBlend(backdrop);
  sky.add(dome);
 
  const trees=new Map();
  function clearTrees(){for(const mat of trees.values())mat.dispose();trees.clear()}
- let layout,cover,batches,previous,signature;
+ let layout,cover,batches,previous,previousEntry,signature,kind,setting,model,glass;
  const last=new T.Vector3(Infinity,0,0);
- function refresh(plans,entry,cam){
-  dome.position.copy(cam.position);
-  fog.near=Math.max(21,cam.position.length()+7);fog.far=fog.near+43;
-  if(previous!==plans){
-   clearTrees();previous=plans;layout=forestLayout(plans,entry);
+ function refresh(plans,entry,cam,enhanced=false,stage){
+  dome.position.copy(cam.position).sub(sky.position);
+  backdrop.offset.y=Math.atan(Math.max(0,cam.position.y-2)/88)/Math.PI;
+  const depth=stage?.controls&&!stage.walk&&!stage.enteringWalk?cam.position.distanceTo(stage.controls.target):0;
+  fog.near=Math.max(15,depth+3);fog.far=fog.near+49;
+  const nextKind=stage?.settingKind??'forest';
+  const rebuild=previous!==plans||previousEntry!==entry||kind!==nextKind||model!==stage?.model||
+   (kind==='camp'&&glass!==stage.glassCells);
+  if(rebuild){
+   model=stage?.model;kind=nextKind;glass=stage?.glassCells;
+   setting=settingPlan(kind,model,plans,entry);
+   previousEntry=entry;
+   clearTrees();previous=plans;layout=forestLayout(plans,entry,setting);
    if(cover){cover.removeFromParent();cover.traverse(release)}
-   cover=createCover(plans,entry,night,ground,layout);sky.add(cover);
+   cover=createCover(plans,entry,night,ground,layout,setting,stage);sky.add(cover);
    signature=null;
   }
-  if(signature&&last.distanceToSquared(cam.position)<.64)return;
+  setting?.paint?.(stage.finish);
+  if(enhanced){
+   if(batches){batches.dispose();batches=null;clearTrees();signature=null}
+   return rebuild;
+  }
+  if(signature&&last.distanceToSquared(cam.position)<.64)return false;
   last.copy(cam.position);
   const visible=[];
   for(const d of layout){
+   if(gardenStone(d))continue;
    const distance=Math.hypot(d.x-last.x,d.z-last.z,last.y-d.y);
    d.lod=chooseLod(distance,d.lod);visible.push(d);
   }
   const next=visible.map(d=>d.id+':'+d.lod).join(',');
-  if(signature===next)return;
+  if(signature===next)return false;
   signature=next;batches?.dispose();batches=createBatches(visible,night,plans,trees);sky.add(batches);
+  return true;
  }
- function release(o){o.geometry?.dispose();o.material?.dispose()}
- return {sky,fog,reflection,refresh,dispose(){clearTrees();batches?.dispose();sky.removeFromParent();sky.traverse(release);backdrop.dispose();reflection.dispose()}};
+ function release(o){if(o.material?.map?.userData?.garden)o.material.map.dispose();if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()}
+ return {sky,dome,ground,fog,reflection,refresh,get layout(){return layout},get setting(){return setting},dispose(){clearTrees();batches?.dispose();sky.removeFromParent();sky.traverse(release);backdrop.dispose();reflection.dispose()}};
 }
 
 export function chooseLod(distance, previous, threshold = 38, hysteresis = 4) {

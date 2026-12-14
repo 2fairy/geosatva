@@ -1,3 +1,4 @@
+import {component} from './model-details.js';
 import * as T from 'three';
 import {deckTop, contains} from './deck.js';
 import {entryAnchor, headings, outerDistance} from './entry-preview.js';
@@ -81,12 +82,12 @@ export function buildFurniture(plans,options,materials){
   box(beam,0,.692,-.378,.68,.055,.045,-.16);
  }
  for(const [material,matrices] of batches){
-  const mesh=new T.InstancedMesh(new T.BoxGeometry(),material,matrices.length);
+  const mesh=new T.InstancedMesh(component(material===cushion?'upholstery':'stock'),material,matrices.length);
   matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
  }
  for(const [radius,height,y,material] of [[.28,.045,.45,beam],[.032,.41,.225,steel],[.19,.028,.014,steel]]){
-  const part=new T.Mesh(new T.CylinderGeometry(radius,radius,height,32),material);
+  const part=new T.Mesh(component(radius>.1?'table':'barrel',radius,height,radius),material);
   part.position.y=y;part.castShadow=part.receiveShadow=true;group.add(part);
  }
  return group;

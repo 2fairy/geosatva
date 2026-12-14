@@ -152,6 +152,27 @@ export function foundationSheets(base,api){
   if(sectors.size)text('Номера на плане обозначают секторы.',198,134,9,green);
   text('Вид сверху. Ось X направлена вправо, ось Z вниз. Координаты отсчитываются от начала модели.',14,181,9,muted);
  }
+ if(base.flashings?.length){
+  head('Нижнее примыкание входа','ОСНОВАНИЕ  /  ММ');
+  const parts=[...base.flashings,...base.thresholds];
+  const map=fit(parts.flatMap(q=>q.p.map(plan)),[19,45,259,49]);
+  for(const q of parts){
+   outline(q.p,p=>map(plan(p)),q.kind==='flashing'?mint:sand);
+   const [x,y]=map(plan(mean(q.p)));
+   text(q.id,x,y+1,8,green,'center');
+  }
+  text('Деталь',15,109,9,muted);
+  text('Толщина',44,109,9,muted);
+  text('Вершины по контуру · X / Z, мм',75,109,9,muted);
+  for(const [i,q] of parts.entries()){
+   const y=117+i*7;
+   text(q.id,15,y,9,green);
+   text(mm(q.thickness),44,y,9);
+   q.p.forEach(([x,,z],j)=>text(mm(x)+' / '+mm(z),75+30*j,y,8));
+  }
+  text('Вид сверху. ПВ — наружные пластины, ДП — доборы пола. Верх деталей на отметке 0 мм.',15,177,9,muted);
+  text('Материал и крепление требуют проверки до изготовления.',15,183,9,muted);
+ }
  table(api,'Стартовый брус · наружная кромка','ОСНОВАНИЕ  /  ММ',['Марка','Длина','Начало X / Z','Конец X / Z','Сечение'],[14,55,95,170,243],
   starters.map(q=>[q.id,mm(q.length),[q.a[0],q.a[2]].map(mm).join(' / '),[q.b[0],q.b[2]].map(mm).join(' / '),'65 × 129']),
   'Эскиз. Отступ 42 мм рассчитан по размерам HD6. Положение у порога и опирание уточнить.');

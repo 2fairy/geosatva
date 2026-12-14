@@ -1,4 +1,4 @@
-import {terraceBoards,terraceLayout} from './terrace-layout.js';
+import {terraceBoards,terraceLayout,plankRows} from './terrace-layout.js';
 import {relief} from './terrain.js';
 import * as T from 'three';
 import {entryAnchor} from './entry-preview.js';
@@ -11,19 +11,20 @@ const to2=p=>new T.Vector2(p[0],p[2]);
 const at=(p,h)=>[p[0],h,p[2]];
 const mix=(a,b,t)=>add(a,mul(sub(b,a),t));
 const up=[0,1,0];
-const names={vestibuleFloor:'Пол тамбура',threshold:'Добор пола у порога',starter:'Стартовый брус',pile:'Свая',cap:'Оголовок',beam:'Обвязка',brace:'Распорка',joist:'Лага',board:'Доска',layer:'Слой',sleeper:'Подкладной брус сухого пола'};
-const codes={vestibuleFloor:'ПТ',threshold:'ДП',starter:'СБ',pile:'СВ',cap:'ОГ',beam:'ОБ',brace:'РС',joist:'ЛГ',board:'ДС',layer:'СЛ',sleeper:'ПБ'};
+const names={flashing:'Примыкание входа',vestibuleFloor:'Пол тамбура',threshold:'Добор пола у порога',starter:'Стартовый брус',pile:'Свая',cap:'Оголовок',beam:'Обвязка',brace:'Распорка',joist:'Лага',board:'Доска',layer:'Слой',sleeper:'Подкладной брус сухого пола'};
+const codes={flashing:'ПВ',vestibuleFloor:'ПТ',threshold:'ДП',starter:'СБ',pile:'СВ',cap:'ОГ',beam:'ОБ',brace:'РС',joist:'ЛГ',board:'ДС',layer:'СЛ',sleeper:'ПБ'};
 
 // All sizes are in metres. The finished walking plane is the datum for the
 // portal, the walls and the stair. A dry floor omits the entire wet build-up.
 export function constructionBase(model,accessories={},plans=null,entry=model.opening){
  const m=model.source??model;
  const ref=m.hd6?hd6Reference():null;
- const result={parts:[],vestibuleFloors:[],thresholds:[],starters:[],piles:[],caps:[],beams:[],braces:[],joists:[],boards:[],layers:[],sleepers:[],reference:!!ref};
+ const result={parts:[],flashings:[],vestibuleFloors:[],thresholds:[],starters:[],piles:[],caps:[],beams:[],braces:[],joists:[],boards:[],layers:[],sleepers:[],reference:!!ref};
  const layers=accessories?.heatedFloor===false?[]:hd6Finish;
  const floor=-layers.reduce((v,s)=>v+s.depth,0),lag=layers.length?floor-.027:-.129,beam=lag-.161;
  const scaled=!ref&&m.hd6Scale?hd6Reference():null;
  const rings=ref?[ref.rim]:deckPlan(m,0).map(plan=>plan.ring.map(v=>[v.x,0,v.y]));
+ const floorCuts=[];
  let sector=0;
  function prism(kind,points,top,thickness,extra={}){
   const p=points.map(q=>at(q,top)),bottom=top-thickness;
@@ -97,6 +98,11 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
    return add(p,mul(q,scale));
   });
   const outer=inset(.042),inner=inset(.107);
+  // The straight HD6 door bridges two angled sectors. Close the step
+  // from floor to terrace with a separate plate on either side of the
+  // centre mitre. The wings continue to the first row of terrace boards.
+  const reveal=plankRows(plans?.[0]?.width??accessories.deck??0)[0]?.start??0;
+  const deckEdge=entry?.reference?inset(-reveal):null;
   const inwardPlanes=points=>{
    const cw=Math.sign(pairs(points).reduce((s,[a,b])=>s+a[0]*b[2]-a[2]*b[0],0));
    return pairs(points).map(([a,b])=>[mul(unit(cross(sub(b,a),up)),cw),a]);
@@ -129,7 +135,7 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
     const rel=p=>to2(p).sub(anchor.point),x=p=>entry?.cut?entry.cut.local(p)[0]:rel(p).cross(anchor.axis);
     const l=x(a),r=x(b),half=(accessories.openingWidth??1.04)/2+.05;
     if(Math.abs(l-r)>1e-8){
-     const span=entry?.thresholdSpan??[-half,half];
+     const span=entry?.cut?.starterSpan??entry?.thresholdSpan??[-half,half];
      const [lo,hi]=span.map(value=>(value-l)/(r-l)).sort((u,v)=>u-v);
      const mid=mix(a,b,(Math.max(lo,0)+Math.min(hi,1))/2);
      const near=entry?.cut?Math.abs(entry.cut.local(mid)[2])<1.85:Math.abs(rel(mid).dot(anchor.axis))<1.85;
@@ -142,6 +148,53 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
        if(dist(a,b)*(v-u)>1e-5)prism('threshold',[
         mix(ring[i],ring[j],u),mix(ring[i],ring[j],v),mix(c,d,v),mix(c,d,u)
        ],0,.027,{wet});
+       if(deckEdge&&Number.isFinite(entry.cut.sillFront)){
+        const rim=t=>mix(ring[i],ring[j],t);
+        const outward=[anchor.axis.x,0,anchor.axis.y];
+        const nose=t=>{
+         const p=rim(t),depth=entry.cut.sillFront-entry.cut.local(p)[2];
+         // Follow the taper from the M cassette to the door box.
+         // Keep the same overhang at both ends of the sloping return.
+         const side=x(p)<0?0:1;
+         const shift=Math.abs(x(p))<1e-7?0:entry.thresholdSpan[side]-span[side];
+         return add(add(p,mul(outward,depth)),mul([outward[2],0,-outward[0]],shift));
+        };
+        // The room finish meets the back of the straight jamb. The
+        // triangular infill displaces the terrace boards below it.
+        const footprint=[rim(u),rim(v),nose(v),nose(u)];
+        const back=add(rim(u),mul(outward,entry.cut.sillBack-entry.cut.local(rim(u))[2]));
+        // The return slopes past the jamb. Cut the finish at the jamb
+        // width and wrap the flashing around its exposed outside corner.
+        const side=x(rim(u))+x(rim(v))<0?0:1;
+        const stop=(entry.thresholdSpan[side]-l)/(r-l);
+        const across=[outward[2],0,-outward[0]];
+        let extension=trim(footprint,mul(outward,-1),back);
+        let plate=trim(footprint,outward,back);
+        if(stop>u&&stop<v&&entry.cut.local(rim(stop))[2]<entry.cut.sillBack-1e-8){
+         const inward=mul(across,side?-1:1);
+         extension=trim(extension,inward,rim(stop));
+         const corner=add(rim(stop),mul(outward,entry.cut.sillBack-entry.cut.local(rim(stop))[2]));
+         const atBack=p=>Math.abs(dot(sub(p,back),outward))<1e-8;
+         plate=plate.flatMap(p=>{
+          if(!atBack(p)||dot(sub(p,rim(stop)),inward)>=0)return [p];
+          return dot(sub(rim(u),rim(stop)),inward)<0?[rim(u),rim(stop),corner]:[corner,rim(stop),rim(v)];
+         });
+        }
+        if(extension.length>=3){
+         prism('threshold',extension,0,.027,{wet});
+         floorCuts.push(clipPlanes(extension));
+        }
+        prism('flashing',plate,0,-deckTop);
+        for(const [end,cut] of [[0,u],[1,v]]){
+         if(Math.abs(end-cut)<1e-8)continue;
+         // The same mitre continues to the first terrace board.
+         const run=sub(nose(cut),rim(cut));
+         const lip=add(rim(cut),mul(run,-reveal/dot(normals[i],run)));
+         const wing=[mix(a,b,cut),mix(a,b,end),deckEdge[end?j:i],lip];
+         if(reveal>1e-8)wing.push(rim(cut));
+         prism('flashing',wing,0,-deckTop);
+        }
+       }
       }
       if(lo>0)intervals.push([0,lo]);
       if(hi<1)intervals.push([hi,1]);
@@ -237,7 +290,6 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
  // Continue the HD6 sector method outside the wall. The outside walking
  // surface stays at threshold level, independent of the wet floor layers.
  const terrace=result.terrace={boards:[],joists:[],beams:[],piles:[],caps:[],width:accessories.deck??0};
- const floorCuts=[];
  const hasArea=poly=>poly.length>=3&&Math.abs(T.ShapeUtils.area(poly.map(to2)))>1e-8;
  if(entry?.vestibuleFloor?.length){
   const reach=entry.dimensions.porchDepth+1;
@@ -265,12 +317,14 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
  }
  function outsideFloor(poly,planes){
   if(planes.some(([n,a])=>poly.every(p=>dot(n,sub(p,a))<1e-9)))return [poly];
-  const outside=[];
+  // A cut plane can cross a distant board even if the bounded footprint
+  // misses it. Only keep split pieces for a positive-area intersection.
+  const original=poly,outside=[];
   for(const [n,a] of planes){
    const fragment=trim(poly,mul(n,-1),a);
    if(hasArea(fragment))outside.push(fragment);
    poly=trim(poly,n,a);
-   if(!hasArea(poly))break;
+   if(!hasArea(poly))return [original];
   }
   return outside;
  }
@@ -332,17 +386,18 @@ export function constructionBase(model,accessories={},plans=null,entry=model.ope
 export function baseMeshes(base,finishes){
  const group=new T.Group(),batches=new Map();
  for(const part of base.parts){
-  const key=part.terrace&&part.kind==='board'?'terrace':(part.kind==='layer'||part.wet===true)?'floor':['pile','cap'].includes(part.kind)?'steel':'beam';
+  const key=part.terrace&&part.kind==='board'?'terrace':(part.kind==='layer'||part.wet===true)?'floor':['pile','cap','flashing'].includes(part.kind)?'steel':'beam';
   if(!batches.has(key))batches.set(key,{positions:[],uv:[],colors:[]});
   const batch=batches.get(key);
   const origin=part.p[0],u=part.along??unit(sub(part.p[1],origin));
   const seed=part.terrace&&part.kind==='board'?(part.sector*103+part.row*197)%37:0;
   for(const [i,face] of part.surfaces.entries()){
 
-   const tris=i<2&&part.kind==='layer'?T.ShapeUtils.triangulateShape(face.map(to2),[]):
+   const polygon=i<2&&(part.kind==='layer'||part.kind==='flashing');
+   const tris=polygon?T.ShapeUtils.triangulateShape(face.map(to2),[]):
     Array.from({length:face.length-2},(_,j)=>[0,j+1,j+2]);
    for(const tri of tris){
-    if(i<2&&part.kind==='layer'&&i===0)tri.reverse();
+    if(polygon&&i===0)tri.reverse();
     for(const k of tri){
      const p=face[k],[x,y,z]=sub(p,origin);
      batch.positions.push(...p);batch.uv.push((x*u[0]+z*u[2])*.7+seed*.117,(x*u[2]-z*u[0]+y)*4+seed*.147);

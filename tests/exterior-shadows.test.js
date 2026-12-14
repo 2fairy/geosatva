@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import {Scene, MeshStandardMaterial} from 'three';
 import {ExteriorStage} from '../src/exterior-stage.js';
 
+test('house shadows are cached but refresh after landscape changes and leaving cutaway',()=>{
+ let landscapeChanged=false;
+ const frames=[];
+ const stage=Object.assign(Object.create(ExteriorStage.prototype),{
+  model:{},filled:true,updateSection(){},exitInterior(){},
+  fills:[],wood:[],activeWood:[],seamWood:[],roofFills:[],
+  clearing:{refresh(){return landscapeChanged}},
+  r:{shadowMap:{needsUpdate:true},render(){
+   frames.push({...this.shadowMap});this.shadowMap.needsUpdate=false;
+  }}
+ });
+ for(const key of ["profileMaterial","entryProfile","roofProfile","innerTrim","interiorPlywood","revealBack","cassetteBack","lining","trim","chosen","badWood","badAxis","selectedAxis","jointOutline","contactMaterial","postWood"])stage[key]=new MeshStandardMaterial();
+ stage.draw();stage.draw();
+ assert.equal(frames[1].autoUpdate,false);
+ assert.equal(frames[1].needsUpdate,false);
+ landscapeChanged=true;stage.draw();
+ assert.equal(frames[2].needsUpdate,true);
+ landscapeChanged=false;stage.cutaway=true;stage.draw();
+ assert.equal(frames[3].autoUpdate,true);
+ stage.setCutaway(false);
+ assert.equal(frames[4].needsUpdate,true);
+ for(const mat of [stage.interiorPlywood,stage.revealBack,stage.cassetteBack,stage.lining])assert.equal(mat.clippingPlanes,null);
+ stage.filled=false;stage.draw();
+ assert.equal(frames[5].autoUpdate,true);
+});
+
 test('only filled panels cast shadows, including after the shell changes',()=>{
   // Use real Three meshes without a GPU. Only the render pass and scale guide are stubbed.
   const stage=Object.assign(Object.create(ExteriorStage.prototype),{

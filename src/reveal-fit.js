@@ -1,3 +1,4 @@
+import {fittedSheets} from './entry-sheets.js';
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three';
 import {sub,dot,cross,unit,mag,mean} from './geometry.js';
 import {panelSet} from './entry-panels.js';
@@ -12,7 +13,7 @@ const near=(a,b)=>a.every(([lo,hi],i)=>lo<=b[i][1]&&hi>=b[i][0]);
 
 // Infill panels stop at the fitted jambs, posts and roof members.
 // Keep the common faces of the timber visible wherever it bounds a panel.
-export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
+export function fitRevealPanels(entry,members,rails,fillings,subtract,clip,inside){
  const data=entry.userData,node=data.shellMeshes.find(mesh=>mesh!==data.canopyMesh);
  if(!node||!data.reveals)return;
  const local=data.cut.local;
@@ -24,7 +25,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
   }
  }
  for(const p of members)include(p.pieces??[p.surfaces],p);
- const envelope=bounds(data.reveals.panels.flatMap(p=>p.triangles.flatMap(t=>t.points)));
+ const envelope=bounds([...data.reveals.panels,...inside.parts].flatMap(p=>p.triangles.flatMap(t=>t.points)));
  for(const r of rails){
   if(!r.solid.valid||!near(envelope,bounds(r.solid.surfaces.flat().map(local))))continue;
   include(r.solid.pieces,{rail:r.index});
@@ -35,7 +36,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
   if(planes.every(f=>points.every(v=>f(v)>=-1e-7)))include([p.surfaces]);
  }
  const profile=data.revealMaterials;
- const facets=panelSet(profile?.edge,true),positions=[];
+ let facets=panelSet(profile?.edge,true),positions=[];
  // Intersections subdivide the original triangles differently on each side.
  // Only manufacturing seams from the input panel outlines receive a dark strip.
  const seams=data.reveals.panels.flatMap(p=>p.edges).map(({a,b})=>{
@@ -50,9 +51,8 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
  // The cladding over a rail follows the exposed front and back faces of the
  // finished stock. Limit each patch to the panel footprint lost at this rail.
  function clad(part,polygon,kind){
-  // The return changes direction at the two vestibule posts. Wrap each
-  // fitted post once; separate patches projected from either cheek leave
-  // a slit along the fold. Use the exposed face for the outside finish.
+  // The return meets the two vestibule posts. Wrap each fitted post once;
+  // separate patches projected from adjacent faces leave a narrow slit.
   if(/^Тамбур · (левая|правая) стойка$/.test(part.part?.name)){
    if(part.wrapped)return;
    part.wrapped=true;
@@ -96,7 +96,8 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
    }
   }
  }
- for(const panel of data.reveals.panels)for(const {points} of panel.triangles){
+ function fit(panels,interior=false){
+ for(const panel of panels)for(const {points} of panel.triangles){
   const extent=bounds(points);
   let faces=[points];
   for(const item of stock){
@@ -106,7 +107,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
     const original=[face],pieces=subtract(original,item.planes,false);
     if(pieces[0]!==original){
      changed=true;
-     if(item.part){
+     if(item.part&&!interior){
       let occupied=face;
       for(const f of item.planes){occupied=clip(occupied,f);if(!occupied.length)break}
       if(occupied.length && mag(cross(sub(occupied[1],occupied[0]),sub(occupied[2],occupied[0])))>1e-10)
@@ -122,6 +123,18 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
    positions.push(...tri.flat());
   }
  }
+ }
+ if(data.reference){
+  inside.blanks=inside.parts;
+  const outer=facets;
+  facets=panelSet(null,true);
+  fit(inside.parts,true);
+  const patches=facets.parts();
+  inside.parts=patches.flatMap(fittedSheets);
+  inside.panels=positions.concat(inside.trim);
+  positions=[];facets=outer;changed=false;
+ }
+ fit(data.reveals.panels);
  if(!changed)return;
  node.geometry.dispose();
  for(const child of [...node.children]){child.geometry?.dispose();node.remove(child)}
@@ -129,5 +142,10 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip){
  node.geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
  node.geometry.computeVertexNormals();
  data.reveals=facets.finish(node,null,profile?.inner,(a,b)=>seams.some(on=>on(a)&&on(b)));
+ if(data.reference){
+  const finish=data.reveals.panels.filter(p=>p.kind.endsWith(' · облицовка каркаса'));
+  const panels=data.reveals.panels.filter(p=>!finish.includes(p)).flatMap(fittedSheets);
+  data.reveals={...data.reveals,finish,panels,area:panels.reduce((s,p)=>s+p.area,0)};
+ }
  return true;
 }

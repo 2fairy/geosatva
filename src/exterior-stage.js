@@ -1,7 +1,13 @@
+import {detailEntrance} from './model-details.js';
+import {settingPlan} from './setting-plan.js';
+import {cassetteProfile,liningGeometry} from './entry-lining.js';
 import {liningFaces} from './panel-lining.js';
 import {windowSection,paneTriangles} from './window-section.js';
 import {zomeSkin} from './zome-skin.js';
+import {skirtFinish} from './skirt-finish.js';
+import {referenceGlazing} from './reference-glazing.js';
 import {withOpening} from './opening-model.js';
+import {markJoints} from './frame-shading.js';
 import {frameMembers} from './frame-members.js';
 import {baseMeshes,constructionBase} from './construction-base.js';
 import {railProblem} from './joint-focus.js';
@@ -13,7 +19,7 @@ import {facadeProfile} from './facade-profile.js';
 import {softwood,cladding} from './exterior-materials.js';
 import {buildFurniture} from './furniture-preview.js';
 import {contains,deckPlan,deckMaterials,deckGround} from './deck.js';
-import {cutMesh,locateEntry,revealDepth} from './entry-cut.js';
+import {cutMesh,locateEntry} from './entry-cut.js';
 import {buildEntry} from './entry-preview.js';
 import {Stage} from './scene.js';
 import {scaleBlocks} from './scale-blocks.js';
@@ -30,7 +36,63 @@ function addRail(batch,r,faces=r.solid.surfaces,offset=0){
 }
 function geometry(b){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.computeVertexNormals();g.computeBoundingSphere();return g}
 
+// Diagrammatic intake slots on the visible TRIA base course. The floor
+// model remains unperforated until a ventilation section is specified.
+function triaIntakes(model,excluded,mat){
+ if(model.system!=='tria')return null;
+ const part=model.parts?.find(p=>p.dir!=='top');
+ if(!part)return null;
+ const centre=f=>f.p.reduce((s,p)=>s.map((v,i)=>v+p[i]/f.p.length),[0,0,0]);
+ const candidates=model.faces.filter(f=>f.kind==='skirt'&&!excluded.has(f.faceKey)&&f.n?.[2]>.5)
+  .map(f=>({f,c:centre(f)}));
+ const group=new T.Group();
+ for(const sign of [-1,1]){
+  const choice=candidates.filter(({c})=>sign*(c[0]-part.x)>0)
+   .sort((a,b)=>Math.abs(a.c[0]-part.x-sign*part.w*.28)-Math.abs(b.c[0]-part.x-sign*part.w*.28))[0];
+  if(!choice)continue;
+  const {f,c}=choice,normal=new T.Vector3(...f.n),across=new T.Vector3(normal.z,0,-normal.x).normalize();
+  const edge=Math.min(...f.p.map((p,i)=>Math.hypot(p[0]-f.p[(i+1)%f.p.length][0],p[2]-f.p[(i+1)%f.p.length][2])));
+  const width=Math.min(.18,edge*.35);
+  if(width<.06)continue;
+  const points=[],p=new T.Vector3(...c).addScaledVector(normal,.006);
+  for(const triangle of [[[-1,-1],[1,-1],[1,1]],[[-1,-1],[1,1],[-1,1]]]){
+   for(const [x,y] of triangle){
+    const q=p.clone().addScaledVector(across,x*width/2).addScaledVector(new T.Vector3(0,1,0),y*.009);
+    points.push(...q);
+   }
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.computeVertexNormals();
+  const slot=new T.Mesh(geo,mat);slot.name='Схема приточного отверстия TRIA';group.add(slot);
+ }
+ return group.children.length?group:null;
+}
+
+// Orbit clearance is measured from the fitted subject, not the origin.
+// Keep a closer bound for small houses and leave room for every full layout.
+export function orbitLimit(fit,overview=0){
+ return Math.max(fit+Math.min(12,fit*.3),Math.min(41,Math.max(28,fit*1.86)),overview>0?overview+4:0);
+}
+// OrbitControls dollies along a fixed ray. Translate both ends of that
+// ray together so wheel, pinch and programmatic zoom keep the same angles.
+export function trackOverview({wide,home,distance},target,eye){
+ const t=T.MathUtils.smoothstep(eye.distanceTo(target)/distance,.58,1);
+ eye.sub(target);
+ target.lerpVectors(home,wide,t);
+ eye.add(target);
+}
 export class ExteriorStage extends Stage{
+ async setRealistic(on){
+  this.qualityDisabled=!on;
+  if(!on){
+   this.qualityMode?.dispose();this.qualityMode=null;this.draw();return;
+  }
+  if(this.qualityMode)return;
+  const {QualityMode}=await import('./quality-mode.js');
+  if(this.qualityDisabled||this.qualityMode||(!this.filled&&!this.r.isWebGLRenderer))return;
+  const mode=await QualityMode.create(this);
+  this.qualityMode=mode;
+  try{this.draw()}catch(error){this.qualityMode=null;mode.dispose();this.draw();throw error}
+ }
  constructor(canvas,onSelect){super(canvas,hit=>onSelect(hit.id,hit.edge,hit.cell),null,softwood);this.badWood=new T.MeshStandardMaterial({color:0xe75a39,roughness:.9});this.badAxis=new T.LineBasicMaterial({color:0xff6854});
  this.wood.forEach((m,i)=>{m.roughness=.76;m.color.setHex([0xe6ded3,0xd6cbbd,0xebe0d5,0xddd1c4][i])});
  this.activeWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0xffffff,0xf4e4d5,0xfff5e6,0xf9f0e8][i]);return c});
@@ -41,6 +103,18 @@ export class ExteriorStage extends Stage{
  this.postWood=this.wood[0].clone();this.postWood.color.setHex(0xf2e5d6);this.postWood.side=T.DoubleSide;
  this.seamWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0xd6b598,0xe4c8aa,0xd2ad8e,0xe0bc9b][i]);return c});
  this.fills=cladding();
+ this.doorWood=this.postWood.clone();this.doorWood.color.setHex(0xe4c49c);
+ this.frameWood=this.postWood.clone();this.frameWood.color.setHex(0xc9a580);
+ this.entryGlass=this.fills[2].clone();this.entryGlass.color.setHex(0x739ab4);this.entryGlass.opacity=.46;
+ this.footWood=[0xe6cfaa,0xf2ddbd].map(color=>new T.MeshStandardMaterial({color,map:this.texture,roughness:.88,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
+ this.triaPlinth=[0x595b5e,0x73767a].map(color=>new T.MeshStandardMaterial({color,roughness:.81,metalness:.16,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
+ this.skirtWood=this.footWood;
+ this.skirtDetailMaterials=[1,.84,.64,.78].map(tone=>{
+  const material=this.footWood[0].clone();
+  material.color.multiplyScalar(tone);
+  return material;
+ });
+ this.interiorPlywood=new T.MeshStandardMaterial({color:0xe9cda9,map:this.texture,roughness:.88,side:T.DoubleSide});
  // The wall wins the depth test from indoors, even where an external
  // fold touches it at a grazing angle. Both sides of the roof are exterior.
  this.roofFills=this.fills.slice(0,2).map(source=>{
@@ -56,16 +130,26 @@ export class ExteriorStage extends Stage{
  this.roofProfile=this.entryProfile.clone();
  this.roofProfile.polygonOffsetFactor=0;
  this.roofProfile.polygonOffsetUnits=-1;
- this.lining=new T.MeshStandardMaterial({color:0xfafafa,roughness:.93,side:T.DoubleSide,emissive:0x535353});
+ this.lining=this.interiorPlywood.clone();
+ this.lining.polygonOffset=true;
+ this.lining.polygonOffsetFactor=-2;
+ this.lining.polygonOffsetUnits=-3;
+ this.revealBack=this.lining.clone();
+ this.revealBack.side=T.BackSide;
+ // The reference entry has a separate plywood liner. Its exposed folds
+ // belong to the exterior finish, including the sides of the raised head.
+ this.cassetteBack=new T.MeshStandardMaterial({color:0x34373a,roughness:.72,metalness:.18,
+  side:T.BackSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3});
  this.innerTrim=new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3});
  this.trim=new T.MeshStandardMaterial({color:0x24272a,roughness:.6});
  this.realism=new RealismLayer(this);
  }
- startInterior(pad){
+ startInterior(pad,furnished=false){
   if(!this.filled||!this.model||this.walk)return;
   this.endPortPick();
   this.r.localClippingEnabled=false;
-  this.walk=enterInterior(this,pad);
+  this.enteringWalk=true;
+  try{this.walk=enterInterior(this,pad,furnished)}finally{this.enteringWalk=false}
   this.onInterior?.(true);
  }
  exitInterior(){
@@ -78,8 +162,9 @@ export class ExteriorStage extends Stage{
  setCutaway(on){
  this.exitInterior();
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
+ this.r.shadowMap.needsUpdate=true;
  const planes=on?[this.sectionPlane]:null;
- for(const mat of [this.profileMaterial,this.entryProfile,this.roofProfile,...this.roofFills,this.innerTrim,this.lining,this.trim,...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood]){mat.clippingPlanes=planes;mat.clipShadows=on}
+ for(const mat of [this.profileMaterial,this.entryProfile,this.roofProfile,...this.roofFills,this.innerTrim,this.interiorPlywood,this.revealBack,this.cassetteBack,this.lining,this.trim,...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood,this.doorWood,this.frameWood,this.entryGlass].filter(Boolean)){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
  }
@@ -137,7 +222,7 @@ export class ExteriorStage extends Stage{
   this.clearing=next;
   this.clearingKey=key;
   this.landscape=next.sky;
-  for(const mat of this.fills){
+  for(const mat of [...this.fills,this.entryGlass].filter(Boolean)){
    if(!mat.envMap)mat.needsUpdate=true;
    mat.envMap=next.reflection;
   }
@@ -194,7 +279,7 @@ export class ExteriorStage extends Stage{
    if(this.plans.length){
     this.deckFinishes??=deckMaterials(this.texture);
     this.entryPreview=buildEntry(this.plans,this.accessories,{
-     ...this.deckFinishes,beam:this.postWood??this.deckFinishes.beam,skin:this.fills[0],profile:this.roofProfile??this.profileMaterial,entryProfile:this.entryProfile,innerTrim:this.innerTrim,trim:this.trim,glass:this.fills[2],lining:this.lining
+     ...this.deckFinishes,beam:this.postWood??this.deckFinishes.beam,skin:this.fills[0],profile:this.roofProfile??this.profileMaterial,entryProfile:this.entryProfile,innerTrim:this.innerTrim,trim:this.trim,glass:this.entryGlass??this.fills[2],doorWood:this.doorWood,frameWood:this.frameWood,lining:this.lining
     },this.model.faces,{system:this.model.system,hd6:this.model.hd6,hd6Scale:this.model.hd6Scale,firstFloor:this.model.firstFloor,skirtHeight:this.model.skirtHeight,width:this.model.rails.settings?.width,depth:this.model.rails.effectiveDepth});
     const base=constructionBase(this.model,{...this.accessories,deck:this.plans[0].width},this.plans,this.entryPreview?.userData);
     if(base.vestibuleFloors.length){
@@ -204,6 +289,7 @@ export class ExteriorStage extends Stage{
     this.deck=baseMeshes(base,this.deckFinishes);
     this.portal=this.entryPreview?.userData.portal;
     if(this.portal)this.group.add(this.portal);
+    detailEntrance(this.entryPreview,this.deckFinishes.steel);
     if(this.entryPreview)this.deck.add(this.entryPreview);
     this.furniturePreview=buildFurniture(this.plans,this.accessories,this.deckFinishes);
     if(this.furniturePreview)this.deck.add(this.furniturePreview);
@@ -220,9 +306,10 @@ export class ExteriorStage extends Stage{
  }
  setFilled(on){
   this.exitInterior();
-  const refit=this.cam&&this.model&&Math.abs(this.controls.getDistance()-this.fitDistance)<.001;
+  const refit=!!this.siteOrbit||this.cam&&this.model&&Math.abs(this.controls.getDistance()-this.fitDistance)<.001;
   const initialView=refit&&Math.abs(this.controls.getPolarAngle()-this.initialPolar)<.001&&
     Math.abs(this.controls.getAzimuthalAngle()-this.initialAzimuth)<.001;
+  if(this.qualityMode&&this.filled!==on){this.qualityMode.dispose();this.qualityMode=null}
   this.filled=on;
   this.syncDeck();
   this.applyEntry();
@@ -251,6 +338,8 @@ export class ExteriorStage extends Stage{
  }
  show(m,selected,fit=false,keepView=false,glazing=null){
   this.exitInterior();
+ const previousOrbit=this.siteOrbit;
+ const offset=previousOrbit&&this.cam.position.clone().sub(this.controls.target);
  const finishingDeck=this.filled&&!this.deck&&this.model?.strictPanels?.complete===false&&m.strictPanels?.complete;
  this.clearWaterView();
  this.scaleGuide??=scaleBlocks(this);
@@ -264,7 +353,12 @@ export class ExteriorStage extends Stage{
  this.drawnFrame=null;
  this.r.shadowMap.needsUpdate=true;
  this.applyEntry();
- this.setWaterView(this.waterView);this.selectDome(selected);if(!keepView||!this.started||fit||finishingDeck)this.fit(!this.started||fit||finishingDeck);this.started=true;
+ this.setWaterView(this.waterView);this.selectDome(selected);
+ if(previousOrbit&&this.filled){
+  // A size edit changes the plots but should never reset the viewing direction.
+  this.overview(offset);
+ }else if(!keepView||!this.started||fit||finishingDeck)this.fit(!this.started||fit||finishingDeck);
+ this.started=true;
  }
  buildFrameMeshes(m){
  const g=this.group;
@@ -313,6 +407,8 @@ export class ExteriorStage extends Stage{
   const mesh=new T.Mesh(geometry(b),this.postWood);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);
   mesh.userData.frameIndex=-1-i-(m.opening?.members.length??0);this.candidates.push(mesh);
  }
+ for(const mesh of this.candidates)if(mesh.userData.edgeIds||mesh.userData.frameIndex!=null)markJoints(mesh,this.members);
+ this.portal?.traverse(mesh=>{if(mesh.userData.frameIndex!=null)markJoints(mesh,this.members)});
  this.selectDome(this.selected);
  }
  applyEntry(){
@@ -354,17 +450,22 @@ export class ExteriorStage extends Stage{
  this.glassCells=new Set();
  const interior=this.interior=new T.Group();
  interior.visible=!!this.filled;g.add(interior);
+ const intakes=m.system==='tria'?triaIntakes(m,this.entryCells,this.intakeMaterial??=
+  new T.MeshBasicMaterial({color:0x171b1e,side:T.DoubleSide,depthWrite:false})):null;
+ if(intakes)interior.add(intakes);
  const buffers=new Map();
  const {panels,flashing}=zomeSkin(m,this.entryCells);
  const sections=new Map();
  const surfaces=panels.size?m.faces.map(f=>panels.get(f.faceKey)??f):m.faces;
+ const reference=glazing?null:referenceGlazing(m);
  for(const f of surfaces){
-  const requested=glazing?glazing.has(f.faceKey):f.referenceWindow??(!f.skirt&&f.n?.[2]>.7&&f.n[1]<.72);
+  const requested=glazing?glazing.has(f.faceKey):reference?reference.has(f.faceKey):f.referenceWindow??(!f.skirt&&f.n?.[2]>.7&&f.n[1]<.72);
   if(requested)this.requestedGlassCells.add(f.faceKey);
   const glass=requested&&!this.entryCells.has(f.faceKey);
   if(glass)this.glassCells.add(f.faceKey);
-  const key=f.id+'/'+glass;
-  if(!buffers.has(key))buffers.set(key,{id:f.id,finish:glass?2:0,arr:[],uv:[],cells:[]});
+  const finish=glass?2:m.system==='zome'&&f.kind==='triangle'&&!f.skirt?4:m.system==='tria'&&f.skirt?6:m.system==='zome'&&f.kind==='skirt'?8:0;
+  const key=f.id+'/'+finish;
+  if(!buffers.has(key))buffers.set(key,{id:f.id,finish,arr:[],uv:[],cells:[]});
   const {arr,uv,cells}=buffers.get(key);
   const origin=v(f.p[0]),along=v(f.p[1]).sub(origin).normalize();
   const across=v(f.n??[0,1,0]).cross(along);
@@ -389,6 +490,9 @@ export class ExteriorStage extends Stage{
    cells.push(f.faceKey);
   }
  }
+ const reliefModel=this.entryPreview?withOpening(m,this.entryPreview):m;
+ const skirt=skirtFinish(reliefModel,new Set(),this.skirtDetailMaterials);
+ if(skirt.children.length)interior.add(skirt);
  // One unshadowed source below the largest window group suggests warm spill onto the deck.
  if(this.windowLight){
   const windowGroup=[...buffers.values()].filter(b=>b.finish===2).sort((a,b)=>b.arr.length-a.arr.length)[0];
@@ -404,14 +508,19 @@ export class ExteriorStage extends Stage{
   const lining=liningFaces(m.faces);
   const seams=facadeProfile(lining,this.glassCells,this.innerTrim,this.entryCells,[],true,sections);
   if(seams)interior.add(seams);
-  const points=[];
+  const points=[],insideUV=[];
   for(const f of lining)if(!this.glassCells.has(f.faceKey)){
-   for(let i=2;i<f.p.length;i++)points.push(...f.p[0],...f.p[i-1],...f.p[i]);
+   const origin=v(f.p[0]),along=v(f.p[1]).sub(origin).normalize(),across=v(f.n).cross(along);
+   for(let i=2;i<f.p.length;i++)for(const p of [f.p[0],f.p[i-1],f.p[i]]){
+    points.push(...p);
+    const q=v(p).sub(origin);insideUV.push(q.dot(along)*.8,q.dot(across)*.8);
+   }
   }
   if(points.length){
    const geo=new T.BufferGeometry();
-   geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.computeVertexNormals();
-   const inner=new T.Mesh(geo,this.fills[0]);
+   geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+   geo.setAttribute('uv',new T.Float32BufferAttribute(insideUV,2));geo.computeVertexNormals();
+   const inner=new T.Mesh(geo,this.interiorPlywood??this.fills[0]);
    inner.receiveShadow=inner.castShadow=true;
    interior.add(inner);
   }
@@ -431,24 +540,12 @@ export class ExteriorStage extends Stage{
     });
     polygon=clipped;
    }
-   if(localEntry?.userData.reference && polygon.length>=3){
-    for(const [i,a] of polygon.entries()){
-     const b=polygon[(i+1)%polygon.length];
-     if(Math.abs(a[1])>1e-6||Math.abs(b[1])>1e-6)continue;
-     // Bridge the 107 mm starter-ring recess at the HD6 insert feet.
-     // Preserve jamb width: both ends keep the same transverse coordinate.
-     if(Math.abs(a[0]-b[0])<1e-7)continue;
-     const lip=[a,b].map(([x,,z])=>[x,.001,z]);
-     const back=lip.map(([x,y,z])=>[x,y,z-.107]);
-     skirt.push(...lip[0],...lip[1],...back[1],...lip[0],...back[1],...back[0]);
-    }
-   }
    for(let j=2;j<polygon.length;j++)skirt.push(...polygon[0],...polygon[j-1],...polygon[j]);
   }
   if(skirt.length){
    const geo=new T.BufferGeometry();
    geo.setAttribute('position',new T.Float32BufferAttribute(skirt,3));
-   this.skirtFinish??=new T.MeshBasicMaterial({color:0x313336,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-4});
+   this.skirtFinish??=new T.MeshBasicMaterial({color:0xc9a780,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-4});
    const mesh=new T.Mesh(geo,this.skirtFinish);
    if(localEntry){mesh.position.copy(localEntry.position);mesh.rotation.copy(localEntry.rotation);mesh.userData.cutEnd=true}
    interior.add(mesh);
@@ -459,20 +556,47 @@ export class ExteriorStage extends Stage{
   if(entry){
    // Fit the reveal skins to their posts before tracing the interior plinth.
    // applyEntry reuses this assembled model from the opening cache.
-   withOpening(m,entry);
+   const {opening}=reliefModel;
+   // Continue the HD6 cassette lining behind the framing. Retain the
+   // glazing perimeter, including the transom, and close the head return.
+   if(opening?.reference&&this.lining){
+    // The fitted facade already carries its own profile in panelSet.
+    const points=opening.lining.panels;
+    const back=new T.Mesh(liningGeometry(points),this.lining);
+    back.name='Внутренняя обшивка входа';
+    back.position.copy(entry.position);back.rotation.copy(entry.rotation);
+    back.userData.cutEnd=true;back.receiveShadow=true;interior.add(back);
+    const joints=cassetteProfile(opening.lining.parts,this.innerTrim);
+    if(joints){
+     joints.position.copy(entry.position);joints.rotation.copy(entry.rotation);
+     joints.userData.cutEnd=true;interior.add(joints);
+    }
+   }
    for(const skin of entry.userData.shellMeshes){
     if(skin===entry.userData.canopyMesh)continue;
+    // Generic portals wrap the fitted posts. Keep their exact cuts, and
+    // use the room finish on the reverse without duplicating billable parts.
+    if(this.revealBack){
+     const reverse=new T.Mesh(liningGeometry(skin.geometry.attributes.position.array),opening?.reference?this.cassetteBack:this.revealBack);
+     reverse.position.copy(entry.position);reverse.rotation.copy(entry.rotation);
+     reverse.userData.cutEnd=true;reverse.receiveShadow=true;interior.add(reverse);
+    }
     const pos=skin.geometry.attributes.position,triangles=[];
     for(let i=0;i<pos.count;i+=3)triangles.push([0,1,2].map(j=>[pos.getX(i+j),pos.getY(i+j),pos.getZ(i+j)]));
-    addSkirt(triangles,entry);
+    if(opening?.reference){
+     const points=opening.lining.panels;
+     const inner=[];
+     for(let i=0;i<points.length;i+=9)inner.push([0,3,6].map(j=>points.slice(i+j,i+j+3)));
+     addSkirt(inner,entry);
+    }else addSkirt(triangles,entry);
    }
   }
-  if(entry?.userData.cut&&this.lining){
-   const ends=revealDepth(m.faces,lining,entry.userData.cut);
-   const geo=new T.BufferGeometry();
-   geo.setAttribute('position',new T.Float32BufferAttribute(ends,3));
-   geo.computeVertexNormals();
-   const returns=new T.Mesh(geo,this.lining);
+  if(reliefModel.opening?.lining&&this.lining){
+   const ends=reliefModel.opening.lining.returns;
+   const geo=liningGeometry(ends);
+   // On the cassette portal these ends sit between two skins. Only
+   // the shadow joint should show through at the outside perimeter.
+   const returns=new T.Mesh(geo,reliefModel.opening.reference?this.trim:this.lining);
    returns.position.copy(entry.position);returns.rotation.copy(entry.rotation);
    returns.userData.cutEnd=true;
    interior.add(returns);
@@ -481,13 +605,18 @@ export class ExteriorStage extends Stage{
    interior.add(outline);
   }
  }
- this.profile=this.profileMaterial&&facadeProfile(surfaces,this.glassCells,this.profileMaterial,this.entryCells,flashing,false,sections);
+ // The ZOME relief supplies its own facet edges; hide only the flat
+ // cassette outlines in house view. Structural edges remain in frame view.
+ const profileFaces=m.system==='zome'?surfaces.filter(f=>f.kind!=='skirt'):surfaces;
+ this.profile=this.profileMaterial&&facadeProfile(profileFaces,this.glassCells,this.profileMaterial,this.entryCells,flashing,false,sections);
  if(this.profile){this.profile.visible=!!this.filled;g.add(this.profile)}
  for(const {id,finish,arr,uv,cells} of buffers.values()){
   const geom=new T.BufferGeometry();
   geom.setAttribute('position',new T.Float32BufferAttribute(arr,3));
   geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geom.computeVertexNormals();
-  const obj=new T.Mesh(geom,this.fills[finish+Number(id===selected)]);
+  const active=Number(id===selected);
+  const material=finish===4?this.footWood?.[active]:finish===6?this.triaPlinth?.[active]:finish===8?this.skirtWood?.[active]:null;
+  const obj=new T.Mesh(geom,material??this.fills[(finish===2?2:0)+active]);
   obj.userData={id,finish,cells};obj.receiveShadow=true;obj.castShadow=!!this.filled&&!obj.material.transparent;
   this.panels.push(obj);g.add(obj);this.candidates.push(obj);
  }
@@ -505,7 +634,9 @@ export class ExteriorStage extends Stage{
  for(const obj of this.candidates||[]){const d=obj.userData;if(d.owners||d.lines)obj.visible=!this.filled;
  if(d.lines||d.frameIndex!=null)continue;
  if(d.owners){const active=d.owners.includes(id);obj.material=d.warn?this.badWood:this.filled?this.trim:(active?(d.owners.length>1||d.insert?this.seamWood:this.activeWood):this.wood)[d.variant]}
- else obj.material=this.fills[d.finish+Number(d.id===id)]}this.draw()}
+ else {const active=Number(d.id===id);
+  obj.material=(d.finish===4?this.footWood?.[active]:d.finish===6?this.triaPlinth?.[active]:d.finish===8?this.skirtWood?.[active]:null)
+   ??this.fills[(d.finish===2?2:0)+active]}}this.draw()}
  selectRail(index){
  this.highlightIndex=index;
  if(this.contacts){this.group.remove(this.contacts);this.contacts.geometry.dispose();this.contacts=null}
@@ -552,6 +683,7 @@ export class ExteriorStage extends Stage{
   if(dir.lengthSq()<.01)dir.copy(this.cam.position).sub(this.controls.target).setY(0);
   dir.normalize().setY(.47).normalize();
   const field=Math.max(2.2,2*v(r.a).distanceTo(v(r.b)));
+  this.siteOrbit=null;
   target.y+=field*.19;this.controls.target.copy(target);
   this.cam.position.copy(target).addScaledVector(dir,field/(2*Math.tan(this.cam.fov*Math.PI/360)*Math.min(1,this.cam.aspect)));
   this.controls.update();this.draw()
@@ -600,9 +732,43 @@ export class ExteriorStage extends Stage{
  const d=hit.object.userData,index=d.frameIndex??d.edgeIds?.[hit.faceIndex]??d.lines?.[Math.floor(hit.index/2)],r=this.members.get(index);
  return {id:r?(r.owners.includes(this.selected)?this.selected:r.owners[0]):d.id,edge:index??null,cell:d.cells?.[hit.faceIndex]}
  }
- draw(){if(!this.model)return;this.updateSection();if(this.filled)this.clearing?.refresh(this.plans,this.entryPreview,this.cam);this.r.render(this.scene,this.cam)}
+ draw(){
+  if(!this.model)return;
+  if(this.siteOrbit&&!this.walk&&!this.enteringWalk&&this.controls.enabled)
+   trackOverview(this.siteOrbit,this.controls.target,this.cam.position);
+  this.updateSection();
+  // Cutaway follows the camera. The complete house and its sun are static;
+  // editing, glazing and lighting already invalidate their shadow map.
+  this.r.shadowMap.autoUpdate=!this.filled||!!this.cutaway;
+  if(this.filled&&this.clearing?.refresh(this.plans,this.entryPreview,this.cam,!this.qualityDisabled,this))this.r.shadowMap.needsUpdate=true;
+  if((this.filled?this.clearing:this.r.isWebGLRenderer)&&!this.qualityMode&&!this.qualityPending&&!this.qualityDisabled){
+   this.qualityPending=this.setRealistic(true).catch(error=>{
+    this.qualityDisabled=true;this.onWorldProgress?.(1);console.warn('Enhanced rendering unavailable',error);
+   }).finally(()=>{this.qualityPending=null});
+  }
+  if(this.qualityMode)this.qualityMode.render();
+  else this.r.render(this.scene,this.cam);
+ }
+ overview(offset){
+  const site=settingPlan(this.settingKind,this.model,this.plans,this.entryPreview);
+  if(!site)return;
+  const [x,y,z,tx,ty,tz]=site.view;
+  const home=v(this.model.bounds.map(([a,b])=>(a+b)/2));
+  home.y=home.y*.59+(this.deck?deckGround*.56:0);
+  this.controls.target.set(tx,ty,tz);
+  const reach=Math.min(1.7,Math.max(1,1.58/this.cam.aspect));
+  this.cam.position.set(x,y,z).sub(this.controls.target).multiplyScalar(reach).add(this.controls.target);
+  this.siteOrbit={home,wide:this.controls.target.clone(),distance:this.controls.getDistance()};
+  this.controls.maxDistance=orbitLimit(this.fitDistance??1,this.siteOrbit.distance);
+  if(offset)this.cam.position.copy(this.controls.target).add(offset);
+  this.cam.far=Math.max(180,this.controls.maxDistance+125);
+  this.cam.updateProjectionMatrix();
+  this.controls.update();
+  this.draw();
+ }
  fit(reset){
  if(this.walk){if(reset)this.walk.reset();else this.draw();return}
+ this.siteOrbit=null;
  const m=this.model;if(!m)return;const c=this.controls,ctr=m.bounds.map(([a,b])=>(a+b)/2),target=v(ctr);target.y*=.59;
  const elevated=this.filled&&this.deck;
  if(elevated)target.y+=deckGround*.56;
@@ -621,7 +787,10 @@ export class ExteriorStage extends Stage{
   for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z])include([x,y,z]);
  }
  this.fitDistance=d;
- c.maxDistance=Math.max(60,d*3);this.syncLandscape();this.cam.far=c.maxDistance*3;this.cam.updateProjectionMatrix();this.cam.position.copy(target).addScaledVector(dir,d);c.update();
+ c.maxDistance=orbitLimit(d);
+ c.zoomSpeed=.8;
+ this.syncLandscape();this.cam.far=Math.max(180,c.maxDistance+125);this.cam.updateProjectionMatrix();this.cam.position.copy(target).addScaledVector(dir,d);c.update();
+ if(reset&&this.filled&&!this.started&&this.settingKind&&this.settingKind!=='forest')this.overview();
  if(reset){this.initialPolar=c.getPolarAngle();this.initialAzimuth=c.getAzimuthalAngle()}
  this.draw()
  }

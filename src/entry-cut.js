@@ -96,17 +96,24 @@ export function fitApertureDepth(faces,inner,outer,depth){
  }
  return true;
 }
+// The HD6 lower jamb is vertical below the starter course and slopes
+// above it. Linear clipping is exact only within one of those bands.
+function bands(poly,{breakHeight:h}){
+ if(!(h>0)||!poly.some(p=>p[1]<h-1e-8)||!poly.some(p=>p[1]>h+1e-8))return [poly];
+ return split(poly,p=>p[1]-h);
+}
 function cutSegments(faces,cut){
  const {planes,local}=cut,segments=[];
  for(const face of faces){
   const points=face.p.map(local);
   for(let i=1;i<points.length-1;i++){
-   let poly=[points[0],points[i],points[i+1]];
-   for(const plane of planes)poly=split(poly,plane)[0];
-   for(let j=0;j<poly.length;j++){
-    const a=poly[j],b=poly[(j+1)%poly.length];
-    const side=planes.findIndex(f=>Math.abs(f(a))<1e-6&&Math.abs(f(b))<1e-6);
-    if(side>=0&&Math.hypot(a[0]-b[0],a[1]-b[1])>1e-7)segments.push({a,b,side,faceKey:face.faceKey??face});
+   for(let poly of bands([points[0],points[i],points[i+1]],cut)){
+    for(const plane of planes)poly=split(poly,plane)[0];
+    for(let j=0;j<poly.length;j++){
+     const a=poly[j],b=poly[(j+1)%poly.length];
+     const side=planes.findIndex(f=>Math.abs(f(a))<1e-6&&Math.abs(f(b))<1e-6);
+     if(side>=0&&Math.hypot(a[0]-b[0],a[1]-b[1])>1e-7)segments.push({a,b,side,faceKey:face.faceKey??face});
+    }
    }
   }
  }
@@ -158,13 +165,17 @@ export function cutMesh(obj,cut){
   if(planes.some(f=>polygon.every(v=>f(v)<0)))continue;
   polygon.forEach((v,j)=>{for(const [,a] of attrs)for(let k=0;k<a.itemSize;k++)v.push(a.array[(i+j)*a.itemSize+k])});
   const fragments=[];
-  for(const plane of planes){
-   const [inside,outside]=split(polygon,plane);
-   if(outside.length>=3)fragments.push(outside);
-   polygon=inside;
-   if(!polygon.length)break;
+  let clipped=false;
+  for(let piece of bands(polygon,cut)){
+   for(const plane of planes){
+    const [inside,outside]=split(piece,plane);
+    if(outside.length>=3)fragments.push(outside);
+    piece=inside;
+    if(!piece.length)break;
+   }
+   if(piece.length>=3)clipped=true;
   }
-  if(polygon.length<3)continue;
+  if(!clipped)continue;
   ranges.push({i,fragments});
   if(key==='edgeIds')affected.add(ids[i/3]);
  }
@@ -210,7 +221,7 @@ export function portalGeometry(faces,inner,outer,depth){
 // Inner and outer cut contours have different breakpoints. Split at the
 // union of both sets before joining them, including the HD6 sloping head.
 export function revealDepth(outer,inner,cut){
- const back=cutSegments(inner,cut),points=[];
+ const back=cutSegments(inner,cut),points=[],seen=new Set();
  for(const {a,b,side} of cutSegments(outer,cut)){
   const axis=Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?0:1;
   const at=(p,q,t)=>p.map((x,i)=>x+(q[i]-x)*(t-p[axis])/(q[axis]-p[axis]));
@@ -221,6 +232,10 @@ export function revealDepth(outer,inner,cut){
    if(hi-lo<1e-8)continue;
    const [u,v]=a[axis]<b[axis]?[lo,hi]:[hi,lo];
    const p=at(a,b,u),q=at(a,b,v),r=at(c,d,u),s=at(c,d,v);
+   // Adjacent source facets may contribute the same boundary.
+   const key=[p,q,r,s].map(v=>v.map(x=>Math.round(x*1e6)).join()).sort().join('/');
+   if(seen.has(key))continue;
+   seen.add(key);
    points.push(...r,...s,...p,...s,...q,...p);
   }
  }

@@ -55,5 +55,5 @@ export function panelSet(material,vertical=false){
   parent.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   return {panels:[...panels.values()],area:[...panels.values()].reduce((s,p)=>s+p.area,0),lines};
  }
- return {add,finish};
+ return {add,finish,parts:()=>[...panels.values()]};
 }

@@ -1,3 +1,4 @@
+import {entrySheetDrawings} from './entry-sheet-drawings.js';
 import {add,cross,dist,dot,mag,mean,sub,unit} from './geometry.js';
 import {basis,projection} from './sheets.js';
 import {constructionBase} from './construction-base.js';
@@ -163,7 +164,8 @@ export function entryPanelDrawings(opening,api){
  const sideLabel=key=>labels[key]??key
   .replace(/^wing-([01])-(upper|lower)$/,(all,side,part)=>(side==='0'?'Левое крыло':'Правое крыло')+' · '+(part==='upper'?'верх':'низ'))
   .replace(/^(return|cheek)-(\d+)$/,(all,kind,i)=>(kind==='return'?'Внутренняя плоскость':'Наружная плоскость')+' · '+sides[i]);
- for(const [name,panels] of [['Откосы входа',opening.panels?.reveals],['Козырёк',opening.panels?.canopy]]){
+ if(opening.reference)entrySheetDrawings(opening,api);
+ for(const [name,panels] of [['Откосы входа',opening.reference?null:opening.panels?.reveals],['Козырёк',opening.panels?.canopy]]){
   if(!panels?.length)continue;
   for(const panel of panels){
    const triangles=panel.triangles;

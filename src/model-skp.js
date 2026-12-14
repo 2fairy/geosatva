@@ -1,4 +1,7 @@
+import {finishes} from './facade-finish.js';
+import {Vector3} from 'three';
 import {zomeSkin} from './zome-skin.js';
+import {skirtFacets} from './skirt-finish.js';
 import {frameAudit} from './frame-audit.js';
 import {serviceBays} from './lower-belt.js';
 import {constructionBase} from './construction-base.js';
@@ -40,7 +43,9 @@ export function modelSKP(m,writer,accessories){
   unified:JSON.stringify(m.strictPanels?.unified??[])}));
  if(!writer.createVff)b.setDocumentOptions?.({lengthUnit:2,lengthPrecision:1});
  const wood=b.addMaterial('Дерево',[222,155,78]),warning=b.addMaterial('Проверить стык',[220,82,48]);
- const shell=b.addMaterial('Оболочка',[113,177,151],{opacity:.25}),support=b.addMaterial('Стойки',[151,102,56]);
+ const {color}=finishes[m.facadeFinish]??finishes.silver;
+ const shell=b.addMaterial('Оболочка',[color>>16,(color>>8)&255,color&255],{opacity:.25}),support=b.addMaterial('Стойки',[151,102,56]);
+ const skirtWood=b.addMaterial('Деревянные панели ZOME',[230,207,170]);
  const glass=m.glassCells?.size||m.opening?.fillings?.some(q=>q.material==='glass')?b.addMaterial('Стекло',[137,202,223],{opacity:.42}):null;
  const timber=b.addLayer('Рейки'),skin=b.addLayer('Панели',{hidden:true});
  const axes=rails.some(r=>!r.solid.valid)?b.addLayer('Оси непостроенных реек',{color:[220,82,48]}):null;
@@ -80,23 +85,53 @@ export function modelSKP(m,writer,accessories){
  for(const e of m.edges)for(const key of e.signature.split(','))outlines.get(key)?.edges.push(e);
  let i=0;
  for(const [faceKey,{f,edges}] of outlines){
-  const item=labels[i++],label=item.group,entry=panels.get(faceKey),finish=item.glass?glass:shell;
+  const item=labels[i++],label=item.group,entry=panels.get(faceKey),finish=item.glass?glass:m.system==='zome'&&f.kind==='triangle'?skirtWood:shell;
   const wall=f.firstFloor?{firstFloor:1,wallBay:f.wallBay,host:f.host}:{};
   const name=(f.firstFloor?'Панель этажа ':'Панель ')+i+' · '+label;
-  // One native face per panel. No fan diagonals, internal CSG edges or floor.
+  const relief=f.skirt&&m.system==='zome';
   if(m.opening){
    const fragments=m.faces.filter(q=>q.faceKey===faceKey&&!q.bottom);
-   b.addGroup(g=>{for(const q of fragments)surface(g,skinGeometry.panels.get(q.faceKey)?.p??q.p,finish)},
+   b.addGroup(g=>{for(const q of fragments){
+    const facets=relief?skirtFacets(q):[];
+    if(facets.length)for(const triangle of facets)surface(g,triangle,skirtWood);
+    else surface(g,skinGeometry.panels.get(q.faceKey)?.p??q.p,finish);
+   }},
     {name,layer:skin,...data({...wall,type:'panel',number:i,label,faceKey,glazed:Number(item.glass)})});
    continue;
   }
   const ring=skinGeometry.panels.get(faceKey)?.p??entry?.outline??singleLoop(edges,f.n);
   if(!ring?.length)throw Error('Не удалось восстановить контур панели '+label);
-  b.addGroup(g=>surface(g,ring,finish),{name,layer:skin,
+  const facets=relief?skirtFacets(f):[];
+  b.addGroup(g=>{if(facets.length)for(const triangle of facets)surface(g,triangle,skirtWood);
+   else surface(g,ring,finish)},
+   {name,layer:skin,
    ...data({...wall,type:'panel',number:i,label,faceKey,glazed:Number(item.glass),family:f.kind,owner:f.id,corners:ring.length})})
  }
  if(m.opening){
   const layer=b.addLayer('Каркас входа');
+  const lining=m.opening.lining;
+  if(lining){
+   const finish=b.addLayer('Обшивка входа',{hidden:true});
+   if(m.opening.reference){
+    const world=p=>new Vector3(...p).applyMatrix4(lining.matrix).toArray();
+    for(const [parts,layer,material] of [[m.opening.panels.reveals,skin,shell],[lining.parts,finish,wood]]){
+     for(const part of parts){
+      const ring=part.edges.map(e=>world(e.a));
+      b.addGroup(g=>body(g,[ring],material),{name:part.mark+' · '+part.kind,layer,
+       ...data({type:'entry-sheet',mark:part.mark,areaM2:part.area})});
+     }
+    }
+    const wraps=m.opening.panels.finish.flatMap(p=>p.triangles.map(t=>t.points.map(world)));
+    if(wraps.length)b.addGroup(g=>body(g,wraps,shell),{name:'Облицовка каркаса входа',layer:skin});
+   }
+   for(const [name,points] of [['Торцы проёма',lining.returns],['Внутренняя обшивка входа',lining.trim??lining.panels]]){
+    if(!points.length)continue;
+    const triangles=[];
+    for(let i=0;i<points.length;i+=9)triangles.push([0,3,6].map(j=>
+     new Vector3().fromArray(points,i+j).applyMatrix4(lining.matrix).toArray()));
+    b.addGroup(g=>body(g,triangles,wood),{name,layer:finish,...data({type:'lining',schematic:1})});
+   }
+  }
   if(m.opening.fillings?.length){
    const door=b.addLayer('Заполнение входа'),metal=b.addMaterial('Фурнитура',[90,95,101]);
    for(const q of m.opening.fillings)b.addGroup(g=>body(g,q.surfaces,q.material==='glass'?glass:q.material==='steel'?metal:wood),
@@ -104,7 +139,7 @@ export function modelSKP(m,writer,accessories){
   }
   for(const [i,part] of m.opening.members.entries())b.addGroup(g=>body(g,part.surfaces,checks.get(-i-1).issues.length?warning:wood),{
    name:part.name,layer,...data({...checked(-i-1),type:'entry',volumeM3:part.volume})});
-  for(const [i,faces] of m.opening.skins.entries())b.addGroup(g=>body(g,faces,shell),{
+  for(const [i,faces] of m.opening.skins.entries())if(i||!m.opening.reference)b.addGroup(g=>body(g,faces,shell),{
    name:i?'Козырёк':'Откосы входа',layer:skin});
  }
  for(const [i,p] of posts.entries()){
@@ -122,7 +157,7 @@ export function modelSKP(m,writer,accessories){
   for(const part of base.parts){
    const {id,name,kind,thickness,surfaces}=part;
    if(!tags.has(name))tags.set(name,b.addLayer('Основание · '+name));
-   const material=kind==='layer'||part.wet===true?floor:kind==='pile'||kind==='cap'?steel:wood;
+   const material=kind==='layer'||part.wet===true?floor:['pile','cap','flashing'].includes(kind)?steel:wood;
    b.addGroup(g=>body(g,surfaces,material),{name:id+' · '+name,layer:tags.get(name),
     ...data({type:kind,id,thicknessMM:thickness*1000,geometryStudy:1,
      ...(part.terrace?{terrace:1,...(part.width?{widthMM:part.width*1000}:{})}:{}),

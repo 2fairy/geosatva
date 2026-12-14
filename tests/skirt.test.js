@@ -27,6 +27,11 @@ import {classifyPanels} from '../src/strict-panels.js';
 import {catalogue} from '../src/sheets.js';
 import {foldStudy} from '../src/panel-stock.js';
 import {constructionBase} from '../src/construction-base.js';
+import {skirtFacets,skirtFinish} from '../src/skirt-finish.js';
+import {MeshBasicMaterial} from 'three';
+import {volumeDesign} from '../src/volume-series.js';
+import {modelSKP} from '../src/model-skp.js';
+import * as writer from 'openskp';
 import {dist} from '../src/geometry.js';
 test('reference glass, mitered sill and 20 mm sheet margins are geometry-dependent',()=>{
  const c=makeDesign('hd6'),m=buildFrame(c);
@@ -78,4 +83,41 @@ test('high skirt uses the fewest shared horizontal courses that fit the panel ar
  }
  assert.ok(m.lowerBelt.panels.every(p=>Math.abs(p.height-1.2)<1e-7));
  assert.ok(m.lowerBelt.panels.some(p=>p.bottom>1&&p.clear?.bottom>=p.bottom));
+});
+
+test('ZOME skirt panels become four shallow triangles and clear an entrance cell',()=>{
+ const model=buildFrame(volumeDesign('zome',4));
+ const bay=model.faces.find(f=>f.kind==='skirt');
+ const finish=new MeshBasicMaterial();
+ const materials=[finish,finish,finish,finish];
+ const complete=skirtFinish(model,new Set(),materials);
+ const cleared=skirtFinish(model,new Set([bay.faceKey]),materials);
+ assert.ok(complete.children.length>0);
+ assert.equal(complete.children.length-cleared.children.length,4);
+ assert.ok(complete.children.every(mesh=>mesh.name==='Треугольный рельеф панели юбки'));
+ const facets=skirtFacets(bay);
+ assert.equal(facets.length,4);
+ assert.equal(complete.children.filter(mesh=>mesh.userData.faceKey===bay.faceKey).length,4);
+ assert.ok(complete.children.every(mesh=>mesh.geometry.attributes.position.count===3&&mesh.geometry.attributes.uv.count===3));
+ const peak=facets[0][2],base=bay.p[0];
+ const depth=(peak[0]-base[0])*bay.n[0]+(peak[2]-base[2])*bay.n[2];
+ assert.ok(depth>.035&&depth<.09);
+ assert.ok(facets.every((triangle,i)=>triangle[2]===peak&&triangle[0]===bay.p[i]&&triangle[1]===bay.p[(i+1)%4]));
+ for(const mesh of cleared.children){
+  const positions=mesh.geometry.attributes.position.array;
+  assert.ok(positions.every(Number.isFinite));
+  for(let i=1;i<positions.length;i+=3)assert.ok(positions[i]>=-1e-6&&positions[i]<=model.skirtHeight+1e-6);
+ }
+ assert.equal(skirtFinish({...model,system:'tria'},new Set(),materials).children.length,0);
+});
+
+test('ZOME SKP keeps the raised triangles inside one skirt panel group',()=>{
+ const model=buildFrame(volumeDesign('zome',4));
+ const face=model.faces.find(f=>f.kind==='skirt');
+ const bytes=modelSKP(model,writer);
+ assert.ok(writer.checkIntegrity(bytes));
+ const file=writer.parseSkp(bytes);
+ const panel=file.root.instances.find(i=>i.attributeDictionaries?.['Грань']?.faceKey===face.faceKey);
+ assert.ok(panel);
+ assert.equal(file.definitions.get(panel.refIdx).faces.length,4);
 });

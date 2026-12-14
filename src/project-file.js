@@ -1,3 +1,5 @@
+import {finishes} from './facade-finish.js';
+import {structuralSettings} from './structural-settings.js';
 import {tubeSizes} from './profile-estimate.js';
 import {normalizeAccessories} from './accessory-state.js';
 import {migrateComposition} from './design-state.js';
@@ -34,6 +36,7 @@ export function restoreScene(saved){
         && (i === 0 || ['left', 'right', 'top', 'back', 'front'].includes(n.dir)
           && composition.nodes.slice(0, i).some(p => p.id === n.parent)))) {
     const c = {...composition,freePlacement:true,strictPanels:true};
+    if(c.engineering!=null)c.engineering=structuralSettings(c.engineering);
     if(c.serviceHeight!=null&&(!Number.isFinite(c.serviceHeight)||c.serviceHeight<0||c.serviceHeight>3))throw new Error('Invalid service reserve');
     if(c.firstFloor!=null&&typeof c.firstFloor!=='boolean')throw new Error('Invalid first floor mode');
     for(const key of ['savedSkirtHeight','savedFloorHeight'])if(c[key]!=null&&(!Number.isFinite(c[key])||c[key]<(key==='savedFloorHeight'?1:0)||c[key]>3))throw new Error('Invalid saved wall height');
@@ -53,6 +56,8 @@ export function restoreScene(saved){
       compensate: c.stock?.compensate === true
     };
     const material={...materialDefaults};
+    const finish=saved.material?.finish;
+    if(typeof finish==='string'&&Object.hasOwn(finishes,finish))material.finish=finish;
     const tube=saved.material?.tube;
     if(tubeSizes.includes(tube?.size)&&['steel','aluminium'].includes(tube.kind))material.tube={kind:tube.kind,size:tube.size};
     for (const [k, hi] of Object.entries({from: 30, to: 30, kw: .8, kt: .8, kl: .1}))

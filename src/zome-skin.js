@@ -20,7 +20,7 @@ export function zomeSkin(model,excluded=new Set()){
   const move=add(mul(n,rise),mul(unit(sub(low,high)),lap));
   const skin=p.map(q=>add(add(q,mul(n,.003)),mul(move,(high[1]-q[1])/height)));
   const normal=unit(cross(sub(skin[1],skin[0]),sub(skin[2],skin[0])));
-  panels.set(f.faceKey,{...f,p:skin,n:normal});
+  panels.set(f.faceKey,{...f,p:skin,n:normal,lapped:true});
   // Return each overhanging edge to the original shared shell vertices.
   // The lap varies along the edge, so the four corners need not be planar.
   for(let i=0;i<p.length;i++){

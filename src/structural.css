@@ -1,0 +1,10 @@
+#structuralStage [data-status] { color:var(--alert); font-size:11px }
+#structuralStage [data-result] { font-weight:650; color:#d5dc9a }
+#structuralStage [data-scope] { color:#e7be8c }
+#structuralStage .structural-inputs { display:grid; gap:9px; margin:12px 0 }
+#structuralStage .structural-inputs input { width:90px; min-height:32px; padding:4px 7px; text-align:right }
+#structuralStage .structural-inputs label { font-size:12px }
+#structuralStage [data-metrics] { font-size:12px; display:grid; gap:5px }
+#structuralStage [data-metrics] .row span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums }
+#structuralStage details summary { color:var(--muted); font-size:12px }
+#structuralStage [data-apply] { color:#b5d7cf }

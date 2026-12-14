@@ -108,13 +108,18 @@ export function cladding(){
  });
  const glass=[0xb3cad1,0xc0d4da].map(color=>{
   const mat=new T.MeshStandardMaterial({
-   ...surface,side:T.FrontSide,color,transparent:true,opacity:.52,depthWrite:false,
-   metalness:.95,roughness:.08,envMapIntensity:1.05
+   ...surface,side:T.FrontSide,color,transparent:true,opacity:.24,depthWrite:false,
+   metalness:0,roughness:.08,envMapIntensity:1.05
   });
   mat.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float grazing = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-    diffuseColor.a = mix(diffuseColor.a, 0.92, grazing * grazing);
+    diffuseColor.a = mix(diffuseColor.a, 0.92, pow(grazing, 5.0));
+    // Alpha blending must not attenuate the dielectric reflection twice.
+    // Keep this inexpensive approximation without a transmission render pass.
+    outgoingLight -= 0.92 * (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse);
+    outgoingLight += (reflectedLight.directSpecular + reflectedLight.indirectSpecular)
+      * (1.0 / max(diffuseColor.a, 0.04) - 1.0);
     #include <opaque_fragment>
    `);
   };

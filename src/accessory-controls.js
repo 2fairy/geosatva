@@ -4,28 +4,6 @@ import {openings,leaves,sides,approaches,approachOf,dimensions,entryDimensions,d
 
 export function initAccessories({stage, getConfig, commit, slider, tr, glassControls, refreshSlider}) {
   const host = document.getElementById('accessoryControls');
-  host.style.display = 'contents';
-  host.innerHTML = `
-    <label class="inline-field"><span></span><select id="terracePreset"></select></label>
-    <div id="deckControls"></div>
-    <label class="inline-field"><span></span><select id="accessoryApproach"></select></label>
-    <div id="rampControls"></div>
-    <label class="inline-field"><span></span><span class="val"><input id="slopePercent" type="number" step="any" min="0.01"><em>%</em></span></label>
-    <small id="rampGrade" role="status"></small>
-    <small id="accessoryNotice"></small>
-    <label class="check"><input type="checkbox" id="heatedFloor"><span></span></label>
-    <label class="inline-field"><span></span><select id="accessoryEntry"></select></label>
-    <label class="inline-field"><span></span><select id="entryLeaf"></select></label>
-    <div id="openingSize"></div><div id="entryPosition"></div>
-    <button id="placeEntry" type="button" aria-pressed="false"></button>
-    <small id="entryFit" role="status"></small><button type="button" id="findEntry"></button>
-    <label class="check"><input type="checkbox" id="entryVestibule"><span></span></label>
-    <label class="check"><input type="checkbox" id="accessoryCanopy"><span></span></label>
-    <div id="porchSize"></div><div id="roofSize"></div><button id="resetRoof" type="button"></button><small id="panelTotals"></small><button type="button" id="entryCsv"></button>
-    <label class="check"><input type="checkbox" id="accessoryFurniture"><span></span></label>
-    <label class="inline-field"><span></span><select id="furnitureSide"></select></label>
-    <div id="furnitureRotation"></div>
-    <small id="furnitureNotice" role="status"></small>`;
   const fields = [
     ['heatedFloor','heatedFloor',['Заливной пол внутри','Poured floor inside']],
     ['opening','accessoryEntry',['Проём','Opening'],openings],
@@ -214,6 +192,7 @@ export function initAccessories({stage, getConfig, commit, slider, tr, glassCont
     if(!hasEntry||!view?.filled||!view.placeEntry)finish();
     const fit=host.querySelector('#entryFit');
     fit.hidden=!hasEntry||!view?.model;
+    fit.classList.toggle('notice',!view?.entryPreview||view.entryPreview.userData.canopyFits===false||!!view.entryPreview.userData.floorBeyondDeck);
     fit.textContent=!view?.entryPreview?tr('Проём не помещается. Сдвиньте вход или измените дом.','Opening does not fit. Move it or resize the house.'):
       tr('Проём ','Opening ')+number(values.openingWidth??1.04,3)+' × '+number((values.openingHeight??2.16)+(values.opening==='facet'?.2:0),3)+tr(' м',' m')+
       (view.entryRails?.size?tr(' · Рёбер у проёма — ',' · Affected rails — ')+view.entryRails.size+'.':'');
@@ -224,21 +203,40 @@ export function initAccessories({stage, getConfig, commit, slider, tr, glassCont
     find.hidden=!hasEntry||!view?.model||tooNarrow||!!(info?.portal&&(!values.canopy||info.roof));
     find.textContent=tr('Найти ближайшее место','Find nearest fit');
     totals.hidden=!hasEntry||!info?.reveals;
+    const opening=info?.portal?view.drawnFrame?.opening:null;
+    const takeoff=opening?.takeoff;
     const csv=host.querySelector('#entryCsv');
     csv.hidden=totals.hidden||info?.canopyFits===false;
     csv.textContent=tr('Геометрия входа · CSV','Entry geometry · CSV');
     csv.onclick=()=>{
       const rows=[tr('Панель;Площадь м²;Ребро мм;X1 мм;Y1 мм;Z1 мм;X2 мм;Y2 мм;Z2 мм','Panel;Area m²;Edge mm;X1 mm;Y1 mm;Z1 mm;X2 mm;Y2 mm;Z2 mm')];
-      for(const set of [info.reveals,info.roof]){
+      const lining=opening?.lining?.parts.map(p=>({...p,kind:tr('Изнутри ','Interior ')+p.kind}));
+      for(const set of [info.reveals,info.roof,{panels:lining}]){
         for(const panel of set?.panels??[])panel.edges.forEach(({a,b,length},i)=>{
-          rows.push([panel.kind,i?'':number(panel.area,5),...[length,...a,...b].map(x=>number(x*1000,2))].join(';'));
+          rows.push([panel.mark?panel.mark+' · '+panel.kind:panel.kind,i?'':number(panel.area,5),...[length,...a,...b].map(x=>number(x*1000,2))].join(';'));
         });
       }
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob(['\uFEFF'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
       link.download='entry-geometry.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     };
-    totals.textContent=[info?.reveals&&tr('Откосы','Returns')+' · '+info.reveals.panels.length+' · '+number(info.reveals.area,2)+tr(' м²',' m²'),info?.roof&&tr('Козырёк','Canopy')+' · '+info.roof.panels.length+' · '+number(info.roof.area,2)+tr(' м² · вылет ',' m² · projection ')+number(info.projection,2)+tr(' м',' m')].filter(Boolean).join(' / ');
+    totals.replaceChildren();
+    function metric(label,value){
+      const line=document.createElement('div'),caption=document.createElement('span'),amount=document.createElement('strong');
+      line.className='row';caption.textContent=label;amount.textContent=value;
+      line.append(caption,amount);totals.append(line);
+    }
+    const area=n=>number(n,3)+tr(' м²',' m²');
+    if(takeoff){
+      metric(tr('Каркас входа','Entry frame'),takeoff.frameCount+tr(' дет. · ',' pcs · ')+number(takeoff.frameVolume,4)+tr(' м³',' m³'));
+      metric(tr('Наружные панели входа','Entry skin'),area(takeoff.skinArea));
+      if(opening.reference){
+        metric(tr('Отделка каркаса','Frame finish'),area(takeoff.finishArea));
+        metric(tr('Внутренние листы','Interior sheets'),area(takeoff.sheetArea));
+      }
+      metric(opening.reference?tr('Торцы и примыкания','Returns and joints'):tr('Торцы проёма','Opening returns'),area(takeoff.liningArea-takeoff.sheetArea));
+    }
+    if(info?.roof)metric(tr('Козырёк','Canopy'),area(info.roof.area)+tr(' · вылет ',' · projection ')+number(info.projection,2)+tr(' м',' m'));
     if(info?.dimensions?.porchDepth>(values.porchDepth??.5)+.0005)
       fit.textContent+=tr(' Тамбур вынесен за фасад до ',' Vestibule extended to clear the facade to ')+number(info.dimensions.porchDepth,3)+tr(' м.',' m.');
     if(info?.floorBeyondDeck)fit.textContent+=tr(' Пол тамбура выходит за настил. Требуется отдельная опора.',' Vestibule floor extends beyond the deck and requires separate support.');

@@ -8,7 +8,7 @@ import {frameAudit} from '../src/frame-audit.js';
 import {otherRailIntersections} from '../src/rail-intersections.js';
 import {cross,sub,unit,dot,mag} from '../src/geometry.js';
 import {constructionBase} from '../src/construction-base.js';
-import {MeshBasicMaterial,ShapeUtils,Vector2} from 'three';
+import {MeshBasicMaterial,ShapeUtils,Vector2,Vector3} from 'three';
 const materials=Object.fromEntries(['steel','glass','trim','beam','boards','floor','skin','lining'].map(k=>[k,new MeshBasicMaterial()]));
 function convex(surfaces){
  const pts=surfaces.flat();
@@ -39,6 +39,8 @@ for(const system of ['hexa','tria','zome']){
    for(const q of o.members)add(q.name,q.surfaces,q.pieces);
    for(const q of o.fillings)add(q.name,q.surfaces,q.pieces,true);
    const skins=o.skins.map((tris,i)=>({name:i===o.skins.length-1?'Обшивка козырька':'Откос',tris}));
+   for(const p of o.lining.parts)skins.push({name:'Изнутри · '+p.kind,tris:p.triangles.map(t=>
+    t.points.map(v=>new Vector3(...v).applyMatrix4(o.lining.matrix).toArray()))});
    const skin=skinCrossings(skins,bodies);
    const facade=m.faces.filter(f=>!f.bottom).flatMap(f=>f.p.slice(2).map((p,i)=>[f.p[0],f.p[i+1],p]));
    const facadeFillings=skinCrossings([{name:'Фасад',tris:facade}],bodies.filter(q=>q.fill));

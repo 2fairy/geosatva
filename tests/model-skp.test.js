@@ -102,3 +102,11 @@ test('Duet exports three closed members per valley segment with individual lengt
   }
  }
 });
+
+test('SKP shell carries the chosen RGB while retaining drafting transparency',()=>{
+ const m=buildFrame(makeDemo(null).c);
+ const file=writer.parseSkp(modelSKP({...m,facadeFinish:'gold'},writer));
+ const shell=file.materials.find(m=>m.name==='Оболочка');
+ assert.deepEqual(shell.color,{r:226,g:197,b:133,a:255});
+ assert.equal(shell.transparency,.25);
+});

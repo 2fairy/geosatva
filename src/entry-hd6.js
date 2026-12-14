@@ -1,3 +1,4 @@
+import {flatRings} from './entry-sheets.js';
 import {canopyBearings} from './canopy-bearings.js';
 import {flatUnit,paneDepth} from './window-section.js';
 import * as T from 'three';
@@ -39,25 +40,51 @@ export function hd6Portal(faces,cut,stock,options={}){
   const source=faces.find(f=>f.p.filter(matches).length===target.length);
   if(source)replacements.set(source.faceKey,{type,p:source.p.filter(matches)});
  }
- const shellCut={...cut,planes,top:crest[1],replacements};
+ const shellCut={...cut,planes,top:crest[1],replacements,breakHeight:lift};
  // Seat both vertical jambs in front of the projecting D/E knuckle.
  // The former 15 mm setback placed the uprights through all three cassettes.
  const [head,bend]=panel('Д2').slice(1,3),base=panel('Е2')[2];
+ // In elevation the sides of the head infill follow the D jambs.
+ shellCut.cassetteLimit=y=>line(bend,head,y);
  const halfDepth=(stock.depth??45)/2000;
  const projection=p=>Math.hypot(1,(p[2]-bend[2])/(p[1]-bend[1]));
  const frameZ=bend[2]+halfDepth*(1+Math.max(projection(head),projection(base)))+.001;
  const front=frameZ+halfDepth+.074/2;
+ // Outward face of both mirrored D posts in the transom section.
+ const postNormal=new T.Vector3(0,bend[2]-head[2],head[1]-bend[1]).normalize();
+ // The reference vertices describe the outside of the sheet. Project
+ // the actual rectangular section onto each cassette normal and recess
+ // all shared axes together, so mitres keep a common vertex.
+ const halfWidth=(stock.width??95)/2000;
+ let setback=0;
+ for(const row of ['Д','Е','М']){
+  if(row==='М'&&!lift)continue;
+  const points=panel(row+'2').map(p=>new T.Vector3(...p));
+  const n=new T.Triangle(...points.slice(0,3)).getNormal(new T.Vector3());
+  for(let i=0;i<3;i++){
+   const axis=points[i+1].clone().sub(points[i]).normalize();
+   const side=new T.Vector3(0,0,1).cross(axis).normalize();
+   const depth=axis.clone().cross(side);
+   setback=Math.max(setback,(halfWidth*Math.abs(side.dot(n))+halfDepth*Math.abs(depth.dot(n)))/Math.abs(n.z));
+  }
+ }
+ const behind=([x,y,z])=>[x,y,z-setback];
+ const postFace=new T.Plane(postNormal,-postNormal.dot(new T.Vector3(...behind(head)))-halfDepth-.001);
  const cells=new Set(faces.filter(f=>{
   const p=f.p.map(cut.local);
   return planes.every(plane=>p.some(q=>plane(q)>-1e-6));
  }).map(f=>f.faceKey));
  const inserts=[],ribs=[],corners=[];
+ const extra=Math.max(0,lift-.403);
+ const lower=p=>[p[0],p[1]-extra,p[2]];
  // The cover shows a left-hand leaf, a fixed sidelight and a sloping transom.
  // Their frame widths are a visual reconstruction, independent of the cassettes.
  const canopyLimit=options.canopy&&options.canopyWidth!=null?options.canopyWidth/2-(stock.width??95)/1000:Infinity;
  const limit=Math.min(panel('Е2')[2][0]-.028,canopyLimit);
  const offset=2*(limit-cut.half)>.16?cut.half-limit:0;
  const left=offset-cut.half,right=offset?limit:cut.half;
+ // The foot of each folded return is wider than the door box.
+ shellCut.starterSpan=[panel('Е1')[2][0],panel('Е2')[2][0]];
  for(const suffix of ['1','2']){
   const sign=suffix==='1'?-1:1;
   for(const kind of ['Д','Е','М']){
@@ -66,7 +93,8 @@ export function hd6Portal(faces,cut,stock,options={}){
    inserts.push({kind:kind+suffix,p});
    // The existing shell carries the outside edge.
    const label='Кассета '+kind+suffix;
-   ribs.push([p[0],p[1],label+' · верх'],[p[1],p[2],label+' · стойка'],[p[2],p[3],label+' · низ']);
+   const [a,b,c,d]=p.map(behind);
+   ribs.push([a,b,label+' · верх'],[b,c,label+' · стойка'],[c,d,label+' · низ']);
   }
   const [,head,bend]=panel('Д'+suffix),base=panel('Е'+suffix)[2];
   const jamb=[[base[0],0,base[2]],base,bend,head];
@@ -74,34 +102,45 @@ export function hd6Portal(faces,cut,stock,options={}){
   for(let i=1;i<jamb.length;i++){
    const a=jamb[i-1],b=jamb[i];
    if(b[1]-a[1]<1e-8)continue;
-   inserts.push({kind:'Откос '+suffix,p:[a,b,at(b[1]),at(a[1])]});
+   const row=['М','Е','Д'][i-1];
+   const rings=flatRings([a,b,at(b[1]),at(a[1])]);
+   rings.forEach((p,j)=>inserts.push({kind:'Откос '+row+suffix+(rings.length>1?' · '+(j+1):''),p,left:sign<0}));
   }
   corners.push([head,at(head[1])]);
   const hand=sign<0?'левая':'правая';
-  const postAt=y=>[at(y)[0],at(y)[1],frameZ];
-  ribs.push([head,postAt(head[1]),'Связь входа · '+hand],[postAt(0),postAt(head[1]),'Стойка входа · '+hand]);
+  // Keep the backing in the pocket between the jamb and its inner liner.
+  const postAt=y=>[at(y)[0]-sign*halfDepth,at(y)[1],front-.037-halfWidth];
+  ribs.push([lower(head),postAt(head[1]),'Связь входа · '+hand],[postAt(0),postAt(head[1]),'Стойка входа · '+hand,2*halfDepth,2*halfWidth]);
  }
  const [[a,b],[c,d]]=corners;
  inserts.push({kind:'Над фрамугой',p:[a,crest,c]});
  // Keep the transom at its nominal elevation. A solid infill takes
  // the extra height between the glazing and the raised shell cassette.
- const extra=Math.max(0,lift-.403);
- const lower=p=>[p[0],p[1]-extra,p[2]];
  const ca=lower(a),cc=lower(c);
  if(extra>1e-8){
   inserts.push({kind:'Добор над фрамугой',p:[ca,cc,c,a]});
+  // The head moves with the shell, while the window stays above the door.
+  // The gap between each old cheek and the lowered glass is triangular.
+  inserts.push({kind:'Щека фрамуги 1',p:[a,ca,b]},{kind:'Щека фрамуги 2',p:[c,cc,d]});
   ribs.push([ca,cc,'Фрамуга · опора добора']);
+  if(extra>(stock.width??95)/1000){
+   ribs.push([ca,a,'Добор · левая стойка'],[cc,c,'Добор · правая стойка']);
+  }
  }
- const windows=[{name:'Фрамуга',p:[b,d,cc,ca]}];
+ // The transom must clear the side posts of the raised cassettes.
+ // Move both ends of each rebate equally to preserve the glazing slope.
+ const rebate=(stock.width??95)/2000;
+ const inset=p=>[p[0]-Math.sign(p[0])*rebate,p[1],p[2]];
+ const windows=[{name:'Фрамуга',p:[b,d,cc,ca].map(inset)}];
  if(offset){
   const divider=offset+cut.half;
   windows.push({name:'Боковое окно',p:[[divider,0,front],[right,0,front],d,[divider,cut.height,front]]});
 
  }
  ribs.push([a,c,'Фрамуга · верхняя перемычка']);
- for(const {kind,p} of inserts)if(kind.endsWith('1')||kind==='Над фрамугой')p.reverse();
+ for(const {kind,p,left} of inserts)if(left??(kind.endsWith('1')||kind==='Над фрамугой'))p.reverse();
  const portal=new T.Group();
- return {shellCut,front,cells,portal,inserts,ribs,local,offset,windows,extra,wall:faces.flatMap(f=>f.p.slice(2).map((v,i)=>[f.p[0],f.p[i+1],v].map(p=>new T.Vector3(...cut.local(p)))))};
+ return {shellCut,front,postFace,cells,portal,inserts,ribs,local,offset,windows,extra,wall:faces.flatMap(f=>f.p.slice(2).map((v,i)=>[f.p[0],f.p[i+1],v].map(p=>new T.Vector3(...cut.local(p)))))};
 }
 
 export function hd6Canopy(reference,materials,member,options,stock){
@@ -168,7 +207,7 @@ export function hd6Windows(ref,mesh,materials){
   const pos=geometry.attributes.position,uv=[];
   for(let i=0;i<pos.count;i++)uv.push(pos.getX(i),pos.getY(i));
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const node=mesh(geometry,material==='glass'?materials.glass:materials.trim,0,0,0);
+  const node=mesh(geometry,material==='glass'?materials.glass:(materials.frameWood??materials.trim),0,0,0);
   parts.push({node,name,material});
  }
  for(const {name,p} of ref.windows){
@@ -183,6 +222,41 @@ export function hd6Windows(ref,mesh,materials){
    const along=outer[bottom].clone().sub(outer[top]).normalize();
    outer[top].addScaledVector(along,(ref.frameWidth??.095)/2);
   }
+  // Extrude the actual yz profiles across the head and the two rebates.
+  const [left,right]=outer,rebate=ref.frameWidth/2;
+  function profile(points,x,width,label,sign=0){
+   if(points.length<3)return;
+   const shape=new T.Shape(points.map(q=>new T.Vector2(-q.z,q.y)));
+   const g=new T.ExtrudeGeometry(shape,{depth:width,bevelEnabled:false}).rotateY(Math.PI/2);
+   const {position,uv}=g.attributes;
+   // The window flares out towards the crown. Shear each strip along
+   // the slope, preserving both its width and the cut against the post.
+   const slope=outer[3].clone().sub(left),flare=-slope.x;
+   slope.x=0;
+   const point=new T.Vector3();
+   for(let i=0;i<position.count;i++){
+    point.fromBufferAttribute(position,i).sub(left);
+    position.setX(i,position.getX(i)+sign*flare*point.dot(slope)/slope.lengthSq());
+    uv.setXY(i,position.getX(i)*.59,position.getY(i)*2.4);
+   }
+   g.computeVertexNormals();
+   const node=mesh(g,materials.frameWood??materials.trim,x,0,0);
+   parts.push({node,name:name+' · '+label,material:'wood'});
+  }
+  const base=new T.Vector3(...p[0]);
+  const at=(i,sign)=>outer[i].clone().addScaledVector(normal,sign*.026);
+  profile([base,base.clone().add(new T.Vector3(0,0,.037)),at(0,1)],
+   left.x-rebate,right.x-left.x+2*rebate,'примыкание');
+  // A raised cassette can cut across the end of the sloped trim.
+  const strip=[at(0,-1),at(0,1),at(3,1),at(3,-1)];
+  const fitted=strip.flatMap((a,i)=>{
+   const b=strip[(i+1)%4],u=ref.postFace.distanceToPoint(a),v=ref.postFace.distanceToPoint(b);
+   const points=u>=0?[a]:[];
+   if(u*v<0)points.push(a.clone().lerp(b,u/(u-v)));
+   return points;
+  });
+  profile(fitted,left.x-rebate,rebate,'боковой добор 1',-1);
+  profile(fitted,right.x,rebate,'боковой добор 2',1);
   const inner=outer.map((q,i)=>{
    const inset=j=>outer[(i+j)%4].clone().sub(q).normalize().multiplyScalar(.042);
    return q.clone().add(inset(1)).add(inset(3));

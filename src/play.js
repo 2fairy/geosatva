@@ -1,3 +1,7 @@
+import {acceptsInterior} from './hd6-layout.js';
+import {applyFinish,finishes} from './facade-finish.js';
+import './tool-labels.js';
+import {initStructural} from './structural-controls.js';
 import {modelCode,programs,referenceVolume,seriesStep,targetVolume,volumeDesign,volumeSteps} from './volume-series.js';
 import {frameMembers} from './frame-members.js';
 import {frameAudit} from './frame-audit.js';
@@ -51,6 +55,7 @@ c.strictPanels=true;
 let material = {...materialDefaults};
 let exporting=false;
 let m, stage, frame = 0, selectedRail = null;
+let structuralUI;
 let waterView=['rain','catchment'].includes(demo);
 const history = [];
 c.stock = {...defaults, compensate: ['joints','depth','bridge','blend'].includes(demo), ...c.stock};
@@ -135,6 +140,13 @@ $('#undo').onclick = () => {
   if (!history.length) return;
   if(!$('#resetNote').hidden){refitModel=true;$('#resetNote').hidden=true}
   const previous=JSON.parse(history.pop());
+  if(!pendingFrame()&&stage&&previous.active===active&&JSON.stringify(previous.c)===JSON.stringify(c)
+      &&JSON.stringify({...previous.material,finish:undefined})===JSON.stringify({...material,finish:undefined})){
+    material=previous.material;
+    syncFinish();valid=stamp();store();stage.draw();
+    $('#undo').disabled=!history.length;
+    return;
+  }
   if(!pendingFrame()&&stage&&JSON.stringify({...previous.c,glazing:undefined})===JSON.stringify({...c,glazing:undefined})
       &&previous.active===active&&JSON.stringify(previous.material)===JSON.stringify(material)){
     c=previous.c;
@@ -199,15 +211,9 @@ $('#hidePanel').onclick = () => panel(false, true);
 const stages=[...document.querySelectorAll('details.stage')];
 const tabs=[...$('#panelTabs').children],scrollPanel=$('#scrollPanel');
 const groups=tabs.map(t=>document.getElementById(t.getAttribute('aria-controls')));
-const positions=[0,0,0],visited=new Set([0]);
+const positions=tabs.map(()=>0);
 let activeTab=0;
-function activeStages(){return stages.filter(d=>groups[activeTab].contains(d)&&!d.hidden)}
-function stageState(){
-  const all=activeStages().every(d=>d.open),b=$('#allStages');
-  b.querySelector('span').textContent=all?tr('Свернуть разделы','Collapse sections'):tr('Развернуть разделы','Expand sections');
-  b.setAttribute('aria-expanded',String(all));
-}
-function switchTab(index){
+function switchTab(index, chooseView=false){
   if(index<0||index===activeTab)return;
   positions[activeTab]=scrollPanel.scrollTop;
   activeTab=index;
@@ -216,27 +222,35 @@ function switchTab(index){
     t.setAttribute('aria-selected',String(i===index));
     groups[i].hidden=i!==index;
   });
-  if(!visited.has(index)){activeStages()[0].open=true;visited.add(index)}
   scrollPanel.scrollTop=positions[index];
-  refreshHelp();stageState();
+  // Only a deliberate tab change chooses a view. Revealing a selected part
+  // or expanding a section must preserve the user's camera.
+  if(chooseView)document.getElementById(tabs[index].dataset.view).click();
+  refreshHelp();
 }
 function showSection(section){
   switchTab(groups.indexOf(section.closest('[role=tabpanel]')));
-  section.open=true;
+  for(let parent=section;parent;parent=parent.parentElement?.closest('details'))parent.open=true;
 }
 tabs.forEach((t,i)=>{
-  t.onclick=()=>switchTab(i);
+  t.onclick=()=>switchTab(i,true);
   t.onkeydown=e=>{
-    const next={ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+    const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
     if(next===undefined)return;
-    e.preventDefault();switchTab(next);tabs[next].focus();
+    e.preventDefault();switchTab(next,true);tabs[next].focus();
   };
 });
-for(const d of stages)d.addEventListener('toggle',stageState);
-$('#allStages').onclick=()=>{const list=activeStages(),open=!list.every(d=>d.open);for(const d of list)d.open=open;stageState()};
-function revealAnchor(){const target=stages.find(d=>'#'+d.id===location.hash);if(target){panel(true);showSection(target);
+function revealAnchor(){
+ const target=location.hash==='#group-frame'?$('#structuralStage'):stages.find(d=>'#'+d.id===location.hash);if(target){panel(true);showSection(target);
   requestAnimationFrame(()=>target.scrollIntoView({block:'start'}))}}
 window.addEventListener('hashchange',revealAnchor);revealAnchor();
+for(const section of stages)section.addEventListener('toggle',()=>{
+  if(!section.open||!section.getClientRects().length)return;
+  // Reveal the expanded content with the smallest possible scroll.
+  const top=section.getBoundingClientRect().top-scrollPanel.getBoundingClientRect().top;
+  const overflow=top+section.offsetHeight-scrollPanel.clientHeight;
+  scrollPanel.scrollTop+=Math.min(top,Math.max(0,overflow));
+});
 
 const controls = new Map();
 // The native range owns pointer and keyboard interaction. Exact input is for
@@ -634,7 +648,7 @@ for (const [k, label, max] of [['w', 'Ширина', 18], ['l', 'Длина', 22
     label:()=>k==='h'&&node().dir!=='top'?'Высота купола':k==='w'&&linkedDiameter()?'Диаметр':label
   });
 }
-slider('lowerCut','#dimensions','Срез снизу',{
+slider('lowerCut','#baseDimensions','Срез снизу',{
   min:0,max:()=>Math.max(1,Math.min(1500,...c.nodes.filter(n=>n.dir!=='top').map(n=>Math.floor(n.h*1000)-1))),
   step:1,unit:'мм',read:()=>Math.round((c.cutHeight??0)*1000),
   write:mm=>edit(()=>{c.cutHeight=mm/1000;selectedRail=null;refitModel=true})
@@ -656,13 +670,13 @@ $('#firstFloor').onchange=()=>edit(()=>{
  }
  selectedRail=null;refitModel=true;
 });
-slider('skirt','#dimensions','Высота юбки',{
+slider('skirt','#baseDimensions','Высота юбки',{
   label:()=>c.firstFloor?'Высота стен этажа':c.autoSkirt&&lateral(c).length?'Мин. высота юбки':'Высота юбки',
   min:()=>c.firstFloor?1000:0,max:3000,step:1,unit:'мм',read:()=>Math.round((c.skirtHeight??0)*1000),
   write:mm=>edit(()=>{c.skirtHeight=mm/1000;selectedRail=null;refitModel=true})
 });
 $('#r-skirt').closest('.slider').before($('#firstFloorField'));
-slider('serviceHeight','#dimensions','Резерв под коммуникации',{
+slider('serviceHeight','#baseDimensions','Резерв под коммуникации',{
   min:0,max:3000,step:1,unit:'мм',read:()=>Math.round((c.serviceHeight??0)*1000),
   write:mm=>edit(()=>{c.serviceHeight=mm/1000})
 });
@@ -694,19 +708,13 @@ for(const [axis,label] of [['shiftX','Влево / вправо'],['shiftZ','В�
  })
 }
 $('#centerShift').onclick=()=>checkJointPosition(jointNode(),'center',0);
-$('#addDome').addEventListener('click',e=>{
-  if(e.target.closest('button')){
-    $('#addDome').open=false;
-    $('#addDome summary').focus({preventScroll:true});
-  }
-});
 $('#wings').onclick=()=>edit(()=>{
  const wing=addWings(c,active);if(!wing)return;
  active=wing.id;focusedLink=null;selectedRail=null;refitModel=true;$('#jointSettings').open=false
 });
 for (const [k, label, min] of [['width', 'Ширина рейки', 20], ['depth', 'Глубина рейки', 10]]) {
   slider(k, '#stockControls', label, {
-    min, max: 300, step: 1, unit: 'мм', read: () => c.stock[k], write: value => { c.stock[k] = value; },
+    min, max: 300, step: 1, unit: 'мм', read: () => c.stock[k], write: value => { c.stock[k] = value; c.engineering={...c.engineering,auto:false}; },
     label: k === 'depth' ? () => c.stock.compensate ? 'После скоса' : label : undefined
   });
 }
@@ -766,18 +774,12 @@ $('#tubeKind').onchange=$('#tubeSize').onchange=()=>{
 };
 $('#stockPreset').onchange = e => {
   if (e.target.value === 'custom') { $('#n-width').focus(); return; }
-  edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); });
+  edit(() => { [c.stock.width, c.stock.depth] = e.target.value.split(',').map(Number); c.engineering={...c.engineering,auto:false}; });
 };
 const middleKey=()=>!c.system||c.system==='hexa'?'extendMiddle':'systemMiddle';
 $('#extendMiddle').onchange=e=>edit(()=>{node()[middleKey()]=e.target.checked;syncWings(c,node())});
 $('#quarterPosts').onchange=e=>edit(()=>{node().quarterPosts=e.target.checked});
 $('#shedCrown').onchange=e=>edit(()=>{c.shedCrown=e.target.checked;for(const n of c.nodes)delete n.roofSlope});
-$('#openTerrace').onclick=()=>{
-  showSection($('#accessoryStage'));
-  scrollPanel.scrollTop=0;
-  if(!stage?.filled)$('#surfaceView').click();
-  $('#terracePreset').focus({preventScroll:true});
-};
 const syncAccessories=initAccessories({
   stage:()=>stage, getConfig:()=>c, slider, tr, glassControls, refreshSlider:id=>controls.get(id)?.(),
   commit:action=>{
@@ -788,6 +790,11 @@ const syncAccessories=initAccessories({
     store();
   }
 });
+
+const structuralHost=$('#structuralStage');
+structuralUI=initStructural({host:structuralHost,getConfig:()=>c,tr,
+ commit:action=>{remember();action();store();if(m)structuralUI.update(m)},
+ applyDepth:depth=>edit(()=>{c.stock.depth=depth;})});
 
 for(const button of $('#systems').children){
   button.onclick=()=>{
@@ -842,7 +849,22 @@ function hexLengths(part) {
   }
   return {min, max};
 }
+function syncFinish(){
+  const key=material.finish??'silver';
+  $('#finishName').textContent=tr(finishes[key].label);
+  for(const button of document.querySelectorAll('[data-finish]'))
+    button.setAttribute('aria-pressed',String(button.dataset.finish===key));
+  if(stage){stage.finish=key;applyFinish(stage)}
+}
+$('#facadeFinishes').onclick=e=>{
+  const key=e.target.closest('[data-finish]')?.dataset.finish;
+  if(!key||pendingFrame()||!stage)return;
+  if(!stage.filled)$('#surfaceView').click();
+  if(key===(material.finish??'silver'))return;
+  remember();material.finish=key;syncFinish();valid=stamp();store();stage.draw();
+};
 function sync() {
+  syncFinish();
   for(const option of speciesPicker.options)option.textContent=tr(...woods[option.value]);
   speciesPicker.value=material.species;
   for (const refresh of controls.values()) refresh();
@@ -1123,6 +1145,7 @@ function render() {
   updateVolume();
   const sizes=panelSizes(m.faces,c.maxCellArea);
   syncSizes(part,sizes);
+  $('#gridValue').textContent=tr('Ячеек ')+m.faces.length;
   const dimension=$('#panelSpan');
   dimension.hidden=sizes.maxSpan<=hd6Limits.maxSpan+1e-7;
   dimension.textContent=tr('Габарит ячейки ','Panel span ')+format(sizes.maxSpan,3)+tr(' м · у HD6 до ',' m · HD6 up to ')+format(hd6Limits.maxSpan,3)+tr(' м',' m');
@@ -1267,7 +1290,14 @@ function render() {
       selectOptions(id,[['',tr('Авто')],...p.local.faces.map((f,i)=>[i,(i+1)+' · '+names[f.kind]])],link[key]);
     }
   }
-  $('#jointValue').textContent = m.joints.length ? String(m.joints.length) : '';
+  const jointValue=$('#jointValue');
+  const state=j?.incomplete?tr('Незамкнутый стык','Incomplete joint'):({
+    bridge:tr('Переход','Passage'),contained:tr('Вложение','Nested'),
+    overlap:tr('Общий объём','Shared volume'),touch:tr('Касание','Touching'),
+    open:tr('Разрыв','Gap')
+  })[j?.kind];
+  jointValue.textContent=j&&state?(m.joints.length>1?[j.b,j.a].join('–')+' · ':'')+state:'';
+  jointValue.classList.toggle('notice',!!j&&(j.incomplete||j.kind==='open'||j.passageClearance?.ok===false));
   if(j?.kind==='open'){
     const gap=groundGap(current,m.parts.find(p=>p.id===current.parent));
     if(gap!=null)message.textContent=tr('Купола ')+j.b+tr(' и ')+j.a+tr(' стоят отдельно. Зазор между исходными основаниями ')+format(gap)+tr(' м.');
@@ -1334,6 +1364,7 @@ function missingOpening(){
 function showStudy(redraw=true){
   const info=$('#studyInfo');
   if(!m)return;
+  structuralUI?.update(m);
   const visible=$('#studyView').checked;
   info.hidden=false;
   showProfileComparison();
@@ -1448,6 +1479,7 @@ function remapRail(old, current, index){
   return matches.length===1?current.edges.indexOf(matches[0]):null;
 }
 function update() {
+  structuralUI?.invalidate();
   c.strictPanels=true;cancelDock();
 
   stage?.endPortPick();
@@ -1634,7 +1666,10 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
 function exportState(){
   const pending=pendingFrame();
-  for(const button of $('#glassTools').querySelectorAll('button'))button.disabled=pending;
+  for(const button of document.querySelectorAll('#glassTools button,[data-finish]'))button.disabled=pending;
+  $('#insideView').disabled=!m;
+  $('#hd6Room').hidden=!stage||!acceptsInterior(c,m);
+  $('#hd6Room').disabled=pending;
   $('#saveProject').disabled=$('#loadProject').disabled=pending;
   $('#rebuild').disabled=pending;
   for(const field of document.querySelectorAll('#accessoryControls input,#accessoryControls select,#profileComparison select'))field.disabled=pending;
@@ -1721,14 +1756,14 @@ async function exportFrame(kind){
   if(missingOpening()){
     exportMessage=()=>tr('Не удалось построить вход или козырёк. Измените размеры или положение.','Entrance or canopy unavailable. Adjust dimensions or position.');renderExport();return;
   }
-  const snapshot={...openingModel(),glassCells:new Set(stage?.glassCells??manualGlass()??[])},edgeIndex=selectedRail,pdf=kind!=='skp',detailOnly=kind==='detail',wood={...material};
-  const accessories=normalizeAccessories(c.accessories);
+  const snapshot={...openingModel(),facadeFinish:material.finish,glassCells:new Set(stage?.glassCells??manualGlass()??[])},edgeIndex=selectedRail,pdf=kind!=='skp',detailOnly=kind==='detail',wood={...material};
+  const accessories=normalizeAccessories(c.accessories),engineering=structuralUI?.snapshot();
   exporting=true;exportState();exportMessage=()=>pdf?tr('Готовим PDF…'):tr('Готовим модель…');renderExport();
   try{
     if(pdf){
       let sceneImage=null;try{if(!detailOnly)sceneImage=stage?.capture(snapshot.source??m)}catch{}
       const {makeReport}=await import('./report.js');
-      download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly,accessories}),
+      download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly,accessories,engineering}),
         detailOnly?(edgeIndex<0?tr('Деталь ','Part ')+frameMembers(snapshot).get(edgeIndex).mark:tr('Ребро № ','Rail ')+(edgeIndex+1))+'.pdf':tr('Грань — чертежи.pdf'));
     }else{
       const [{modelSKP},writer]=await Promise.all([import('./model-skp.js'),import('openskp')]);
@@ -1772,12 +1807,34 @@ try {
 }
 const lightPicker=$('#lightPicker'),sceneLight=$('#sceneLight');
 if(stage){
+  const loader=$('#worldProgress'),bar=loader.querySelector('progress');
+  stage.onWorldProgress=value=>{
+    loader.hidden=value>=1||!stage.filled;
+    bar.value=Math.round(value*100);
+  };
   stage.onLighting=(state,key)=>{
+    if(state==='loading')stage.onWorldProgress(.04);
+    if(state==='error')stage.onWorldProgress(1);
     lightPicker.setAttribute('aria-busy',String(state==='loading'));
     lightPicker.dataset.ready=stage.clearingKey??'';
     sceneLight.value=lightPicker.dataset.time=key;
     if(state==='ready')try{localStorage.setItem('gran-light',key)}catch{}
     if(state==='error')calculationNotice(()=>tr('Не удалось загрузить фон. Выберите освещение ещё раз.','Background unavailable. Try selecting the lighting again.'));
+  };
+  const siteChoice=$('#siteChoice');
+  try{
+    const saved=localStorage.getItem('gran-setting');
+    if(['forest','estate','camp'].includes(saved))siteChoice.value=saved;
+  }catch{}
+  stage.settingKind=siteChoice.value;
+  siteChoice.onchange=()=>{
+    if(!stage.filled)$('#surfaceView').click();
+    stage.exitInterior();
+    stage.settingKind=siteChoice.value;
+    try{localStorage.setItem('gran-setting',stage.settingKind)}catch{}
+    if(!stage.model)return;
+    if(stage.settingKind==='forest')stage.fit(true);
+    else stage.overview();
   };
   let savedLight;
   try{savedLight=localStorage.getItem('gran-light')}catch{}
@@ -1789,25 +1846,36 @@ const inside=$('#insideView'),pad=$('#walkControls');
 if(stage){
   stage.onInterior=active=>{
     $('.viewer').classList.toggle('walking',active);
-    inside.setAttribute('aria-pressed',String(active));
+    const furnished=!!stage.walk?.furnished;
+    $('#hd6Room').setAttribute('aria-pressed',String(furnished));
+    inside.setAttribute('aria-pressed',String(active&&!furnished));
     $('#surfaceView').setAttribute('aria-pressed',String(!active&&stage.filled));
     pad.hidden=!active;
     $('#fit').title=active?tr('Вернуться в начало','Reset position'):tr('Уместить в кадр','Fit to view');
     $('#fit').setAttribute('aria-label',$('#fit').title);
     glassControls();
   };
-  inside.onclick=()=>{
-    if(stage.walk)return stage.exitInterior();
+  inside.onclick=()=>visit(false);
+  $('#hd6Room').onclick=()=>visit(true);
+  function visit(furnished){
+    if(furnished&&!acceptsInterior(c,stage.model))return;
+    if(stage.walk){
+     const same=stage.walk.furnished===furnished;
+     stage.exitInterior();
+     if(same)return;
+    }
+    if(!stage.model)return;
+    if(!stage.filled)$('#surfaceView').click();
     if(stage.placeEntry)$('#placeEntry').click();
     if(mobile.matches)panel(false);
-    stage.startInterior(pad);
+    stage.startInterior(pad,furnished);
   };
 }
 let refreshScale;
 for (const [id, key, method, initial=false] of [
   ['surfaceView', 'gran-play-faces', 'setFilled', true],
   ['cutawayView', 'gran-play-cutaway', 'setCutaway'],
-  ['scaleView', 'gran-play-scale', 'setScaleVisible', true]
+  ['scaleView', 'gran-play-scale', 'setScaleVisible', false]
 ]) {
   const button = $('#' + id);
   let on;
@@ -1821,7 +1889,8 @@ for (const [id, key, method, initial=false] of [
   function apply() {
     stage?.[method](on);
     if(id==='surfaceView'){
-      inside.hidden=lightPicker.hidden=!on||!stage;
+      inside.hidden=!stage;
+      lightPicker.hidden=!on||!stage;
       $('#frameView').setAttribute('aria-pressed',String(!on));
       glassControls();syncAccessories();refreshScale?.();
     }
@@ -1842,8 +1911,8 @@ function renderPortHint(){
   if(portTarget!=null)$('#portHint').textContent=tr('Нажмите грань купола ')+portTarget+tr(' в сцене. Esc отменяет выбор.');
 }
 function localizePanel(){
+  structuralUI?.localize();
   $('#panelTabs').setAttribute('aria-label',tr('Настройки','Settings'));
-  tabs.forEach((tab,i)=>tab.querySelector('span').textContent=[tr('Форма','Form'),tr('Каркас','Frame'),tr('Дом','House')][i]);
   glassControls();
   syncCatalog();
   const fallback=$('.fallback');
@@ -1851,7 +1920,6 @@ function localizePanel(){
   const error=$('#sizeError');
   if(error.dataset.reason)error.textContent=tr(error.dataset.reason)+tr('. Сохранён предыдущий размер.');
   referenceHint();
-  stageState();
   sync();
   refreshHelp();
   render();

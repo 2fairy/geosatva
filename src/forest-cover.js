@@ -1,7 +1,13 @@
+import {trailFlowers} from './trail-flowers.js';
+import {doorstep} from './estate-garden.js';
+import {shapeSetting,populate} from './setting-scene.js';
+import {gardenPlan} from './garden-plan.js';
+import {setGardenGround,furnish} from './garden-site.js';
 import * as THREE from 'three';
 import {surfaceMap,addWoodlandDetail} from './forest-assets.js';
 import {forestClearance,forestLayout} from './forest-layout.js';
 import sample from './forest-sample.js';
+import {meadow,surfaceHeight} from './meadow.js';
 import {relief as ground} from './terrain.js';
 
 // Adapted from the WR-05 woodland and depth-forest layers. The source plane
@@ -50,8 +56,10 @@ function tintForestFloor(geometry,seed){
     const moss=Math.min(1,Math.max(0,.40+patch+3*hollow));
     // Broad exposed soil reads between the strips even at walking height.
     const cover=moss*moss*(3-2*moss);
-    color.setXYZ(i,color.getX(i)*(1.28-.42*cover),color.getY(i)*(.68+.45*cover),
-      color.getZ(i)*(.29+.47*cover));
+    // KASANE moss, broken by the original warm soil at exposed ridges.
+    const blend=.38+.49*cover;
+    color.setXYZ(i,color.getX(i)*(1-blend)+.065*blend,
+      color.getY(i)*(1-blend)+.091*blend,color.getZ(i)*(1-blend)+.038*blend);
   }
   color.needsUpdate=true;
 }
@@ -188,8 +196,11 @@ function groundCover(free,material,countPatches){
 }
 
 
-export function createCover(plans,entry,night,groundMesh,descriptors=groundMesh.userData.descriptors??forestLayout(plans,entry)){
+export function createCover(plans,entry,night,groundMesh,descriptors=groundMesh.userData.descriptors??forestLayout(plans,entry),setting,stage){
   const {geometry,material:soil}=groundMesh;
+  const site=setting?null:gardenPlan(plans,entry);
+  setGardenGround(geometry,site);
+  if(setting)shapeSetting(geometry,setting);
   if(!baseColors.has(geometry)){
     tintForestFloor(geometry,93761);
     baseColors.set(geometry,geometry.attributes.color.array.slice());
@@ -202,7 +213,9 @@ export function createCover(plans,entry,night,groundMesh,descriptors=groundMesh.
     soil.needsUpdate=true;
     detailed.add(soil);
   }
-  const clear=forestClearance(plans,entry);
+  const perimeter=forestClearance(plans,entry),approach=forestClearance([],entry);
+  const planted=(x,z,r)=>setting?setting.space(x,z)>r*.36:!site||site.distance(x,z)>r*.35;
+  const clear=(x,z,r)=>perimeter(x,z,r)&&planted(x,z,r);
   const blockers=descriptors.filter(d=>Math.abs(d.x)<25&&Math.abs(d.z)<25)
     .map(d=>({x:d.x,z:d.z,r:({R06:1.37,R07:.67,R08:1.39,W07:1.82}[d.familyId]??.36)*(d.scale??1)}));
   const free=(x,z,r)=>clear(x,z,r)&&!blockers.some(p=>(p.x-x)**2+(p.z-z)**2<(p.r+r)**2);
@@ -217,7 +230,12 @@ export function createCover(plans,entry,night,groundMesh,descriptors=groundMesh.
       #include <opaque_fragment>`);
   };
 
-  const group=new THREE.Group(),mesh=groundCover(free,material,compact?48:105);
+  const group=meadow(geometry,clear,descriptors,compact,(x,z,r)=>approach(x,z,r)&&planted(x,z,r));
+  if(setting||site)group.add(trailFlowers(setting??site,free,surfaceHeight(geometry),compact));
+  if(entry&&setting?.kind!=='camp')group.add(doorstep(plans,entry));
+  if(setting)populate(group,setting,stage,night);
+  else furnish(group,site,surfaceHeight(geometry));
+  const mesh=groundCover(free,material,compact?48:105);
   mesh.name='WR-05 ground cover';
   mesh.receiveShadow=true;
   group.add(mesh);
