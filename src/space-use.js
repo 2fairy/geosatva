@@ -52,15 +52,15 @@ export const exampleProjects=[
  ['hd6','Капсула · синий диван','Capsule · blue sofa',{people:2,guests:1,days:3,style:'capsule',sofaTone:'blue',windows:'wide'}],
  ['hd6','Дерево · диван с ящиками','Timber · storage sofa',{people:2,guests:1,days:3,style:'timber',windows:'day',storageMode:'full'}],
  ['hd7','Соты · купель','Honeycomb · plunge pool',{purpose:'pool',poolMode:'plunge',style:'honeycomb',places:2,windows:'day'}],
- ['hd7','Соты · лаунж','Honeycomb · lounge',{purpose:'tea',places:4,style:'honeycomb',windows:'wide',seed:2}],
+ ['hd7','Соты · лаунж','Honeycomb · lounge',{purpose:'tea',places:4,style:'honeycomb',windows:'wide',seed:2},{outdoor:{furniture:true,furnitureSide:'left',furnitureAngle:-25}}],
  ['hd8','Соты · семейный ярус','Honeycomb · family loft',{people:4,guests:1,days:7,bath:'shower',style:'honeycomb'},{camera:'sleep'}],
  ['hd6','Дерево · двухместный диван','Timber · love seat',{people:2,guests:1,days:3,style:'timber',loungeMode:'classic',windows:'day'}],
- ['hd8','Соты · бассейн и баня','Honeycomb · pool and sauna',{purpose:'pool',style:'honeycomb',poolMode:'sauna',places:2,windows:'day'}],
+ ['hd8','Соты · бассейн и баня','Honeycomb · pool and sauna',{purpose:'pool',style:'honeycomb',poolMode:'sauna',places:2,windows:'day'},{outdoor:{furniture:true,furnitureSide:'front',furnitureAngle:20}}],
  ['hd8','Соты · большой бассейн','Honeycomb · large pool',{purpose:'pool',style:'honeycomb',poolMode:'basin',poolDepth:1.26,places:2,windows:'wide',seed:2}],
  // Append only. The numeric URLs are also used by Sculta and saved links.
- ['td7','Звуковая студия','Sound studio',{purpose:'music',places:3,style:'timber',seed:2,windows:'wide'},{system:'tria',camera:'entry'}],
- ['td5','Кабинет на двоих','Shared office',{purpose:'work',places:2,windows:'wide'},{system:'tria',camera:'entry'}],
- ['zd8','Читальня под сводом','Vaulted reading room',{purpose:'library',places:4,style:'timber',seed:3,windows:'wide'},{system:'zome',camera:'entry'}],
+ ['td7','Звуковая студия','Sound studio',{purpose:'music',places:3,style:'timber',seed:2,windows:'wide'},{system:'tria',camera:'entry',outdoor:{deck:0}}],
+ ['td5','Кабинет на двоих','Shared office',{purpose:'work',places:2,windows:'wide'},{system:'tria',camera:'entry',outdoor:{deck:1.6}}],
+ ['zd8','Читальня под сводом','Vaulted reading room',{purpose:'library',places:4,style:'timber',seed:3,windows:'wide'},{system:'zome',camera:'entry',outdoor:{deck:0}}],
  ['gallery11','Длинный зал для йоги','Long yoga hall',{purpose:'yoga',places:6,seed:4,windows:'wide',screens:'open'},{system:'tria',camera:'entry'}],
  ['td7','Подвесной сад','Hanging garden',{purpose:'garden',places:3,windows:'wide',planting:'tropical',seed:3},{system:'tria',camera:'entry'}]
 ];
@@ -70,9 +70,9 @@ export function projectExample(number){
  if(typeof number!=='string'||!/^\d+$/.test(number))return null;
  const item=exampleProjects[Number(number)-1];
  if(!item)return null;
- const [id,,,sample,{system='hexa',camera}={}]=item;
+ const [id,,,sample,{system='hexa',camera,outdoor}={}]=item;
  const start=sample.purpose==='pool'?'use-pool':sample.purpose==='tea'?'use-tea':sample.purpose==='garden'?'entry':sample.cover?'outside':id==='hd6'&&Number(number)>=15?'living':'orbit';
- return {id,system,settings:structuredClone(sample),camera:camera??start};
+ return {id,system,settings:structuredClone(sample),camera:camera??start,...outdoor&&{outdoor:{...outdoor}}};
 }
 // A fitted home requires panels. Switching temporarily to a membrane
 // suspends just the fields that the unfurnished layout would discard.

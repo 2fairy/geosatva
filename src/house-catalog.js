@@ -38,20 +38,20 @@ export function catalogDesign(id,system='hexa',savedRoot){
  return c;
 }
 
-// The catalogue shows a raised terrace. Give it a way down in both the
-// editor and Sculta without changing saved projects or custom entrances.
-function withAccess(design,family=false){
+// A raised house needs access even without a wraparound deck. Only full
+// templates supply outdoor choices. Fitting a room keeps the user's site.
+function withAccess(design,family=false,outdoor){
  if(!design?.accessories)return design;
- const accessories={...design.accessories,approach:'stairs'};
+ const accessories={...design.accessories,approach:'stairs',...outdoor};
  // On the HD6 pair the shared seam is not a suitable jamb. Select the
  // adjacent whole bay with a shallow reveal and the two balanced sidelights.
  if(family)Object.assign(accessories,{position:.9,openingWidth:1.1,openingHeight:2.1,canopyWidth:1.56,canopyRun:.48});
  return {...design,accessories};
 }
-export function exampleDesign({id,system,settings}){
+export function exampleDesign({id,system,settings,outdoor}){
  const design=catalogDesign(id,system);
  return (settings.cover??'panels')==='panels'
-  ?withAccess(design,id==='twins'&&settings.second==='kids'):design;
+  ?withAccess(design,id==='twins'&&settings.second==='kids',outdoor):design;
 }
 
 // Compound layouts have their own fitted seam grids. The single-dome

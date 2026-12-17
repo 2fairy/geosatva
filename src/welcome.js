@@ -6,6 +6,7 @@ const dialog=one('#story'),photo=one('.shot'),language=one('#language');
 const example=one('#example'),place=one('#place');
 const version=new URL(import.meta.url).search;
 const source=(item,suffix='')=>'./assets/stories/'+item.id+suffix+'.jpg'+version;
+const retryURL=url=>url+(url.includes('?')?'&':'?')+'retry=1';
 const swap=one('.other-view');
 let english=false,hasProject=false,parts,cover,current,list,shown,model=false;
 const tr=(a,b)=>english?b:a;
@@ -56,30 +57,22 @@ function makeGallery(group,selector,parameter){
  count.setAttribute('role','status');
  bar.append(count);
 
- function makeCard(item,index){
-  const button=document.createElement('button');
-  button.type='button';
-  button.setAttribute('aria-haspopup','dialog');
-  button.setAttribute('aria-controls','story');
-  button.dataset.story=item.id;
-  button.innerHTML='<span class="frame"><img alt="" width="720" height="480"></span>'+
-   '<span class="caption"><strong></strong><small></small><svg aria-hidden="true"><use href="#arrow"/></svg></span>';
-  const img=button.querySelector('img');
-  img.loading=group===houses&&index<3?'eager':'lazy';
+ function makeCard(item){
+  const card=document.createElement('a');
+  card.href='./projects/'+item.id+'/';
+  card.dataset.story=item.id;
+  card.innerHTML='<span class="frame"><img alt="" width="720" height="480"></span>'+
+   '<span class="caption"><strong></strong><small></small></span>';
+  const img=card.querySelector('img');
+  img.loading='lazy';
   img.decoding='async';
-  if(group===houses&&!index)img.fetchPriority='high';
-  img.src=source(item,'-s');
-  button.onclick=()=>{
-   list=items;
-   history.pushState({gallery:true},'',storyURL(item,false));
-   current=list.indexOf(item);
-   model=false;
-   present(item);
-   dialog.showModal();
-   dialog.scrollTop=0;
+  img.onerror=()=>{
+   img.onerror=null;
+   img.src=retryURL(source(item,'-s'));
   };
-  cards.set(item,button);
-  return button;
+  img.src=source(item,'-s');
+  cards.set(item,card);
+  return card;
  }
 
  function render(){
@@ -101,7 +94,7 @@ function makeGallery(group,selector,parameter){
      headings.set(h,chapter.title);
      nodes.push(h);
     }
-    for(const item of chapter.items)nodes.push(cards.get(item)??makeCard(item,items.indexOf(item)));
+    for(const item of chapter.items)nodes.push(cards.get(item)??makeCard(item));
    }
    target.replaceChildren(...nodes);
   }
@@ -115,6 +108,24 @@ function makeGallery(group,selector,parameter){
  }
  return Object.assign(render,{selection:()=>items});
 }
+const modeButtons=one('.drawing-mode').querySelectorAll('button');
+modeButtons.forEach((choice,index)=>{
+ choice.onclick=()=>{
+  one('.selection').classList.toggle('show-sections',index===1);
+  modeButtons.forEach(button=>button.setAttribute('aria-pressed',String(choice===button)));
+ };
+});
+// A still photograph has a single grazing reflection. Only update the
+// photograph under the pointer. Touch, keyboard and reduced motion stay still.
+const paperMotion=matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
+one('main').addEventListener('pointermove',event=>{
+ if(!paperMotion.matches)return;
+ const frame=event.target.closest('.frame');
+ if(!frame)return;
+ const box=frame.getBoundingClientRect();
+ frame.style.setProperty('--glint',Math.round(100*(event.clientX-box.x)/box.width)+'%');
+});
+
 const drawForms=makeGallery(houses,'#houses','forms');
 const drawRooms=makeGallery(interiors,'#interiors','rooms');
 const facts=item=>item.code+(item.code.includes('×')?tr(' м',' m'):'')+' · '+tr(...item.detail);
@@ -184,8 +195,17 @@ function present(item=shown){
  else place.removeAttribute('href');
  showPlate();
 }
-let revision=0;
-function showPlate(){
+let revision=0,loadingTimer;
+const retryShot=one('.retry-shot'),loadingShot=one('.shot-loading');
+retryShot.onclick=()=>{
+ one('.scene-switch [aria-pressed=true]').focus({preventScroll:true});
+ showPlate();
+};
+function resetShot(){
+ clearTimeout(loadingTimer);
+ retryShot.hidden=loadingShot.hidden=true;
+}
+async function showPlate(){
  const item=shown,id=++revision;
  shareResult.hidden=true;
  if(dialog.open)history.replaceState(history.state,'',storyURL(item,model));
@@ -195,17 +215,38 @@ function showPlate(){
  const url=source(item,model?'-model':'');
  one('.project-facts').textContent=facts(item)+' · '+(model?tr('Кадр редактора','Editor view'):tr('Визуализация ИИ','AI visualisation'));
  photo.alt=tr(...item.title)+' · '+(model?tr('Кадр редактора','Editor view'):tr('Визуализация','Visualisation'));
+ resetShot();
  photo.setAttribute('aria-busy','true');
- photo.src=model?url:source(item,'-s');
- const full=new Image();
- full.src=url;
- full.decode().then(()=>{
-  if(id===revision)photo.src=url;
- }).catch(()=>{
-  if(id===revision&&model&&item.example)photo.src='./assets/projects/'+String(item.example).padStart(2,'0')+'.jpg'+version;
- }).finally(()=>{
-  if(id===revision)photo.setAttribute('aria-busy','false');
- });
+ photo.hidden=model;
+ if(model)photo.removeAttribute('src');
+ else photo.src=source(item,'-s');
+ loadingTimer=setTimeout(()=>loadingShot.hidden=false,450);
+ // A project preview can show another camera. Retry the requested shot
+ // once with a fresh URL, and never label a substitute as an editor view.
+ for(const path of [url,retryURL(url)]){
+  if(id!==revision)return;
+  const full=new Image();
+  full.src=path;
+  try{
+   await full.decode();
+  }catch{
+   if(id!==revision)return;
+   if(path===url){
+    await new Promise(resolve=>setTimeout(resolve,300));
+    continue;
+   }
+   resetShot();
+   retryShot.hidden=false;
+   photo.setAttribute('aria-busy','false');
+   return;
+  }
+  if(id!==revision)return;
+  resetShot();
+  photo.src=path;
+  photo.hidden=false;
+  photo.setAttribute('aria-busy','false');
+  return;
+ }
 }
 function handoff(event,action){
  if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -235,7 +276,7 @@ dialog.onpointerdown=e=>{outside=e.target===dialog};
 dialog.onclick=e=>{if(e.target===dialog&&outside)dialog.close()};
 dialog.onclose=()=>{
  if(dialog.open)return;
- ++revision;photo.removeAttribute('src');photo.alt='';
+ ++revision;resetShot();photo.removeAttribute('src');photo.alt='';
  if(!new URL(location.href).searchParams.has('story'))return;
  if(history.state?.gallery)history.back();
  else{

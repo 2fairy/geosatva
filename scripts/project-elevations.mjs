@@ -1,0 +1,166 @@
+import {frontOf,drawingAssembly} from '../src/assembly-drawings.js';
+import {catalogue,projection} from '../src/sheets.js';
+import {mean} from '../src/geometry.js';
+import {spanAt,area} from '../src/space-contours.js';
+import {saunaGeometry} from '../src/space-sauna-plan.js';
+import {bounds,decimal} from './project-plan-geometry.mjs';
+import {dark,paper,ink,grey,light,metres,pair,format,chart,project,hatch,datum} from './project-ink.mjs';
+
+const reflect=([x,y])=>[x,-y];
+const quantities=(n,area)=>format(area,1).map(s=>n+' · '+s);
+
+// Both elevations use the same hidden-line clipping and portal as the
+// fabrication report. The tent has its own trimmed front with a flap.
+export function facades({plan,stats:s},{snapshot:m}){
+ const c=plan.canopy,front=c?[0,0,1]:frontOf(m.opening);
+ const body=c?{faces:[...c.panels.map(f=>({...f,n:f.normal})),
+  ...c.door.map(f=>({...f,n:f.normal,door:true}))],edges:c.bars}:drawingAssembly(m);
+ const pen=chart('facades',['Раскладка','Elevations'],c?
+  ['Штриховка показывает полог. Размер проёма дан в проекции. Припуски и крепления не учтены.',
+   'Hatching marks the flap. The opening is measured in projection. Seam allowances and fixings are excluded.']:
+  ['Штриховкой выделены окна с рамами. Марки М отсылают к чертежам модулей в PDF каркаса.',
+   'Hatching marks glazing including frames. M references identify module drawings in the frame PDF.']);
+ const groups=new Map();
+ if(!c)for(const g of catalogue(m).groups)for(const f of g.items)groups.set(f.faceKey,g);
+ const examples=[],visible=new Set();
+ for(const sign of [1,-1]){
+  const face=sign>0,dy=face?0:489;
+  const direction=front.map(v=>sign*v),view=projection(body,direction);
+  const {at:map,scale}=project(view.faces.flatMap(f=>f.q.map(reflect)),[108,94+dy,784,346]);
+  const at=q=>map(reflect(q));
+  const [l,h,,foot]=bounds(view.faces.flatMap(f=>f.q.map(at)));
+  pen.line([[l-28,foot],[h+28,foot]],2.6,dark,'sill');
+  for(let t=l;t<h;t+=10)pen.line([[t,foot+4],[t-7,foot+11]],1.15,grey);
+  for(const f of view.faces){
+   const glass=c?f.door:m.glassCells.has(f.faceKey);
+   if(!c&&f.faceKey==null)continue;
+   const p=f.q.map(at);
+   // Suppress lines between pieces of the same clipped cell. Only
+   // geometrically visible edges below draw the actual panel boundaries.
+   pen.polygon(p,.25,glass?dark:paper,glass?dark:paper,glass?(c?'flap':'glazed-panel'):'cover');
+   if(!c&&groups.has(f.faceKey)){
+    const g=groups.get(f.faceKey);
+    visible.add(g);
+    pen.sheet.paths.at(-1).module=g.label;
+   }
+   if(glass)hatch(p,pen,9);
+   if(!c&&!face&&groups.has(f.faceKey)&&area(p)>290){
+    const anchor=mean(f.p);
+    if(view.visible(anchor))examples.push({p:at(view.to(anchor)),glass,group:groups.get(f.faceKey),area:area(p)});
+   }
+  }
+  for(const edge of view.lines)pen.line(edge.map(at),2.25,dark,face?'front':'back');
+  if(s.outlet){
+   // Hide the rear run behind the real roof. The cut-out on the
+   // socket page uses this same centreline and facet identifier.
+   const [through,bend,tip]=plan.best.flue.points.slice(-3).map(p=>datum(plan,p));
+   const stroke=projection({faces:body.faces,edges:[{a:through,b:bend},{a:bend,b:tip}]},direction);
+   const radius=Math.max(2.6,.056*scale);
+   for(const [w,color] of [[2*radius+3,paper],[2*radius+1,dark],[radius,paper]]){
+    for(const segment of stroke.lines)pen.line(segment.map(at),w,color,'visible-stack');
+   }
+   if(view.visible(tip)){
+    const [x,y]=at(view.to(tip)),r=.116*scale;
+    pen.line([[x-r,y],[x+r,y]],3.5,dark,'stack-cap');
+   }
+  }
+  pen.text([500,51+dy],face?['Со входа','Entrance']:['Обратная сторона','Opposite side'],37,'center',true,374);
+ }
+ if(c){
+  pen.tag(51,false,['Полог','Flap'],format(c.flap,2));
+  pen.tag(51,true,['Проём','Opening'],[0,1].map(en=>decimal(c.hi-c.lo,2,en)+' × '+decimal(c.top,2,en)+(en?' m':' м')));
+  pen.tag(540,false,['Покрытие','Cover'],format(c.area));
+  pen.tag(540,true,['Контур','Closure'],metres(c.seal));
+ }else{
+  pen.sheet.modules=[...visible].map(({label,items,sample})=>({label,count:items.length,glass:sample.glass}))
+   .sort((a,b)=>Number(a.label.slice(1))-Number(b.label.slice(1)));
+  pen.tag(51,false,['Окна','Glazing'],quantities(s.glassCount,s.glassArea));
+  pen.tag(51,true,['Глухие','Solid'],quantities(s.opaqueCount,s.opaqueArea));
+  // One representative of the two outermost visible families. Tie the
+  // codes to the frame PDF, never to an index in the projected mesh.
+  const marked=new Set();
+  for(const right of [false,true]){
+   const rank=({p:[x,y],area,glass})=>(right?1000-x:x)+.45*(y-540)-.25*Math.sqrt(area)+(glass===right?500:0);
+   const v=examples.filter(q=>!marked.has(q.group)&&(right?q.p[0]>500:q.p[0]<500)).sort((a,b)=>rank(a)-rank(b))[0];
+   if(!v)continue;
+   marked.add(v.group);
+   const name=v.glass?['Окно','Window']:['Панель','Panel'];
+   pen.tag(540,right,name,pair(v.group.label+' × '+v.group.items.length,'шт.','pcs'),v.p);
+  }
+ }
+ return pen.sheet;
+}
+
+
+// A longitudinal section through the centre of the water entry. A bench
+// away from this plane appears in plan only. Its displacement is included
+// by poolGeometry when it calculates the water volume.
+export function basin({plan,stats:s}){
+ const {pool:p,sauna}=plan.best,g=sauna&&saunaGeometry(sauna);
+ const pen=chart('basin',['Чаша','Basin'],p.sunken?
+  ['Чаша ниже пола пересекает зону основания. Вырез в отделке показан условно. Опоры и гидроизоляцию нужно спроектировать отдельно.',
+   'The recessed basin occupies the foundation zone. The finish cut is indicative. Supports and waterproofing need a separate design.']:
+  ['Купель стоит над полом. Объём учитывает ступени и сиденья. Нагрузку на основание нужно проверить отдельно.',
+   'The raised tub displaces water at the steps and seats. Floor loads need an independent check.']);
+ const shapes=[p.outer,...p.steps,...(g?[g.outer]:[])];
+ const {at}=project(shapes.flat(),[185,66,630,440]);
+ const [x,z]=p.center;
+ const [lo,hi]=spanAt(p.outer,0,x),[a,b]=spanAt(p.inner,0,x);
+ if(g){
+  pen.polygon(g.outer.map(at),3.5,dark,paper,'sauna-outline');
+  for(const wall of g.walls)pen.polygon(wall.map(at),1,dark,dark);
+  for(const row of g.benches){
+   pen.polygon(row.map(at),1.8);
+   hatch(row.map(at),pen,7,false);
+  }
+  pen.tag(80,false,['Парная','Sauna'],format(s.saunaArea));
+ }else pen.tag(80,false,['По граням','Across flats'],metres(p.across));
+ pen.tag(80,true,['Зеркало','Surface'],format(p.waterArea));
+ pen.polygon(p.outer.map(at),3.4);
+ hatch(p.outer.map(at),pen,9,false);
+ pen.polygon(p.inner.map(at),2.6);
+ // A sparse guilloche within the wetted outline.
+ const [l,h,,end]=bounds(p.inner);
+ for(let v=2;v<16;v++){
+  const t=a+(end-a)*v/17,u=spanAt(p.inner,1,t);
+  const w=(h-l)*.035;
+  const wave=Array.from({length:65},(_,i)=>at([u[0]+w+(u[1]-u[0]-2*w)*i/64,t+Math.sin((i+v)*Math.PI/8)*w*.22]));
+  pen.line(wave,v%3===0?1.7:1,grey,'ripples');
+ }
+ for(const shape of [...p.steps,...p.inside,...p.benches])pen.polygon(shape.map(at),1.8);
+ const last=Math.max(hi,...p.steps.flat().map(q=>q[1]));
+ pen.line([at([x,lo]),at([x,last])],1.7,ink,'cut-line',[13,6,2,6]);
+ for(const depth of [lo,last])pen.dotAt(at([x,depth]),5.5,dark,paper);
+ // Heights use a common datum. Positive heights plot above the floor.
+ const axis=project([[lo,-p.top],[last,-p.bottom]],[126,583,748,225]).at;
+ const point=(depth,y)=>axis([depth,-y]);
+ const rect=(u,v,base,top)=>[point(u,base),point(v,base),point(v,top),point(u,top)];
+ const leftX=point(lo,0)[0],rightX=point(last,0)[0],level=point(z,0)[1];
+ pen.line([[leftX-62,level],[rightX+62,level]],2.2,ink,'datum',[11,4]);
+ for(const u of [leftX-59,rightX+9])for(let i=0;i<5;i++)
+  pen.line([[u+10*i,level+4],[u+10*i-8,level+13]],1.15,grey);
+ const wall=[point(lo,p.bottom),point(hi,p.bottom),point(hi,p.top),point(b,p.top),point(b,p.base),
+  point(a,p.base),point(a,p.top),point(lo,p.top)];
+ pen.polygon(wall,2.4,dark,paper,'basin-shell');
+ hatch(wall,pen,8,false);
+ for(let n=1;n<9;n++){
+  const y=p.base+(p.waterY-p.base)*n/9;
+  pen.line([point(a,y),point(b,y)],1.1,light);
+ }
+ for(const [list,kind,base] of [[p.parts.benches,'seat',p.base],[p.parts.inside,'wet-step',p.base],[p.parts.steps,'dry-step',0]]){
+  for(const q of list){
+   const extent=spanAt(q.shape,0,x);
+   if(extent){
+    const outline=rect(...extent,base,q.top);
+    pen.polygon(outline,1.9,dark,paper,kind);hatch(outline,pen,9,false);
+   }
+  }
+ }
+ const firstWet=p.parts.inside.filter(q=>q.top>p.waterY).flatMap(q=>spanAt(q.shape,0,x)??[]);
+ pen.line([point(a,p.waterY),point(Math.min(b,...firstWet),p.waterY)],3.5,dark,'waterline');
+ pen.tag(533,false,['Глубина','Depth'],metres(p.waterDepth),point(a,p.waterY));
+ pen.tag(533,true,['Ступени','Wet steps'],pair(p.inside.length,'в воде','underwater'),point(b,p.top));
+ pen.text([500,892],['Объём воды','Water volume'],37,'center',true,276);
+ pen.text([500,939],[p.litres.toLocaleString('ru-RU')+' л',p.litres.toLocaleString('en-US')+' L'],33,'center');
+ return pen.sheet;
+}

@@ -42,7 +42,7 @@ export async function assemblePages(target,sha){
  const workers=inputs.filter(f=>f.endsWith('-worker.js')).sort();
  const {metafile,outputFiles}=await build({
   absWorkingDir:root,outdir:join(target,'src'),
-  entryPoints:['entry.js','welcome.js',...workers].map(name=>'src/'+name),
+  entryPoints:['entry.js','welcome.js','project-reader.js',...workers].map(name=>'src/'+name),
   platform:'browser',format:'esm',target:'es2022',charset:'utf8',
   bundle:true,splitting:true,metafile:true,minify:true,write:false,
   // Optional Node-only PDF path. In a browser jsPDF loads on first export.

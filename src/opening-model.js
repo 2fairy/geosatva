@@ -56,6 +56,33 @@ function triangles(mesh,matrix){
  }
  return faces;
 }
+// The stair lives outside the portal timber inventory. Read the actual
+// preview boxes in entry coordinates, retaining flat quads for SketchUp.
+function stairAssembly(entry){
+ const {approach,swing}=entry.userData;
+ if(approach?.type!=='stairs'||!approach.parts?.length)return;
+ const {type,width,offset,start,rise,rises,tread,run}=approach;
+ const parts=approach.parts.map(({kind,step,node,outline,height:cutHeight},index)=>{
+  const size=node.geometry.parameters;
+  const height=cutHeight??size.height;
+  const span=k=>Math.max(...outline.map(p=>p[k]))-Math.min(...outline.map(p=>p[k]));
+  const width=outline?span(0):size.width,depth=outline?span(1):size.depth;
+  node.updateMatrix();
+  const matrix=new Matrix4().multiplyMatrices(entry.matrix,node.matrix);
+  const points=outline??[[-width/2,-depth/2],[-width/2,depth/2],[width/2,depth/2],[width/2,-depth/2]];
+  const ring=y=>points.map(([x,z])=>new Vector3(x,y,z).applyMatrix4(matrix).toArray());
+  const p=ring(outline?height:height/2),base=ring(outline?0:-height/2);
+  const surfaces=[p,base.toReversed(),...p.map((a,i)=>{
+   const j=(i+1)%p.length;
+   return [p[j],a,base[i],base[j]];
+  })];
+  return {id:'ЛС-'+(index+1),kind,step,name:node.name,width,height,depth,
+   top:p[0][1],bottom:base[0][1],p,surfaces};
+ });
+ const hinge=swing?{pivot:swing.pivot.position.clone().applyMatrix4(entry.matrix).toArray(),width:swing.width}:null;
+ return {type,width,offset,start,rise,rises,tread,run,parts,hinge};
+}
+
 const cache=new WeakMap();
 export function withOpening(model,entry){
  if(!entry?.userData.portal)return model;
@@ -152,6 +179,7 @@ export function withOpening(model,entry){
   reveals:entry.userData.reveals?.panels??[],
   canopy:entry.userData.roof?.panels??[]
  }};
+ opening.approach=stairAssembly(entry);
  opening.lining={matrix:entry.matrix.clone(),returns,...inside};
  const panels=opening.panels.reveals;
  if(opening.reference){

@@ -3,7 +3,7 @@ import {paneDepth} from './window-section.js';
 import {hd6Canopy,hd6Portal,hd6Windows,referenceEntrance} from './entry-hd6.js';
 import {panelSet} from './entry-panels.js';
 import * as T from './three-runtime.js';
-import {deckDrop,stairProfile,addRamp} from './terrace-descent.js';
+import {deckDrop,stairProfile,stairJoint,stairInfill,addRamp} from './terrace-descent.js';
 export {deckDrop,stairProfile} from './terrace-descent.js';
 import {deckGround,deckTop} from './deck.js';
 import {perimeter,aperture} from './entry-cut.js';
@@ -387,29 +387,52 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
   }
  }
  if(sideFrame.children.length)group.userData.portal?.add(sideFrame);
- // A short extension keeps the threshold supported even with a flush deck.
- const width=options.rampWidth??1.2;
- const approach=approachOf(options);
- const landing=Math.max(.24,front+.32);
- if(edge-wall<landing){
-  const left=Math.min(offset-doorHalf-.08,approach==='none'?0:offset-width/2);
-  const right=Math.max(offset+doorHalf+side+.08,approach==='none'?0:offset+width/2);
-  const rim=edge-wall;
-  box(right-left,.14,landing-rim,boards,(left+right)/2,deckTop-.07,(landing+rim)/2);
+ const width=options.rampWidth??1.2,approach=approachOf(options),rim=edge-wall;
+ const swing=approach==='stairs'&&group.userData.swing;
+ // Keep a standing visitor on the level surface, beyond walkDoor's
+ // opening guard (260 mm) with the walking radius (240 mm) behind them.
+ const landing=Math.max(.24,front+.32,swing?swing.pivot.position.z+swing.width+.26+.24:0);
+ const extend=landing>rim+1e-6;
+ const left=extend?Math.min(offset-doorHalf-.08,approach==='none'?0:offset-width/2):offset-width/2;
+ const right=extend?Math.max(offset+doorHalf+side+.08,approach==='none'?0:offset+width/2):offset+width/2;
+ const joint=approach==='stairs'?stairJoint(plans,cut,left,right,rim):null;
+ const backEdge=joint?.crest??rim;
+ // Deep oblique cuts get their own straight bearing strip and side supports.
+ const start=Math.max(landing,backEdge+(joint?.depth>.24 ? .24 : 0)),parts=[];
+ group.userData.approach={type:approach,start,width,offset,parts};
+ const part=(kind,step,name,...args)=>{
+  const node=box(...args);
+  node.name=name;
+  parts.push({kind,step,node});
+ };
+ const support=.065,slab=.14;
+ for(const outline of joint?.outlines??[]){
+  const node=mesh(stairInfill(outline,slab),boards,0,deckTop-slab,0);
+  node.name='Добор площадки';
+  parts.push({kind:'apron',step:0,node,outline,height:slab});
  }
- const start=Math.max(landing,edge-wall);
- group.userData.approach={type:approach,start,width,offset};
+ if(start-backEdge>1e-6){
+  part('landing',0,'Верхняя площадка',right-left,slab,start-backEdge,boards,(left+right)/2,deckTop-slab/2,(start+backEdge)/2);
+  if(approach==='stairs'){
+   // Extend the stair's side supports under both outer landing edges,
+   // leaving the inboard end clear of the foundation beams and caps.
+   const back=backEdge+Math.min(slab,(start-backEdge)/2),height=deckDrop-slab;
+   for(const x of [left+support,right-support]){
+    part('landing-support',0,'Опора площадки',support,height,start-back,beam,x,deckGround+height/2,(start+back)/2);
+   }
+  }
+ }
  if(approach==='stairs'){
-  const {rises,rise,tread}=stairProfile();
+  const {rises,rise,tread}=Object.assign(group.userData.approach,stairProfile());
   const thickness=.04;
   for(let i=1;i<rises;i++){
    const height=deckDrop-i*rise,z=start+(i-.5)*tread;
    // Two boards per tread with a recessed riser and a narrow drain joint.
    for(const sign of [-1,1]){
-    box(width,thickness,tread/2-.002,boards,offset,deckGround+height-thickness/2,z+sign*(tread/4+.001));
-    box(.065,height-thickness,tread,beam,offset+sign*(width/2-.065),deckGround+(height-thickness)/2,z);
+    part('tread',i,'Проступь '+i,width,thickness,tread/2-.002,boards,offset,deckGround+height-thickness/2,z+sign*(tread/4+.001));
+    part('step-support',i,'Опора ступени '+i,support,height-thickness,tread,beam,offset+sign*(width/2-support),deckGround+(height-thickness)/2,z);
    }
-   box(width-.195,rise-thickness,.035,beam,offset,deckGround+height-(rise+thickness)/2,z+tread/2-.035);
+   part('riser',i,'Подступенок '+i,width-3*support,rise-thickness,.035,beam,offset,deckGround+height-(rise+thickness)/2,z+tread/2-.035);
   }
  }
  if(approach==='ramp')addRamp(group,options.rampLength??dimensions.rampLength.initial,width,start,offset,boards,beam);

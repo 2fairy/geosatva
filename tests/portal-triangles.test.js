@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {catalogDesign} from '../src/house-catalog.js';
+import {catalogDesign,exampleDesign} from '../src/house-catalog.js';
+import {projectExample} from '../src/space-use.js';
+import {previewTriangle} from '../src/entry-cut.js';
 import {buildFrame} from '../src/model.js';
 import {ExteriorStage} from '../src/exterior-stage.js';
 import {cladding} from '../src/exterior-materials.js';
 import {loadSculta} from 'sculta-3d';
 import {layer} from '../scripts/sculta-house.mjs';
 
-function preview(t){
- const design=catalogDesign('hd6'),mat=new T.MeshStandardMaterial(),wood=Array(4).fill(mat);
+function preview(t,design=catalogDesign('hd6')){
+ const mat=new T.MeshStandardMaterial(),wood=Array(4).fill(mat);
  const stage=Object.assign(Object.create(ExteriorStage.prototype),{
   scene:new T.Scene(),fills:cladding(),profileMaterial:mat,trim:mat,wood,activeWood:wood,seamWood:wood,
   controls:{getDistance:()=>10},ray:new T.Raycaster(),deckFinishes:{beam:mat,steel:mat,boards:mat},
@@ -22,6 +24,26 @@ function preview(t){
  stage.group.updateMatrixWorld(true);
  return stage;
 }
+
+test('TD7 preview and GLB use the same identifiable surfaces at the base of each rib',t=>{
+ const stage=preview(t,exampleDesign(projectExample('24')));
+ const view=new Set(),tri=new T.Triangle();
+ for(const mesh of stage.candidates){
+  if(!mesh.isMesh||!mesh.userData.edgeIds)continue;
+  const {position,uv}=mesh.geometry.attributes;
+  const ids=mesh.userData.edgeIds;
+  assert.equal(uv.count,position.count);
+  assert.equal(3*ids.length,position.count);
+  for(let i=0;i<ids.length;i++){
+   tri.a.fromBufferAttribute(position,i*3);
+   tri.b.fromBufferAttribute(position,i*3+1);
+   tri.c.fromBufferAttribute(position,i*3+2);
+   assert.ok(previewTriangle(tri),'sliver on rib '+ids[i]);
+   view.add(ids[i]);
+  }
+ }
+ for(const r of stage.drawnFrame.rails.rails)if(r.solid.valid)assert.ok(view.has(r.index),'rib '+r.index);
+});
 
 test('HD6 fitted portal keeps its nominal faces and pick IDs without submicron rendering slivers',t=>{
  const stage=preview(t);

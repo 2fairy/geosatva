@@ -164,6 +164,15 @@ export function modelSKP(m,writer,accessories){
      ...(part.sector?{sector:part.sector,row:part.row,profile:part.type}:{}),
      ...(part.length?{lengthMM:part.length*1000}:{})})});
   }
+  const approach=m.opening?.approach;
+  if(approach?.parts.length){
+   const layer=b.addLayer('Основание · Лестница входа');
+   for(const {id,name,kind,step,width,depth,height,surfaces} of approach.parts){
+    b.addGroup(g=>body(g,surfaces,wood),{name:id+' · '+name,layer,
+     ...data({type:'approach',kind,id,step,widthMM:width*1000,depthMM:depth*1000,
+      heightMM:height*1000,geometryStudy:1})});
+   }
+  }
  }
  return b.toBytes()
 }

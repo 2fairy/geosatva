@@ -1,6 +1,7 @@
 import {liningChoice} from './space-finishes.js';
 import {moisturePanel,updateMoisture} from './space-humidity.js';
 import {retryAsset} from './asset-retry.js';
+import {syncOutlet,wantsOutlet} from './space-outlet.js';
 import {roomScreens} from './room-screens.js';
 import {icon} from './ui-icons.js';
 import {projectPending,interiorSettings,placementProblem} from './project-catalogue.js';
@@ -201,10 +202,22 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const {config}=read();
   const light=config.space?.cover&&config.space.cover!=='panels';
   const contents=stage.walkKind==='interior';
+  const settings=spaceSettings(config.space);
+  if(!active&&wantsOutlet(stage,settings)){
+   releaseHome(stage);
+   const manual=manualGlass(),q=query(stage,stage.model,settings,manual);
+   if(q.plan&&pending?.outletOnly)cancelLayout();
+   syncOutlet(stage,q.plan);
+   // Hand-picked windows bypass the automatic glazing callback.
+   if(!q.plan&&!failed)start(q,stage,settings,manual);
+   return;
+  }
+  if(pending?.outletOnly)cancelLayout();
+  stage.shellOutlet?.dispose();
   // Walking through a bare frame or an empty dome must not instantiate
   // a room. A tent still needs its own ribs and roll-up flap.
   if(!contents&&(!light||active)){releaseHome(stage);return}
-  const settings=spaceSettings(config.space),manual=manualGlass();
+  const manual=manualGlass();
   const q=contents?null:query(stage,stage.model,settings,manual);
   const studyPlan=contents?plan:q.plan;
   if(stage.generatedHome?.study===studyPlan&&stage.generatedHome?.contents===contents)return;
@@ -249,7 +262,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     (cells.size!==stage.glassCells.size||[...cells].some(k=>!stage.glassCells.has(k)))))stage.setGlazing(manual);
   }
   if(!active){
-   if(stage&&plan.canopy)stage.draw();
+   if(stage&&(plan.canopy||stage.shellOutlet||stage.filled&&plan.best?.flue))stage.draw();
    return;
   }
   const focused=panel.contains(document.activeElement)?document.activeElement:null;
@@ -272,18 +285,22 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
  function refresh(){
   search.stop();
   const {model,stage,config}=read();
-  if(!model){retirePreview();cancelLayout();return}
+  if(!model){stage?.shellOutlet?.dispose();retirePreview();cancelLayout();return}
   if(away)stage?.exitInterior();
   opt=spaceSettings(config.space);
   const manual=manualGlass(),q=query(stage,model,opt,manual);
   if(!active&&preview&&!preview.matches(q.plan,state))retirePreview();
-  if(!active&&opt.cover==='panels'&&!automatic(model,opt,manual)){
-   if(busy||failed)cancelLayout();
+  if(stage?.shellOutlet&&(!wantsOutlet(stage,opt)||stage.shellOutlet.flue!==q.plan?.best?.flue)){
+   stage.shellOutlet.dispose();
+   stage.draw();
+  }
+  if(!active&&opt.cover==='panels'&&!automatic(model,opt,manual)&&!wantsOutlet(stage,opt)){
+   if(pending||failed)cancelLayout();
    return;
   }
   const prepared=active?runtime:opt.cover==='panels'||shelter;
   if(q.plan&&prepared&&(!active||mode!=='volume'&&!preview||preview?.matches(q.plan,state))){
-   if(busy||failed)cancelLayout();
+   if(pending||failed)cancelLayout();
    install(q,stage,manual);
    return;
   }
@@ -292,8 +309,27 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
  function start(q,stage,settings,manual){
   if(pending&&pending.active===active&&pending.q.model===q.model&&pending.q.door===q.door&&
     pending.q.signature===q.signature&&pending.planting===settings.planting&&pending.style===settings.style&&pending.lining===settings.lining&&pending.sofaTone===settings.sofaTone&&pending.fittings===settings.fittings)return;
-  const next=pending={q,active,planting:settings.planting,style:settings.style,lining:settings.lining,sofaTone:settings.sofaTone,fittings:settings.fittings};
-  next.ready=requestLayout(q,stage,settings,manual);
+  const outletOnly=!active&&settings.cover==='panels'&&!automatic(q.model,settings,manual);
+  if(outletOnly&&pending)cancelLayout();
+  const next=pending={q,active,outletOnly,planting:settings.planting,style:settings.style,lining:settings.lining,sofaTone:settings.sofaTone,fittings:settings.fittings};
+  next.ready=outletOnly?resolveOutlet(q,stage,settings):requestLayout(q,stage,settings,manual);
+ }
+ // Manual picks are already committed. Keep them editable while the same
+ // worker checks the route. Never write glazing back from a delayed result.
+ async function resolveOutlet(q,stage,settings){
+  const current=()=>pending?.q===q;
+  try{
+   await solveLayout(q,settings,jobs,current,afterPaint);
+   if(!current()||!q.plan||stage.model!==q.model||stage.entryPreview!==q.door)return;
+   const latest=spaceSettings(read().config.space);
+   if(!wantsOutlet(stage,latest)||q.signature!==layoutKey(latest,manualGlass()))return;
+   accept(q);
+   const mounting=syncOutlet(stage,withFinishes(q.plan,latest));
+   if(mounting)await mounting;
+   else if(stage.shellOutlet)stage.draw();
+  }catch(error){
+   if(current())console.warn('Не удалось обновить наружный канал.',error);
+  }finally{if(current()){pending=null;jobs.stop()}}
  }
  async function solveLayout(q,settings,queue,current,paint){
   if(q.plan)return;
@@ -351,7 +387,11 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    await Promise.all([code,solveLayout(q,settings,jobs,task.current,
     ()=>task.paint(t('Считаю на устройстве','Computing locally')))]);
    if(!task.current()||!q.plan||read().model!==q.model||stage?.entryPreview!==q.door)return;
-   if(!planning){install(q,stage,manual);return}
+   if(!planning){
+    install(q,stage,manual);
+    await stage?.shellOutlet?.ready;
+    return;
+   }
    motion?.preview(q.plan);
    const replant=preview&&plan?.best===q.plan.best&&plan?.settings.style===q.plan.settings?.style&&
     plan.settings.lining===q.plan.settings.lining&&plan.settings.fittings===q.plan.settings.fittings&&plan.settings.sofaTone===q.plan.settings.sofaTone&&
@@ -867,7 +907,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    preview.reset();tools();toolbar.focus('[data-home]');
   }
  };
- return {refresh,preparePlacement,glazing,syncHome,canopyStudy,setShell,get busy(){return busy},get failed(){return failed},ready:()=>pending?.ready,get active(){return active},
+ return {refresh,preparePlacement,glazing,syncHome,canopyStudy,setShell,get busy(){return busy},get failed(){return failed},ready:()=>pending?.ready??read().stage?.shellOutlet?.ready,get active(){return active},
   get currentPlan(){return last?.model===read().model?last?.plan:null},
   startProject(camera,number){
    restoreUndo=false;search.stop();cancelLayout();retirePreview();toolbar.reset();
@@ -905,7 +945,8 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   },
   setActive(on){
    const {stage}=read();
-   if(stage){stage.planning=on;stage.homeDirty=true}
+   if(on&&pending?.outletOnly)cancelLayout();
+   if(stage){stage.planning=on;stage.homeDirty=true;if(on)stage.shellOutlet?.dispose()}
    if(on===active)return;
    clearTimeout(expiry);
    active=on;view.hidden=!on;syncActivity();

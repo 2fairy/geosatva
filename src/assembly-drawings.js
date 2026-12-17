@@ -6,13 +6,13 @@ import {foundationSheets,skinSheets} from './construction-sheets.js';
 import {deckPlan,deckTop,deckGround} from './deck.js';
 
 const ringLines=ring=>ring.map((a,i)=>[a,ring[(i+1)%ring.length]]);
-function frontOf(opening){
+export function frontOf(opening){
  if(!opening)return [0,0,1];
  const {local}=opening.cut,origin=local([0,0,0])[2];
  return unit([local([1,0,0])[2]-origin,0,local([0,0,1])[2]-origin]);
 }
 
-function assembly(m){
+export function drawingAssembly(m){
  const faces=m.faces.filter(f=>!f.bottom);
  const parts=[...(m.opening?.members.flatMap(q=>q.surfaces)??[]),...(m.opening?.skins.flat()??[]),
   ...(m.opening?.fillings?.flatMap(q=>q.surfaces)??[]),
@@ -34,13 +34,16 @@ function assembly(m){
 
 export function assemblyDrawings(m,api,accessories,cat){
  const {head,text,line,poly,fit,fmt,ink,muted,green,paper}=api;
- const body=assembly(m);
+ const body=drawingAssembly(m);
  if(!body.faces.length)return;
  const pts=body.faces.flatMap(f=>f.p);
  const base=accessories?constructionBase(m,accessories):null;
- const supportFaces=base?.parts.flatMap(q=>q.surfaces.map(p=>({p,base:true})))??[];
+ const stairs=base&&m.opening?.approach;
+ const supports=base?[...base.parts,...(stairs?.parts??[])]:[];
+ const supportFaces=supports.flatMap(q=>q.surfaces.map(p=>({p,base:true})));
  const sectionFaces=body.faces.concat(supportFaces);
- const sectionPoints=pts.concat(base?.parts.flatMap(q=>[q.p[0],[q.p[0][0],q.bottom,q.p[0][2]]])??[]);
+ const sectionPoints=pts.concat(supports.flatMap(q=>[q.p[0],[q.p[0][0],q.bottom,q.p[0][2]]]),
+  stairs?.parts.flatMap(q=>q.p)??[]);
  const front=frontOf(m.opening),side=cross([0,1,0],front);
  const direction=(horizontal,up,depth)=>add(add(side.map(x=>x*horizontal),[0,up,0]),front.map(x=>x*depth));
  function draw(dir,rect){
@@ -126,8 +129,9 @@ export function assemblyDrawings(m,api,accessories,cat){
  if(!plans.length)return;
  api.guide?.section('План основания и террасы');
  head('План основания и террасы','ОСНОВАНИЕ');
- const toPlan=p=>[dot([p.x,0,p.y],side),dot([p.x,0,p.y],front)];
- const mapPlan=fit(plans.flatMap(p=>p.rim.map(toPlan)),[16,47,158,125]);
+ const horizontal=p=>[dot(p,side),dot(p,front)],toPlan=p=>horizontal([p.x,0,p.y]);
+ const walking=stairs?.parts.filter(q=>['landing','tread','apron'].includes(q.kind))??[];
+ const mapPlan=fit(plans.flatMap(p=>p.rim.map(toPlan)).concat(walking.flatMap(q=>q.p.map(horizontal))),[16,47,158,125]);
  for(const {rim,ring,piles} of plans){
   const project=p=>mapPlan(toPlan(p));
   poly(rim.map(project),[234,222,194]);
@@ -138,15 +142,37 @@ export function assemblyDrawings(m,api,accessories,cat){
   for(const p of accessories.deck>0?piles:[])api.doc.circle(...project(p),.8,'S');
  }
  for(const board of base.terrace.boards){
-  const points=board.p.map(p=>mapPlan([dot(p,side),dot(p,front)]));
+  const points=board.p.map(p=>mapPlan(horizontal(p)));
   for(const [a,b] of ringLines(points))line(a,b,muted,.09);
+ }
+ for(const part of walking){
+  const points=part.p.map(p=>mapPlan(horizontal(p)));
+  poly(points,[234,222,194]);
+  for(const [a,b] of ringLines(points))line(a,b,ink,.18);
+ }
+ if(stairs?.hinge){
+  const {pivot,width}=stairs.hinge,[x,z]=horizontal(pivot);
+  let end=mapPlan([x+width,z]);
+  for(let i=1;i<=16;i++){
+   const angle=Math.PI*i/32,next=mapPlan([x+width*Math.cos(angle),z+width*Math.sin(angle)]);
+   line(end,next,green,.16);end=next;
+  }
+  line(mapPlan([x,z]),end,green,.38);
  }
  text('Зелёный контур · стены',185,56,10);
  if(accessories.deck>0)text('Точки · опоры террасы',185,67,10);
- text('Выступ настила '+fmt(accessories.deck??0)+' м',185,84,10);
+ text(stairs&&!accessories.deck?'Без круговой террасы':'Выступ настила '+fmt(accessories.deck??0)+' м',185,84,10);
  text('Отметка настила '+fmt(deckTop*1000,0)+' мм',185,95,10);
  text('Отметка земли '+fmt(deckGround*1000,0)+' мм',185,106,10);
  text(accessories.heatedFloor===false?'Заливной пол выключен':'Заливной пол включён',185,123,10);
+ if(stairs){
+  const {width,rises,rise,tread,run}=stairs,mm=v=>fmt(v*1000,0);
+  text('Лестница · '+(rises-1)+' проступей, '+rises+' подъёмов',185,138,10,green);
+  text('Ширина '+mm(width)+' мм · вылет '+mm(run)+' мм',185,148,9);
+  text('Проступь '+mm(tread)+' мм · подъём '+fmt(rise*1000,1)+' мм',185,158,9);
+  const landing=walking.find(p=>p.kind==='landing');
+  if(landing)text('Площадка '+mm(landing.width)+' × '+mm(landing.depth)+' мм',185,168,9);
+ }
 
  text('Несущие опоры дома показаны на отдельном плане основания.',16,181,9,muted);
 }

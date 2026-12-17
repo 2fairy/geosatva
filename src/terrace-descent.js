@@ -7,6 +7,57 @@ export function stairProfile(drop=deckDrop){
  return {rises,rise:drop/rises,tread,run:tread*(rises-1)};
 }
 
+// The last step is straight. A single ray through the centre of the door
+// cannot describe the terrace under its two stringers. Split at every rim
+// vertex so that each infill is a convex cut from a flat blank.
+export function stairJoint(plans,cut,left,right,edge){
+ const eps=1e-7;
+ const fallback={crest:edge,depth:0,outlines:[]};
+ const local=p=>{
+  const [x,,z]=cut.local([p.x,0,p.y]);
+  return [x,z];
+ };
+ const candidates=plans.map(plan=>plan.rim.map(local).flatMap(([x,z],i,ring)=>{
+  const [u,v]=ring.at(i-1);
+  if(Math.abs(x-u)<eps)return [];
+  return [{left:Math.min(u,x),right:Math.max(x,u),at:t=>z+(v-z)*(t-x)/(u-x)}];
+ }));
+ const outward=(edges,x)=>edges.filter(line=>x>=line.left-eps&&x<=line.right+eps)
+  .sort((a,b)=>b.at(x)-a.at(x))[0];
+ // Only the loop at this entrance is allowed to move the stair. A second,
+ // unrelated terrace farther along the ray must not extend the landing.
+ const contour=candidates.find(edges=>Math.abs(outward(edges,0)?.at(0)-edge)<1e-5);
+ if(!contour)return fallback;
+ const breaks=[left,right,...contour.flatMap(e=>[e.left,e.right]).filter(x=>x>left&&x<right)]
+  .sort((a,b)=>a-b).filter((x,i,a)=>!i||x-a[i-1]>eps);
+ const runs=[];
+ for(let i=1;i<breaks.length;i++){
+  const a=breaks[i-1],b=breaks[i],segment=outward(contour,(a+b)/2);
+  if(!segment)return fallback;
+  const start=segment.at(a),end=segment.at(b),slope=(end-start)/(b-a);
+  const prev=runs.at(-1);
+  if(prev&&Math.abs(prev.end-start)<eps&&Math.abs(prev.slope-slope)<eps){
+   prev.b=b;prev.end=end;
+  }else runs.push({a,b,start,end,slope});
+ }
+ const heights=runs.flatMap(q=>[q.start,q.end]);
+ if(!heights.length)return fallback;
+ const crest=Math.max(...heights),depth=crest-Math.min(...heights);
+ const outlines=[];
+ for(const {a,b,start,end} of runs){
+  const poly=[[a,crest],[b,crest]];
+  if(crest-start>eps)poly.unshift([a,start]);
+  if(crest-end>eps)poly.push([b,end]);
+  if(poly.length>=3)outlines.push(poly);
+ }
+ return {crest,depth,outlines};
+}
+
+export function stairInfill(outline,height){
+ const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
+ return new T.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false}).rotateX(-Math.PI/2);
+}
+
 // Integrate a half-cosine grade at either end. The middle grade compensates
 // for the eased landings, so both endpoints stay at the specified levels.
 export function rampProfile(run){

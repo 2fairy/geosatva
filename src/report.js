@@ -23,7 +23,7 @@ function fit(points,[x,y,w,h]){
  const s=Math.min(w/Math.max(hi[0]-lo[0],1e-8),h/Math.max(hi[1]-lo[1],1e-8));
  return p=>[x+w/2+(p[0]-(lo[0]+hi[0])/2)*s,y+h/2-(p[1]-(lo[1]+hi[1])/2)*s]
 }
-export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories,engineering=null}={}){
+export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories,engineering=null,onPanelPage}={}){
  const [PDF,font]=await pdfTools(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Геосатва · Чертежи купола',subject:'Общие виды, маркировка и размеры модулей',author:'GeoSatva'});
  const cat=catalogue(m),rows=edgeRows(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
@@ -312,7 +312,10 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  const owners=[...new Set(g.items.map(p=>p.owner))].join(', ');
  for(let start=0;start<Math.max(1,p.edges.length);start+=16){
  head(({wall:'Панель первого этажа',skirt:'Кассета юбки',triangle:'Треугольник',diamond:'Ромбовидная панель',hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина модуля',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind]??'Модуль')+' '+g.label+(g.hd6Type?' · '+g.hd6Type:''),p.glass?'КОНТУР МОДУЛЯ  /  ОСТЕКЛЕНИЕ':'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
- if(start===0)guide.panel(g.label);
+ if(start===0){
+  guide.panel(g.label);
+  onPanelPage?.(g.label,doc.getCurrentPageInfo().pageNumber);
+ }
  for(const f of p.fragments)poly(f.map(q=>map(project(q))),p.glass?[202,231,236]:paper);
  for(const [i,e] of p.edges.entries()){const a=map(project(e.a)),b=map(project(e.b));line(a,b,green,.55);
  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;doc.setFillColor(255,255,255);doc.circle(x,y,2.4,'F');text(i+1,x,y+.9,7,green,'center')}

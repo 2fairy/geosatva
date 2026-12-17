@@ -20,12 +20,32 @@ test('published runtime includes the interior, worker graph, preview images and 
  assert.ok(front.includes('./src/welcome.css'+query));
  assert.ok(!front.includes('src/entry.js')&&!front.includes('modulepreload')&&!front.includes('<canvas'));
  assert.ok(front.includes('id="houses"')&&front.includes('id="interiors"'));
+ assert.equal((front.match(/class="specimen"/g)||[]).length,6);
+ for(const id of ['pair','water','library','glade','longhall','film']){
+  assert.ok(front.includes('href="./projects/'+id+'/"'));
+  for(const suffix of ['','-cut']){
+   const file='assets/stories/ink-'+id+suffix+'.jpg';
+   assert.ok(front.includes('./'+file+query));
+   assert.equal((await readFile(join(root,file))).readUInt16BE(),0xffd8);
+  }
+ }
+ for(const name of ['open-frame','open-frame-s']){
+  const file='assets/stories/'+name+'.jpg';
+  assert.ok(front.includes('./'+file+query));
+  const image=await readFile(join(root,file));
+  assert.equal(image.readUInt16BE(),0xffd8);
+ }
  assert.ok(page.includes('./src/space-controls.css'+query));
  assert.ok(page.includes('./src/project-catalogue.css'+query));
  assert.ok(page.includes('./src/entry.js'+query));
  assert.ok(!page.includes('type="importmap"'));
  assert.ok(preload.length>0);
  const sources=Object.keys(metafile.inputs),output=Object.entries(metafile.outputs);
+ for(const file of ['src/project-reader.js','src/project-reader.css','assets/caveat-variable.ttf','assets/Caveat-LICENSE.txt'])
+  await access(join(root,file));
+ const reader=output.find(([,info])=>info.entryPoint==='src/project-reader.js')?.[1];
+ assert.ok(reader);
+ assert.ok(!Object.keys(reader.inputs).some(path=>path.includes('three/')||path.includes('jspdf')));
  const welcome=output.find(([,info])=>info.entryPoint==='src/welcome.js')?.[1];
  assert.deepEqual(Object.keys(welcome.inputs).sort(),['src/showcase.js','src/welcome.js']);
  // Only the tiny launch hand-off and bundler helpers may be shared with the editor.
@@ -39,6 +59,8 @@ test('published runtime includes the interior, worker graph, preview images and 
    const image=await readFile(join(root,'assets','stories',item.id+suffix+'.jpg'));
    assert.equal(image.readUInt16BE(),0xffd8);
   }
+  const key=item.shape??('example-'+item.example);
+  for(const view of ['shell','cut'])await access(join(root,'assets','plates',key+'-'+view+'.jpg'));
   const link=exampleLink(item,interiors.includes(item));
   if(item.shape)assert.ok(linkedShape(item.shape),item.shape);
   else assert.ok(projectExample(String(item.example)));

@@ -98,7 +98,7 @@ function route(a,b,site){
   const strips=points.slice(1).map((p,i)=>sweep(points[i],p));
   if(strips.some(poly=>posts.some(p=>overlaps(bounds(poly),p.box)&&hits(poly,p.box))))continue;
   const ground=Math.max(...strips.map(poly=>groundMax(shell,poly)));
-  if(ground+.05<=y-height/2)return {points,strips,ground,length:length(points)};
+  if(ground+aboveTerrain<=y-height/2)return {points,strips,ground,length:length(points)};
  }
 }
 
@@ -241,47 +241,99 @@ function exteriorCassette(stage,plan,base,members,strips,locker){
  return null;
 }
 
-export function underfloorPlan(stage,plan){
+// Start with a low, continuous run. If a slope comes too close to the
+// perimeter beam, cross it on the downhill side, then rise into a clear
+// bay below the joists. Never move a support or lower the allowance.
+const overhead=.04,aboveTerrain=.05;
+function traceServices(shell,members,kitchen,bath,options,ceiling,stepped){
+ const bottom=kind=>Math.min(...members.filter(p=>p.kind===kind).map(p=>p.bottom));
+ const high=stepped?Math.min(bottom('joist'),bottom('brace')):ceiling;
+ const low=stepped?bottom('beam'):ceiling;
+ if(!Number.isFinite(high)||!(low<=high)||stepped&&low===high)return;
+ const y=high-overhead-height/2,entryY=low-overhead-height/2;
+ const obstacles=(top,bottom)=>members.filter(p=>p.top>bottom-height&&p.bottom<top-1e-8);
+ const site={shell,y,posts:obstacles(high,y)};
+ const link=route(kitchen,bath,site);
+ if(!link)return;
+ const lower=stepped?obstacles(low,entryY):null;
+ const crossing=stepped?obstacles(high,entryY):null;
+ let trunk;
+ for(const option of options){
+  if(trunk&&option.d>=trunk.length)break;
+  const {feed,target,d}=option;
+  if(!stepped){
+   const path=route(feed,target,site);
+   if(path&&(!trunk||path.length<trunk.length))trunk={...path,...option};
+   continue;
+  }
+  // Sample the rise on the inlet axis, from just inside the wall to
+  // 1.2 m into the bay. Check the full square along both legs and riser.
+  for(let offset=.26+reserveWidth;offset<=Math.min(d,.26+1.2);offset+=.05){
+   const elbow=feed.map((v,i)=>v+(target[i]-v)*offset/d);
+   if(obstructed(crossing,boxAt(elbow,reserveWidth)))continue;
+   const strip=sweep(feed,elbow);
+   if(lower.some(p=>hits(strip,p.box)))continue;
+   const ground=groundMax(shell,strip);
+   if(ground+aboveTerrain>entryY-height/2)continue;
+   const path=route(elbow,target,site);
+   if(!path)continue;
+   const length=offset+path.length;
+   if(!trunk||length<trunk.length)trunk={...path,...option,length,entryGround:ground,
+    strips:[strip,...path.strips]};
+   if(length<=d+1e-7)break;
+  }
+ }
+ if(!trunk)return;
+ const ground=Math.max(link.ground,trunk.ground);
+ const clearHeight=Math.min(high-ground,stepped?low-trunk.entryGround:Infinity);
+ return {link,trunk,y,entryY,ceiling:high,ground:Math.max(ground,trunk.entryGround??-Infinity),clearHeight};
+}
+
+// The static catalogue already has the measured foundation. In the editor
+// the same parts are obtained from the live deck, including revisions.
+export function underfloorPlan(stage,plan,foundation){
  const result={hypothesis:true,lanes:[],locker:null,heat:null,width,access,height,reserveWidth,
   length:0,clearHeight:null,supports:[],reason:'base'};
  const c=plan?.best,shell=plan?.shell;
  if(!stage||!c?.kitchen||!c.bath||!shell?.world||!shell.local)return result;
- const base=baseFor(stage);
+ const base=foundation??baseFor(stage);
  if(!base?.boards.length||!base.piles.length)return result;
  result.supports=supportData(base,shell);
  const members=base.parts.filter(p=>!['board','layer'].includes(p.kind)).map(p=>localPart(p,shell));
  const ceiling=Math.min(...members.filter(p=>p.kind!=='pile').map(p=>p.bottom));
  const soffit=Math.min(...base.boards.map(p=>p.bottom));
- const y=ceiling-.04-height/2;
- const site={shell,y,posts:members.filter(p=>p.top>y-height/2&&p.bottom<y+height/2)};
- if(!Number.isFinite(y)||soffit<=y)return {...result,reason:'floor'};
- const barriers=members.filter(p=>p.top>y-height/2&&p.bottom<soffit-1e-7);
+ const lowest=ceiling-overhead-height/2;
+ if(!Number.isFinite(lowest)||soffit<=lowest)return {...result,reason:'floor'};
+ const barriers=members.filter(p=>p.top>lowest-height/2&&p.bottom<soffit-1e-7);
  const {sign:s}=c,[l,h,a]=mirror(s,c.bath);
  const kitchen=terminal(c.kitchen,[s*counterRun(c).sink,c.z+.328],barriers);
  if(!kitchen)return {...result,reason:'kitchen'};
  const bath=terminal(c.bath,[s*(l+.065+Math.min(c.jamb-.054,h-.985))/2,a+.331],barriers);
  if(!bath)return {...result,reason:'bath'};
- const ring=stage.plans.map(p=>p.ring.map(v=>shell.local(v.x,v.y)))
-  .find(p=>pointInside(p,...kitchen)&&pointInside(p,...bath));
+ const rings=stage.plans.map(p=>p.ring.map(v=>shell.local(v.x,v.y)));
+ const ring=rings.find(p=>pointInside(p,...kitchen)&&pointInside(p,...bath));
  if(!ring)return {...result,reason:'floor'};
- const link=route(kitchen,bath,site);
- if(!link)return {...result,reason:'route'};
  const options=[['bath',bath],['kitchen',kitchen]].flatMap(([name,target])=>
-  feeds(ring,target).map(feed=>({name,target,feed,d:distance(feed,target)})));
+  feeds(ring,target).filter(q=>rings.every(p=>p===ring||(!pointInside(p,...q)&&!hits(p,boxAt(q,reserveWidth)))))
+   .map(feed=>({name,target,feed,d:distance(feed,target)})));
  options.sort((a,b)=>a.d-b.d);
- let trunk;
- for(const option of options){
-  if(trunk&&option.d>=trunk.length)break;
-  const path=route(option.feed,option.target,site);
-  if(path&&(!trunk||path.length<trunk.length))trunk={...path,...option};
- }
- if(!trunk)return {...result,reason:'route'};
+ const path=traceServices(shell,members,kitchen,bath,options,ceiling,false)??
+  traceServices(shell,members,kitchen,bath,options,ceiling,true);
+ if(!path)return {...result,reason:'route'};
+ const {trunk,link,y,entryY,ground,clearHeight}=path;
  const bathFirst=trunk.name==='bath';
  const lane=p=>[...p.map(([x,z])=>[x,y,z]),[p.at(-1)[0],soffit,p.at(-1)[1]]];
  const lanes=[lane(trunk.points),lane(bathFirst?link.points.toReversed():link.points)];
- const ground=Math.max(trunk.ground,link.ground);
+ if(entryY!==y){
+  const [x,,z]=lanes[0][0];
+  lanes[0].unshift([trunk.feed[0],entryY,trunk.feed[1]],[x,entryY,z]);
+ }
+ const length=lanes.reduce((sum,lane)=>lane.slice(1).reduce((n,[x,h,z],i)=>{
+  const [u,v,w]=lane[i];
+  return n+Math.hypot(u-x,v-h,w-z);
+ },sum),0);
  const strips=[...trunk.strips,...link.strips],locker=lockerStudy(plan,base,members,strips);
  const heat=sharedHeat(plan)?exteriorCassette(stage,plan,base,members,strips,locker):null;
- return {...result,reason:null,lanes,locker,heat,ceiling,soffit,ground,y,clearHeight:ceiling-ground,
-  terminals:bathFirst?['bath','kitchen']:['kitchen','bath'],length:trunk.length+link.length+2*(soffit-y)};
+ return {...result,reason:null,lanes,locker,heat,ceiling:path.ceiling,soffit,ground,y,clearHeight,length,
+  terminals:bathFirst?['bath','kitchen']:['kitchen','bath']};
 }

@@ -20,7 +20,7 @@ function pieces(root){
 
 // Use the Sculta round trim profile, transported without twist around the
 // elbows. Keep a single continuous skin and the two panel datums on its axis.
-function jacket(route,r){
+function jacket(route,r,outsideOnly){
  const blank=component('capsuleRim'),p=blank.attributes.position,polar=new Set();
  for(let i=0;i<p.count;i++)polar.add((Math.round(Math.atan2(p.getZ(i),p.getX(i))*24/Math.PI)+48)%48);
  const angles=[...polar].sort((a,b)=>a-b).map(i=>i*Math.PI/24);
@@ -36,6 +36,9 @@ function jacket(route,r){
   points.push(...arc.getPoints(8));
  }
  points.push(route.at(-1));blank.dispose();
+ // Keep transporting the profile through all bends. Only emit vertices
+ // from the outer panel onwards when the room itself isn't displayed.
+ const first=outsideOnly?points.indexOf(route.at(-3)):0;
  let x=new T.Vector3(1,0,0),tangent=up.clone(),travel=0;
  for(const [i,o] of points.entries()){
   const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
@@ -43,11 +46,12 @@ function jacket(route,r){
   x.applyQuaternion(new T.Quaternion().setFromUnitVectors(tangent,dir));
   const z=dir.clone().cross(x).normalize();x=z.clone().cross(dir).normalize();
   tangent=dir;travel+=a.distanceTo(o);
+  if(i<first)continue;
   for(const [j,theta] of angles.entries()){
    const v=o.clone().addScaledVector(x,r*Math.cos(theta)).addScaledVector(z,r*Math.sin(theta));
    xyz.push(...v);uv.push(j/len,travel);
-   if(i){
-    const l=i*len+j,k=i*len+(j+1)%len;
+   if(i>first){
+    const l=(i-first)*len+j,k=(i-first)*len+(j+1)%len;
     index.push(l-len,k-len,l,l,k-len,k);
    }
   }
@@ -60,7 +64,7 @@ function jacket(route,r){
  return g;
 }
 
-export function spaceStack(plan){
+export function spaceStack(plan,{outsideOnly=false}={}){
  const group=new T.Group(),c=plan.best,f=c.flue;
  group.name='Канал · эскиз';
  if(!f)return group;
@@ -69,11 +73,12 @@ export function spaceStack(plan){
  const path=f.points.map(p=>new T.Vector3(...p)),axis=new T.Vector3(...f.axis);
  const [base,,,foot]=path,inside=path.at(-4),outside=path.at(-3),tip=path.at(-1);
  const place=(center,dir,d)=>center.clone().addScaledVector(dir,d);
- const casing=solid('Канал через центр панели',jacket(path,.056),body,new T.Vector3(),up,.18);
+ const casing=solid('Канал через центр панели',jacket(path,.056,outsideOnly),body,new T.Vector3(),up,.18);
  casing.userData.face=f.key;
  // These two collars use the lining and outer face independently. Both
  // use their own six-node centre. They leave the source panel IDs intact.
  for(const [point,sign,where] of [[inside,-1,'Внутри'],[outside,1,'Снаружи']]){
+  if(outsideOnly&&sign<0)continue;
   const dir=axis.clone().multiplyScalar(sign);
   const ring=(name,type,color,d,r,h)=>part(name,type,r,h,color,place(point,dir,d),dir);
   const trim=ring(where+' · '+f.key,'floret',ink,.005,.174,.022);
@@ -90,7 +95,7 @@ export function spaceStack(plan){
    part('Заклёпка','floret',.006,.005,bronze,place(point,dir,.031).addScaledVector(u,.117),dir);
   }
  }
- if(f.hole){
+ if(!outsideOnly&&f.hole){
   const center=foot.clone().setY((deckTop+soffit)/2);
   solid('Проём в ярусе',component('stem',.27,deckTop-soffit,.27),ink,center);
   for(const y of [deckTop+.006,soffit-.006]){
@@ -98,10 +103,10 @@ export function spaceStack(plan){
    part('Обод','barrel',.084,.019,bronze,foot.clone().setY(y));
   }
  }
- for(const [d,r,h,color] of [[0,.078,.024,ink],[.024,.071,.016,bronze],[.095,.059,.009,enamel]]){
+ if(!outsideOnly)for(const [d,r,h,color] of [[0,.078,.024,ink],[.024,.071,.016,bronze],[.095,.059,.009,enamel]]){
   part('Соединение с корпусом','barrel',r,h,color,place(base,up,d));
  }
- if(wood){
+ if(!outsideOnly&&wood){
   for(const at of [path[1],place(path[2],up,-.18)]){
    part('Обжим кожуха','barrel',.061,.026,ink,at);
    part('Кант обжима','rivet',.062,.004,bronze,place(at,up,.006));

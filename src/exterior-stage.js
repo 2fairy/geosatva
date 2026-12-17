@@ -29,7 +29,14 @@ const v=p=>new T.Vector3(...p);
 function buffer(){return {positions:[],uv:[],edgeIds:[]}}
 function addRail(batch,r,faces=r.solid.surfaces,offset=0){
  const along=v(r.frame.u),side=v(r.frame.side),normal=v(r.frame.n),origin=v(r.a);
+ // The bottom mitres of the TD7 contain slivers below the resolution of
+ // the preview. Filter the Float32 triangle and its pick ID together, as
+ // for the opening. The double-precision cutting surfaces stay intact.
+ const tri=new T.Triangle();
+ const read=(to,p)=>to.set(Math.fround(p[0]),Math.fround(p[1]),Math.fround(p[2]));
  for(const face of faces)for(let k=1;k+1<face.length;k++){
+  read(tri.a,face[0]);read(tri.b,face[k]);read(tri.c,face[k+1]);
+  if(!previewTriangle(tri))continue;
   for(const p of [face[0],face[k],face[k+1]]){
    const q=v(p).sub(origin);batch.positions.push(...p);batch.uv.push(q.dot(along)*.72+offset+r.index*.391,4*(q.dot(side)+q.dot(normal))+r.index*.153);
   }batch.edgeIds.push(r.index)
@@ -205,6 +212,7 @@ export class ExteriorStage extends Stage{
  this.cutaway=on;this.sectionPlane??=new T.Plane();this.r.localClippingEnabled=on;
  this.r.shadowMap.needsUpdate=true;
  const planes=on?[this.sectionPlane]:null;
+ this.shellOutlet?.clip(planes);
  for(const mat of [this.profileMaterial,this.entryProfile,this.roofProfile,...this.roofFills,this.innerTrim,this.interiorPlywood,this.revealBack,this.cassetteBack,this.lining,this.trim,...this.fills,...this.wood,...this.activeWood,...this.seamWood,this.chosen,this.badWood,this.badAxis,this.selectedAxis,this.jointOutline,this.contactMaterial,this.postWood,this.doorWood,this.frameWood,this.entryGlass].filter(Boolean)){mat.clippingPlanes=planes;mat.clipShadows=on}
  this.waterGroup?.traverse(o=>{if(o.material){o.material.clippingPlanes=planes;o.material.needsUpdate=true}});
  this.draw()
@@ -384,6 +392,7 @@ export class ExteriorStage extends Stage{
  }
  show(m,selected,fit=false,keepView=false,glazing=null){
   this.exitInterior();
+  this.shellOutlet?.dispose();
  const previousOrbit=this.siteOrbit;
  const offset=previousOrbit&&this.cam.position.clone().sub(this.controls.target);
  const finishingDeck=this.filled&&!this.deck&&this.model?.strictPanels?.complete===false&&m.strictPanels?.complete;

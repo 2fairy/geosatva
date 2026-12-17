@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f1eb">
+  <meta name="theme-color" content="#ffffff">
   <title>GeoSatva — конструктор купольных домов</title>
   <meta name="description" content="Спроектируйте купол в 3D, подберите интерьер и получите чертежи каркаса в PDF и модель для SketchUp.">
   <script>
@@ -24,7 +24,6 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-2.5 8.5-2 2a4.25 4.25 0 0 1-6-6l3-3a4.25 4.25 0 0 1 4.5-1m-.5-3 2-2a4.25 4.25 0 0 1 6 6l-3 3a4.25 4.25 0 0 1-4.5 1"/></symbol>
@@ -41,36 +40,95 @@
         <a href="#interiors" data-en="Interiors">Интерьеры</a>
         <a href="#scope" data-en="Calculations">Расчёты</a>
       </nav>
-      <a class="editor-link" href="./editor.html"><span data-en="Editor">Редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <a class="editor-link" href="./editor.html"><span data-en="Editor">Редактор</span></a>
       <button id="language" type="button" lang="en" aria-label="English">EN</button>
     </div>
   </header>
-  <main class="page">
-    <section class="intro">
-      <h1><span data-en="3D dome">Конструктор</span> <span data-en="home designer">купольных домов</span></h1>
-      <div class="lead">
-        <p data-en="Choose a shape, place windows and walk through a furnished dome in 3D. Export a preliminary frame analysis, PDF drawings and a SketchUp model.">Выберите форму, расставьте окна и пройдитесь по дому в 3D. Получите предварительный расчёт каркаса, чертежи в PDF и модель для SketchUp.</p>
-        <a class="primary" id="enter" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a href="#scope" class="scope-shortcut" data-en="Calculations">Что входит в расчёт</a>
+  <main>
+    <section class="intro" aria-labelledby="intro-title">
+      <picture class="cover">
+        <source media="(max-width: 720px)" srcset="./assets/stories/open-frame-s.jpg">
+        <img src="./assets/stories/open-frame.jpg" alt="" width="1600" height="900" fetchpriority="high">
+      </picture>
+      <div class="page intro-copy">
+        <h1 id="intro-title"><span data-en="3D dome">Конструктор</span> <span data-en="home designer">купольных домов</span></h1>
+        <div class="lead">
+          <p data-en="Choose a project or design your own dome in 3D. Explore floor plans, material quantities and drawings.">Выберите проект или создайте свой купол в 3D. Изучите планировку, чертежи и расход материалов.</p>
+          <a class="primary" id="enter" href="./editor.html"><span data-en="Open editor">Открыть редактор</span></a>
+          <a href="#selection" class="scope-shortcut" data-en="Explore projects">Выбрать проект</a>
+        </div>
       </div>
     </section>
-    <section class="stories" id="houses" aria-labelledby="houses-title">
+    <section class="page selection" id="selection" aria-labelledby="selected-title">
+      <div class="section-head">
+        <h2 id="selected-title" data-en="Inside the domes">Под сводом</h2>
+        <div class="drawing-mode" role="group" aria-label="Вид макетов" data-label="Model view">
+          <button type="button" aria-pressed="true" data-en="Exterior">Снаружи</button>
+          <button type="button" aria-pressed="false" data-en="Section">В разрезе</button>
+        </div>
+      </div>
+      <div class="studies">
+        <a class="specimen" href="./projects/pair/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-pair.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-pair-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Family home">Дом с детской</strong><small>HD6 Duo · <span data-en="4 residents">4 человека</span></small></span>
+        </a>
+        <a class="specimen" href="./projects/water/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-water.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-water-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Pool and sauna">Бассейн и баня</strong><small>HD8 · <span data-en="8.1 m² sauna">Парная 8,1 м²</span></small></span>
+        </a>
+        <a class="specimen" href="./projects/library/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-library.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-library-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Vaulted reading room">Читальня под сводом</strong><small>ZD8 · <span data-en="4 armchairs">4 кресла</span></small></span>
+        </a>
+        <a class="specimen" href="./projects/glade/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-glade.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-glade-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Home for two">Дом для двоих</strong><small>HD6 · <span data-en="2 residents">2 человека</span></small></span>
+        </a>
+        <a class="specimen" href="./projects/longhall/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-longhall.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-longhall-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Oval gallery">Вытянутая галерея</strong><small>TRIA · <span data-en="11 × 7 m">11 × 7 м</span></small></span>
+        </a>
+        <a class="specimen" href="./projects/film/">
+          <span class="engraving">
+            <img src="./assets/stories/ink-film.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+            <img src="./assets/stories/ink-film-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
+          </span>
+          <span class="caption"><strong data-en="Film greenhouse">Оранжерея под плёнкой</strong><small>HD6 · <span data-en="On the ground">На грунте</span></small></span>
+        </a>
+      </div>
+    </section>
+    <section class="page stories" id="houses" aria-labelledby="houses-title">
       <div class="section-head">
         <h2 id="houses-title" data-en="Homes and domes">Дома и купола</h2>
-        <a href="./editor.html?catalogue=project#group-form"><span data-en="All projects">Все проекты</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a href="./editor.html?catalogue=project#group-form"><span data-en="All projects">Все проекты</span></a>
       </div>
       <div class="filters" role="group" aria-label="Тип конструкции" data-label="Type of structure"></div>
       <div class="spread" id="house-cards"></div>
     </section>
-    <section class="stories" id="interiors" aria-labelledby="interiors-title">
+    <section class="page stories" id="interiors" aria-labelledby="interiors-title">
       <div class="section-head">
         <h2 id="interiors-title" data-en="Interiors">Интерьеры</h2>
-        <a href="./editor.html?catalogue=interior#group-space"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a href="./editor.html?catalogue=interior#group-space"><span data-en="Fit to my dome">В мой купол</span></a>
       </div>
       <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use"></div>
       <div class="spread" id="room-cards"></div>
     </section>
-    <section id="scope" aria-labelledby="scope-title">
+    <section class="page" id="scope" aria-labelledby="scope-title">
       <div>
         <h2 id="scope-title" data-en="What the editor calculates">Что считает редактор</h2>
         <p data-en="The figures are preliminary. Before construction, an engineer needs to check the design for your site.">Расчёты предварительные. Перед строительством инженер должен проверить проект для вашего участка.</p>
@@ -90,26 +148,28 @@
         </details>
         <details>
           <summary><span data-en="Drawings and files">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Download drawings and parts lists in PDF or the structure in SketchUp format. Save the editable project as JSON to continue later. Allow for offcuts, fixings and labour when estimating costs.">Скачайте чертежи и ведомость деталей в PDF или модель конструкции для SketchUp. Чтобы продолжить работу, сохраните проект в JSON. В полную смету ещё нужно включить отходы, крепёж и работы.</p>
+          <p data-en="Each project has an overview, assembly diagrams and a parts list in PDF. A furnished design includes a floor plan. View the GLB model, take the shell into SketchUp or continue editing the JSON project.">У каждого проекта есть паспорт, схемы сборки и ведомость деталей в PDF. Если есть интерьер, к нему приложен план. Объёмную модель можно открыть в формате GLB, корпус — в SketchUp. Файл JSON позволяет продолжить работу в редакторе.</p>
         </details>
       </div>
     </section>
   </main>
   <footer class="page foot">
     <a class="signature" href="#top"><img src="./assets/geosatva.svg" width="140" height="110" alt="Геосатва" loading="lazy"></a>
-    <small data-en="AI visualisations based on editor views. Compare with the 3D model on each project.">Изображения созданы с помощью ИИ по кадрам из редактора. В карточке можно сравнить с 3D-моделью.</small>
-    <a class="primary" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <small data-en="The cover is a concept image. Compare the AI visualisations in each project with the original 3D views.">На обложке — концепция каркаса. В карточках можно сравнить ИИ-визуализации с кадрами из 3D-редактора.</small>
+    <a class="primary" href="./editor.html"><span data-en="Open editor">Открыть редактор</span></a>
   </footer>
 
   <dialog id="story" aria-labelledby="story-title">
     <div class="scene">
       <img class="shot" alt="">
+      <span class="shot-loading" role="status" data-en="Loading image…" hidden>Загружаем кадр…</span>
+      <button type="button" class="lens retry-shot" data-en="Reload image" hidden>Загрузить кадр ещё раз</button>
       <div class="scene-switch lens" role="group" aria-label="Вид" data-label="View">
         <button type="button" data-plate="photo" aria-pressed="true" data-en="Visualisation">Визуализация</button>
         <button type="button" data-plate="model" aria-pressed="false" data-en="3D view">Кадр 3D</button>
       </div>
       <button type="button" aria-label="Закрыть" data-label="Close" class="lens round dismiss" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
-      <button type="button" class="lens other-view" hidden><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V4h12v3M16 17v3H4m5-8h12m-4-4 4 4-4 4"/></svg></button>
+      <button type="button" class="lens other-view" hidden><span></span></button>
       <button type="button" aria-label="Предыдущий" data-label="Previous" class="lens round previous"><svg aria-hidden="true"><use href="#next"/></svg></button>
       <button type="button" aria-label="Следующий" data-label="Next" class="lens round next"><svg aria-hidden="true"><use href="#next"/></svg></button>
     </div>
@@ -122,7 +182,7 @@
       <div class="story-links">
         <button type="button" class="copy-link" aria-label="Скопировать ссылку" data-label="Copy link"><svg aria-hidden="true"><use href="#link"/></svg></button>
         <a id="example"></a>
-        <a id="place" class="primary"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a id="place" class="primary"><span data-en="Fit to my dome">В мой купол</span></a>
       </div>
     </div>
     <div class="share-result" role="status" hidden></div>

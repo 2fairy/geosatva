@@ -26,6 +26,42 @@ test('Sculta uses the same editions, fittings and capacity as the gallery',()=>{
  assert.throws(()=>cli.studyOptions(['hd8','--spaces','0','--fittings=brass']),/fittings/);
 });
 
+test('a short cut at the portal seam keeps both triangles at the Sculta weld precision',()=>{
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0,.001,0,0,0,1,0,0,0,0,0,1,0,0,0,.000004],3));
+ const portal=new T.Mesh(geometry);
+ assert.equal(cli.layer(portal).welded,1);
+ const result=cli.houseLayer('portal',portal);
+ assert.equal(result.triangles,2);
+ assert.equal(result.welded,0);
+ assert.match(result.transform,/scale\(0\.001/);
+ geometry.dispose();portal.material.dispose();
+});
+
+test('combined GLB uses one shell and keeps the floor open over a recessed pool',()=>{
+ const pane=finish=>({userData:{finish}});
+ const stage={group:{},panels:[pane(1),pane(2)],deck:{}};
+ const names=plan=>cli.externalLayers(stage,plan).map(o=>o.name);
+ assert.ok(names().includes('foundation'));
+ assert.ok(names({best:{}}).includes('frame'));
+ const floor=new T.Mesh(new T.PlaneGeometry(10,10).rotateX(-Math.PI/2),new T.MeshBasicMaterial({side:T.DoubleSide}));
+ stage.deck=new T.Group().add(floor);
+ stage.r={shadowMap:{}};
+ const plan={shell:{world:(x,z)=>[x,z]},best:{pool:{sunken:true,
+  outer:Array.from({length:6},(_,i)=>[2*Math.cos(i*Math.PI/3),2*Math.sin(i*Math.PI/3)])}}};
+ const hit=x=>new T.Raycaster(new T.Vector3(x,3,0),new T.Vector3(0,-1,0)).intersectObject(floor).length>0;
+ const source=floor.geometry,undo=cli.presentationFloor(stage,plan);
+ assert.ok(names(plan).includes('foundation'));
+ assert.equal(hit(0),false);
+ assert.equal(hit(3),true);
+ undo();
+ assert.equal(floor.geometry,source);
+ assert.equal(hit(0),true);
+ floor.geometry.dispose();floor.material.dispose();
+ assert.deepEqual(names({canopy:{}}),[]);
+ assert.match(cli.externalLayers(stage,{best:{}}).find(o=>o.name==='glazing').style,/alpha=0\./);
+});
+
 test('material totals distinguish floor projection, sheet faces, seats and loft net',()=>{
  const settings=spaceSettings(projectExample('20').settings);
  const best={upper:true,permanent:4,capacity:5,unplaced:0,podium:{area:1.75},
