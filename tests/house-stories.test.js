@@ -45,7 +45,9 @@ test('All room routes lead with the selected photograph, show the full house, an
   assert.ok(html.includes('sites/series-'+home.id+'.jpg'));
   assert.ok(html.includes('files/'+storyKey(item)+'/shell.svg'));
   assert.ok(html.indexOf('id="structure"')<html.indexOf('sites/series-'));
-  assert.ok(html.indexOf('id="files"')<html.lastIndexOf('?project='+item.id+(roomPath(item.id)!==storyPath(item.id)?'&amp;view=room':'')+'#contact'));
+  assert.ok(html.indexOf('id="files"')<html.lastIndexOf('id="contact"'));
+  assert.ok(html.includes('href="#contact"'));
+  assert.match(html,/href="https:\/\/t\.me\/Bearlove_Gregory"[^>]*>[^<]*@Bearlove_Gregory<\/a>/);
   if(separateCover(home)){
    assert.equal((html.match(/data-outside="/g)||[]).length,1);
    assert.ok(html.includes('href="../'+storyPath(home.id)+'"'));

@@ -57,7 +57,9 @@ async function exported(source){
  assert.ok(page.includes('../../assets/sites/series-'));
  assert.doesNotMatch(page,/data-zoom=|id="enlarge"|Увеличить|room-links/);
  assert.ok(page.includes('../files/'+key+'/shell.svg?v='+version+'"'));
- assert.ok(page.includes('../../?project='+item.id+'#contact'));
+ assert.ok(page.includes('href="#contact"'));
+ assert.ok(page.includes('href="https://t.me/Bearlove_Gregory"'));
+ assert.ok(page.includes('@Bearlove_Gregory</a>'));
  assert.ok(page.includes('../files/'+key+'/section.svg?v='+version+'"'));
  assert.deepEqual([...page.matchAll(/data-system-plate="(\w+)"/g)].map(m=>m[1]),sheets.map(s=>s.kind));
  const modules=[...page.matchAll(/<option value="(М\d+)" data-page="(\d+)"/g)];

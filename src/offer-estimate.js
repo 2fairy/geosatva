@@ -37,24 +37,3 @@ export function priceGuide({family,diameter,layout,build}){
 }
 
 export const localNumber=(n,lang)=>Number(n).toLocaleString({ru:'ru-RU',en:'en-US',es:'es-ES'}[lang],{maximumFractionDigits:2});
-const phrases={
- ru:['Здравствуйте! Хотим обсудить проект Геосатвы.','Назначение','Участок','Количество','Проект','Сборка','Наша оценка аренды одного дома','Вложения','за ночь','загрузка','расходы','ночей за 30 дней','выручка','после расходов','срок возврата','мес.'],
- en:['Hello! I’d like to discuss a GeoSatva project.','Use','Location','Units','Design','Assembly','Our rental estimate for one unit','Investment','per night','occupancy','expenses','nights per 30 days','revenue','after expenses','payback','months'],
- es:['Hola, me gustaría hablar de un proyecto de GeoSatva.','Uso','Ubicación','Unidades','Proyecto','Montaje','Nuestra estimación de alquiler por unidad','Inversión','por noche','ocupación','gastos','noches por 30 días','ingresos','tras gastos','recuperación','meses']
-};
-
-export function projectMessage({region,purpose,count,choice,build,note,link,stay},lang){
- const w=phrases[lang]??phrases.ru;
- const rows=[w[0],...[purpose,region,count,choice,build].map((v,i)=>{
-  const value=String(v??'').trim();
-  return value?w[i+1]+' — '+value:'';
- }),link];
- if(stay){
-  const money=n=>localNumber(n,lang)+' ₽';
-  rows.push(w[6],`${w[7]} ${money(stay.investment)} · ${money(stay.rate)} ${w[8]}`,
-   `${w[9]} ${stay.occupancy}% · ${w[10]} ${stay.opex}% · ${localNumber(stay.nights,lang)} ${w[11]}`,
-   `${w[12]} ${money(stay.revenue)} · ${w[13]} ${money(stay.net)} · ${w[14]} ${stay.months} ${w[15]}`);
- }
- if(note?.trim())rows.push(note.trim());
- return rows.filter(Boolean).join('\n');
-}

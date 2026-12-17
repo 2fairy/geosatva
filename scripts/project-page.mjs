@@ -214,7 +214,6 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
  const from=inside&&!coverFirst?'interiors':'houses',home=storyHome(item.id);
  const path=coverFirst?storyPath(item.id):roomPath(item.id);
  const hero=coverFirst?houseCover(home):'stories/'+item.id+'.jpg';
- const contact='../../?project='+item.id+(path!==storyPath(item.id)?'&amp;view=room':'')+'#contact';
  const next=houseStories[(houseStories.indexOf(home)+1)%houseStories.length];
  const planTitle=empty?['Схема тента','Tent plan']:['Планировка','Floor plan'];
  const title=escape(rooms[item.id][0]),projectName='Геосатва · '+escape(home.code)+' · '+title;
@@ -258,7 +257,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
    <div class="tool-group">
     <a class="primary" id="open-design" href="${projectHref}">${t('Открыть в 3D','Explore in 3D')}</a>
     ${fit?`<a id="fit-design" href="${fit}" hidden>${t('Примерить в редакторе','Try in my dome')}</a>`:''}
-    <a href="${contact}">${t('Обсудить сборку','Discuss assembly')}</a>
+    <a href="#contact">${t('Обсудить сборку','Discuss assembly')}</a>
     <a class="all-files" href="#files">${t('Файлы проекта','Project files')}</a>
    </div>
    <div class="share-project">
@@ -335,7 +334,10 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     <p class="note">${t('PDF на русском. GLB для просмотра, SKP для работы с конструкцией. JSON открывается в редакторе Геосатвы.','PDFs in Russian. View the GLB, inspect the structure in SketchUp or edit the JSON in GeoSatva.')}</p>
    </div>
   </section>
-  <div class="page concluding"><a class="primary" href="${contact}">${t('Обсудить сборку','Discuss assembly')}</a></div>
+  <section id="contact" class="page contact" aria-labelledby="contact-title">
+   <h2 id="contact-title">${t('Обсудить сборку','Discuss assembly')}</h2>
+   <a class="primary" id="telegram" href="https://t.me/Bearlove_Gregory" target="_blank" rel="noopener noreferrer">Telegram · @Bearlove_Gregory</a>
+  </section>
  </main>
  <footer class="page reader-footer">
   <button type="button" data-privacy>${t('Данные и cookie','Data and cookies')}</button>

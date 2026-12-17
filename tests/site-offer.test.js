@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {offerFrom,offerUrl,priceGuide,projectMessage} from '../src/offer-estimate.js';
+import {readFile} from 'node:fs/promises';
+import {offerFrom,offerUrl,priceGuide} from '../src/offer-estimate.js';
 
 test('a size and shape enquiry survives a shared link, with no editor launch or private data',()=>{
  const base='https://2fairy.github.io/geosatva/?region=Krasnodar&project=pair&shape=td6#contact';
@@ -25,21 +26,10 @@ test('only the base has an indicative price, the size scale is an explicit scena
  assert.equal(priceGuide({...input,diameter:9}).high,7000000);
  assert.equal(priceGuide({...input,diameter:9}).middle%50000,0);
 });
-test('a project enquiry preserves a chosen house, quantity and optional rental numbers without quoting an estimated price',()=>{
- const data={region:'  Анапа   ',purpose:'Для себя',count:'2',choice:'Дуо 6',build:'Сборка',note:'Есть вода',link:'https://example.com/projects/pair/'};
- const text=projectMessage(data,'ru');
- assert.match(text,/Анапа/);
- assert.match(text,/2/);
- assert.match(text,/Дуо 6/);
- assert.match(text,/projects\/pair\//);
- assert.doesNotMatch(text,/3[ ,.\u00a0]5|₽|ноч/);
- const stay={investment:3500000,rate:11500,occupancy:60,opex:35,nights:18,revenue:207000,net:134550,months:27};
- const offer=projectMessage({...data,stay},'en');
- assert.match(offer,/60%/);
- assert.match(offer,/35%/);
- assert.match(offer,/27/);
- assert.match(offer,/18/);
- assert.match(offer,/134[, \u00a0]550/);
- assert.doesNotMatch(offer,/undefined|NaN/);
- assert.match(projectMessage({...data,stay},'es'),/noches/);
+test('the contact block works without scripting, fields or a draft',async()=>{
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ const block=html.split('<section id="contact"')[1].split('</section>')[0];
+ assert.equal((block.match(/<a /g)??[]).length,1);
+ assert.match(block,/href="https:\/\/t\.me\/Bearlove_Gregory"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>[^<]*@Bearlove_Gregory<\/a>/);
+ assert.doesNotMatch(block,/<(?:input|form|textarea|button|output)\b|\?text=/);
 });

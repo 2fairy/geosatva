@@ -1,5 +1,5 @@
-import {benchmark,choices,offerFrom,offerUrl,localNumber,priceGuide,projectMessage} from './offer-estimate.js';
-import {rooms,storyHome,storyPath,roomPath} from './house-stories.js';
+import {benchmark,choices,offerFrom,localNumber,priceGuide} from './offer-estimate.js';
+import {storyHome,storyPath} from './house-stories.js';
 import {mountStayCalculator} from './stay-calculator.js';
 
 const one=selector=>document.querySelector(selector);
@@ -21,27 +21,13 @@ const goTo=id=>{
 };
 
 export function mountOffer(initial){
- let lang=initial,project=null;
- // Navigation between albums and sections must leave an unfinished enquiry intact.
- function selectionId(){
-  const url=here();
-  return JSON.stringify([url.searchParams.get('project'),url.searchParams.get('view'),offerFrom(url.searchParams)]);
- }
+ let lang=initial;
+ const selectionId=()=>JSON.stringify(offerFrom(here().searchParams));
  const tr=(...words)=>words[lang==='es'?2:lang==='en'?1:0];
- const frame=one('#selection-form'),request=one('#request-form'),f=request.elements;
- const picked=one('#request-project'),telegram=one('#telegram'),status=one('#send-status');
- const stage=one('#shape-view');
- const directChat='https://t.me/Bearlove_Gregory';
+ const frame=one('#selection-form'),stage=one('#shape-view');
  const read=()=>offerFrom(new URLSearchParams(new FormData(frame)));
  const option=key=>frame.querySelector('input[name="'+key+'"]:checked+span').textContent;
- const describe=()=>project?storyHome(project).code+' · '+tr(...rooms[project]):
-  [option('family'),option('diameter'),option('layout')].join(' · ');
- const stay=mountStayCalculator(one('#economics'),{lang,investment:benchmark,onRequest:()=>{
-  f.withStay.closest('label').hidden=false;
-  f.withStay.checked=true;
-  updateChat();
-  goTo('#contact');
- }});
+ const stay=mountStayCalculator(one('#economics'),{lang,investment:benchmark,onRequest:()=>goTo('#contact')});
 
  function price(n){
   return localNumber(n/1e6,lang);
@@ -86,22 +72,14 @@ export function mountOffer(initial){
    button.onclick=()=>frame.querySelector('[name="diameter"][value="'+diameter+'"]').click();
    return button;
   }));
-  f.note.placeholder=tr('Например, хотим два дома для аренды под Анапой',
-    'For example, we need two rental cabins near Anapa','Por ejemplo, dos casas de alquiler cerca de Anapa');
-  picked.href=project?'./projects/'+(here().searchParams.get('view')==='room'?roomPath(project):storyPath(project)):'#configurator';
-  picked.textContent=describe();
-  updateChat();
  }
  function configure(){
   const url=here(),params=url.searchParams;
   const o=offerFrom(params);
-  const target=params.get('project');
-  project=storyHome(target)?target:null;
   for(const key of Object.keys(choices))frame.elements[key].value=String(o[key]);
   render();
  }
  function apply(){
-  project=null;
   const selection=read(),url=here();
   url.searchParams.delete('project');url.searchParams.delete('view');
   for(const [key,value] of Object.entries(selection))url.searchParams.set(key,value);
@@ -118,43 +96,6 @@ export function mountOffer(initial){
   apply();
   stay.setInvestment(priceGuide(read()).middle);
   goTo('#economics');
- };
- one('#change-selection').onclick=()=>{apply()};
- function message(){
-  return projectMessage({
-   choice:describe(),link:project?picked.href:offerUrl(location.href,read()).href,
-   build:project?null:option('build'),note:f.note.value,stay:f.withStay.checked?stay.summary():null
-  },lang);
- }
- function updateChat(){
-  const url=new URL(directChat);
-  url.searchParams.set('text',message());
-  const long=url.href.length>3800;
-  telegram.href=long?directChat:url.href;
-  status.textContent=long?tr('Длинный текст лучше скопировать и вставить в чат.',
-   'Copy the long message and paste it into the chat.','Copia el texto largo y pégalo en el chat.'):'';
- }
- request.oninput=updateChat;
- request.onsubmit=e=>e.preventDefault();
- one('#economics').addEventListener('input',()=>{
-  f.withStay.closest('label').hidden=false;
-  if(f.withStay.checked)updateChat();
- });
- one('#copy-message').onclick=async()=>{
-  const text=message();
-  try{
-   await navigator.clipboard.writeText(text);
-   status.textContent=tr('Текст скопирован','Copied','Texto copiado');
-  }catch{
-   // Selection fallback does not overwrite what the visitor has typed.
-   const copy=document.createElement('textarea');
-   copy.readOnly=true;
-   copy.value=text;
-   copy.rows=4;
-   status.textContent=tr('Скопируйте выделенный текст','Copy the selected text','Copia el texto seleccionado');
-   status.append(copy);
-   copy.select();
-  }
  };
  let signature=selectionId();
  window.addEventListener('popstate',()=>{

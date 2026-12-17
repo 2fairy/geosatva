@@ -25,9 +25,9 @@ const text={
  host:['Мы не подключаем рекламные cookie и сторонние счётчики. Хостинг GitHub Pages регистрирует IP-адреса посетителей в целях безопасности.',
   'We use no advertising cookies or third-party analytics. GitHub Pages logs visitor IP addresses for security.',
   'No usamos cookies publicitarias ni herramientas de análisis externas. GitHub Pages registra la dirección IP por seguridad.'],
- message:['Текст заявки передаётся в Telegram, когда вы открываете чат по кнопке. Отправку подтверждаете в самом Telegram.',
-  'Opening the chat passes your enquiry to Telegram. You choose whether to send it in Telegram.',
-  'Al abrir el chat, Telegram recibe el borrador. Tú decides si lo envías desde Telegram.'],
+ message:['Кнопка связи открывает чат в Telegram. Сайт не передаёт в чат данные проекта или расчёта.',
+  'The contact button opens a Telegram chat. The site does not send your design or estimate to the chat.',
+  'El botón de contacto abre un chat de Telegram. El sitio no envía al chat los datos del proyecto ni del cálculo.'],
  more:['Подробнее','Details','Detalles'],ok:['Понятно','Got it','Entendido'],close:['Закрыть','Close','Cerrar']
 };
 

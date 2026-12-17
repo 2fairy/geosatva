@@ -153,7 +153,7 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .file{display:flex;flex-direction:column;justify-content:center;background:var(--quiet);border-radius:8px;min-height:92px;margin-top:10px;padding:16px 21px;gap:5px}
 .file>span{font-size:clamp(16px,1.34vw,21px);line-height:1.26;letter-spacing:-.025em;font-weight:660}
 .file-grid .note{grid-column:1/-1}
-.concluding{margin-top:calc(var(--section)*.65);display:flex;justify-content:center}
+.reader .contact{margin-top:calc(var(--section)*.65)}
 .reader-footer{margin-top:var(--section);padding-bottom:52px;flex-wrap:wrap}
 .reader-footer [data-privacy]{order:1}
 .reader-footer .next-project{order:2}

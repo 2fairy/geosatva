@@ -8,6 +8,7 @@ import {exampleProjects} from '../src/space-use.js';
 import {programmeModel} from '../src/space-program-model.js';
 import {setGardenLift} from '../src/space-garden-model.js';
 import {rect,strip,intersects} from '../src/space-footprint.js';
+import {circleHitsPolygon} from '../src/space-contours.js';
 import {movingFloor} from '../src/space-activities.js';
 
 const eps=2e-6;
@@ -70,7 +71,17 @@ function inspect(plan,t){
  try{
   assert.ok(rig);
   scene.updateMatrixWorld(true);
-  vertices(scene,p=>{margin=Math.min(margin,gap(p))});
+  for(const group of scene.children){
+   if(group.userData.kind==='public-wc'){
+    // The fitted return follows the belly of the wall above the floor.
+    // The first vertical ray hit there is the lower skin, not the roof.
+    // Check the whole WC against the lining at each vertex's own height.
+    vertices(group,({x,y,z})=>{
+     const ring=plan.bands.profile.clear(y,y);
+     assert.ok(circleHitsPolygon(ring,x,z,eps**2),'WC outside lining '+[x,y,z]);
+    });
+   }else vertices(group,p=>{margin=Math.min(margin,gap(p))});
+  }
   const zones=scene.children.filter(o=>o!==rig).map(group=>{
    const box=new T.Box3(),inverse=group.matrixWorld.clone().invert();
    vertices(group,p=>box.expandByPoint(p.applyMatrix4(inverse)));
@@ -158,7 +169,7 @@ function inspect(plan,t){
    setGardenLift(rig,0);
    close(plants.position.y,q.bottom);
   }
-  t.diagnostic(g.trays.length+' lifts, minimum skin gap '+Math.floor(margin*1000)+' mm');
+  t.diagnostic(g.trays.length+' lifts, minimum freestanding skin gap '+Math.floor(margin*1000)+' mm');
   if(service.length)t.diagnostic('Temporary secondary restrictions [lift, stranded m²] '+JSON.stringify(service));
  }finally{
   scene.traverse(o=>{if(o.isMesh){o.dispose?.();o.geometry.dispose();o.material.dispose()}});

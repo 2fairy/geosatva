@@ -67,6 +67,11 @@ h1 span{display:block}
  min-height:52px;padding:0 27px;background:var(--ink);color:var(--paper);
  border-radius:28px;font-size:15px;font-weight:690;letter-spacing:-.02em
 }
+.contact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:var(--column-gap)}
+.contact .primary{justify-self:start;max-width:100%;text-align:center;overflow-wrap:anywhere}
+@media(max-width:770px){
+ .contact{grid-template-columns:1fr;gap:20px}
+}
 .scope-shortcut{font-size:15px}
 .selection,.stories,#scope{padding-top:clamp(72px,7vw,128px);scroll-margin-top:calc(20px - clamp(72px,7vw,128px))}
 .drawing-mode,.filters{
