@@ -45,6 +45,8 @@ for(const id of ['15','20'])test('podium #'+id+' uses the same built modules in 
  assert.doesNotMatch(en,/[а-яё]/i);
  assert.ok(sheet.includes(Math.round((pitch-.003)*1000)+' × 884 × 158'));
  assert.ok(sheet.includes('750 × 432'));
+ assert.ok(sheet.includes('Верх +802')&&sheet.includes('Ось +790'));
+ assert.equal((sheet.match(/>\+532<\/text>/g)??[]).length,2);
  const scale=1600/297*1000/Number(sheet.match(/1:(\d+)/)[1]);
  const units=[...sheet.matchAll(/data-(base|leaf)="\d+" points="([^"]+)"/g)];
  assert.equal(units.filter(u=>u[1]==='base').length,3);
@@ -76,9 +78,10 @@ for(const id of ['15','20'])test('podium #'+id+' uses the same built modules in 
   }
   for(const [i,o] of get('podium · leaf').entries()){
    const d=.552-i*.432;
-   checkSolid(o,sofaBox(s,-.375,.375,d-.432,d),.513,.537);
+   checkSolid(o,sofaBox(s,-.375,.375,d-.432,d),.778,.802);
   }
-  for(const o of parts)if(bounds(o).max.y>.54)assert.equal(o.name,'podium · mount');
+  for(const o of get('podium · cell'))close(bounds(o).max.y,.532);
+  for(const o of parts)if(bounds(o).max.y>.803)assert.equal(o.name,'podium · mount');
  }finally{assembly.dispose()}
  if(id==='15'){
   const heat=(boiler,device,underfloor)=>draw({...p,best:{...c,boiler:device,flue:null},

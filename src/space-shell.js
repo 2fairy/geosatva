@@ -25,7 +25,7 @@ export function studyShell(plan,surfaces,full=false){
   const window=plan.glass.has(key);
   const inset=ring.map(p=>new T.Vector3(...p).lerp(center,window?.063:.007).toArray());
   const color=new T.Color(finish?.wall.color??(capsule(plan)?0xd8bc94:0xc69e77)).multiplyScalar(1+Math.sin(index++*23)*(finish?.variation??.055));
-  const joint=new T.Color((window?finish?.frame.color:finish?.joint)??(window?0x473b32:0x624935));
+  const joint=new T.Color((window?finish?.frame?.color:finish?.joint)??(window?0x473b32:0x624935));
   for(let i=0;i<ring.length;i++){
    const j=(i+1)%ring.length;
    solid.push(...ring[i],...ring[j],...inset[j],...ring[i],...inset[j],...inset[i]);

@@ -1,5 +1,6 @@
 // Coordinates in the plan are metres, [x, z]. Transform points instead
 // of the SVG group so labels and pictograms remain upright in both domes.
+import {activityRole} from './space-use.js';
 import {byLounger} from './space-lounger-plan.js';
 import {saunaGeometry} from './space-sauna-plan.js';
 
@@ -28,6 +29,7 @@ function glyph([x,z],path,color,side){
 }
 
 function approach(item,map){
+ if(item.via&&item.approach)return '<g data-approach="">'+dryPath([[0,0],item.via,item.approach].map(map),item.route.w)+'</g>';
  const route=item.route;
  if(!route?.shape||!item.approach)return '';
  const [a,b]=route.shape;
@@ -111,15 +113,16 @@ export function activityShapes(room,t,map=local){
   }
   if(!Object.hasOwn(symbols,purpose))continue;
   const [color,ru,en,path]=symbols[purpose],name=t(ru,en);
-  const wall=kind==='wall',title=wall?t('Полка','Shelf')+' · '+name:name;
+  const role=activityRole(item.role,t);
+  const wall=kind==='wall',title=role||(wall?t('Полка','Shelf')+' · '+name:name);
   const [x,z]=map([item.x,item.z]),span=Math.min(item.w,item.d);
-  const show=!wall&&!named.has(purpose);
+  const show=role||!wall&&!named.has(purpose);
   body+='<g data-kind="'+(wall?'wall':'station')+'" data-purpose="'+purpose+'"><title>'+escape(title)+'</title>';
   body+=polygon(p,color,wall?.26:.18,.025);
   if(wall)body+=line([p[2],p[3]],color,.045);
   body+=glyph([x,z-(show?.12:0)],path,color,wall?.26:.33);
   if(show){
-   body+=label([x,z+.155],name,color,Math.min(.2,span/(.7*name.length)));
+   body+=label([x,z+.155],title,color,Math.min(.2,item.w/(.7*title.length)));
    named.add(purpose);
   }
   body+='</g>';

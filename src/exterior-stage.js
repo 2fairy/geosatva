@@ -867,7 +867,15 @@ export class ExteriorStage extends Stage{
  const m=this.model;if(!m)return;const c=this.controls,ctr=m.bounds.map(([a,b])=>(a+b)/2),target=v(ctr);target.y*=.59;
  const elevated=this.filled&&this.deck;
  if(elevated)target.y+=deckGround*.56;
- const dir=reset?(this.mode==='plan'?new T.Vector3(0,1,.001):m.hd6Scale?new T.Vector3(-1.65,.57,1):new T.Vector3(.48,elevated ? .135 : .33,1)):this.cam.position.clone().sub(c.target);dir.normalize();
+ // In a paired shell the entrance can be on either side of the valley.
+ // Show its face on the first orbit. A subsequent edit keeps the user's orbit.
+ const paired=this.entryPreview&&m.system==='hexa'&&m.parts.length===2&&m.faces.some(f=>f.hd6Joint);
+ const yaw=paired?this.entryPreview.rotation.y*.7:0;
+ const dir=!reset?this.cam.position.clone().sub(c.target):
+  this.mode==='plan'?new T.Vector3(0,1,.001):
+  paired?new T.Vector3(Math.sin(yaw),elevated?.145:.33,Math.cos(yaw)):
+  m.hd6Scale?new T.Vector3(-1.65,.57,1):new T.Vector3(.48,elevated?.135:.33,1);
+ dir.normalize();
  c.target.copy(target);this.cam.position.copy(target).addScaledVector(dir,14);this.cam.lookAt(target);this.cam.updateMatrixWorld();
  const right=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,0),up=new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld,1),y=Math.tan(this.cam.fov*Math.PI/360);
  let d=1;

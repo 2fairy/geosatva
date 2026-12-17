@@ -80,14 +80,12 @@ export function galleyReveal(root,l,r,s,z){
   const top=1.406+height/2,base=.901;
   facePlate(root,name,color,x,(top+base)/2,z+depth,width,top-base,radius,d,thickness,glow,true);
  };
- rim('Обкладка кухни',ash,.583,w-.006,1.067,.181,.074,.008);
- rim('Свет в откосе',light,.588,w-.115,.958,.128,.009,.002,true);
- rim('Теневой шов',ink,.591,w-.015,1.06,.178,.055,.004);
- rim('Портал кухни',paper,.5965,w-.02,1.055,.176,.045,.006);
- const tx=x+s*(w/2-.157);
- facePlate(root,'Панель выключателей',ink,tx,2.008,z+.5985,.226,.069,.034,.001);
- for(const i of [-1,0,1])facePlate(root,'Выключатель',i===1?vermillion:paper,
-  tx+i*.06,2.008,z+.5995,.029,.029,.014,.0008);
+ // Concentric CNC cuts. Keep the end grain and the light slot visible
+ // without a second bulky frame over the upper corners of the worktop.
+ rim('Обкладка кухни',ash,.583,w-.006,1.067,.084,.043,.008);
+ rim('Свет в откосе',light,.588,w-.076,.997,.049,.006,.002,true);
+ rim('Теневой шов',ink,.591,w-.015,1.058,.0795,.031,.004);
+ rim('Портал кухни',paper,.5965,w-.02,1.053,.077,.025,.006);
 }
 
 // No line of sight into the wet room. Ribbed diffuser, not glazing.

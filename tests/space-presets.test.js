@@ -60,7 +60,7 @@ test('net, sheet panels and night storage all use the fitted family plan, also a
  assert.equal(room.bases.filter(b=>b.outline.length===5).length,2);
  for(const b of room.bases)assert.ok(Math.abs(area(b.outline)-b.area)<1e-6);
  const stock=podiumStock(p);
- assert.deepEqual(stock.levels.map(q=>Math.round(q*1000)),[158,288,382]);
+ assert.deepEqual(stock.levels.map(q=>Math.round(q*1000)),[158,532,532]);
  assert.ok(Math.abs(stock.rows.filter(q=>['lid','cutLid'].includes(q.key)).reduce((n,r)=>n+r.area,0)-c.podium.area)<1e-5);
  const csv=assemblyCSV(p),restored=restoreStudy(structuredClone(packStudy(p)));
  assert.equal(csv,assemblyCSV(restored));

@@ -223,7 +223,8 @@ function leaf(q,{l,r,handle}){
  for(const face of [-1,1]){
   const x=handle;
   for(const t of [.876,1.17])metal(brass,x,t,face*.023,.022,.021,.032);
-  k.part('stock',oak,x,1.023,face*.04,.028,.366,.012);
+  if(q.section)k.part('stock',brass,x,1.023,face*.04,.028,.366,.012,0,0,0,'metal');
+  else k.part('stock',oak,x,1.023,face*.04,.028,.366,.012);
   for(const t of [.767,1.386])metal(0xe8ddc8,center,t,face*.007,q.section?.126:w-.046,.006,.001);
  }
  const root=finish(k);
@@ -249,7 +250,7 @@ export function saunaModule(s,glass){
  const q=saunaLocal(s),k=props('Обшивка и оснащение парной');
  const built=q.section?builtSauna(q,glass):null;
  const roof=built?.roof??envelope(k,q),benches=built?.root??seating(k,q),heater=appliance(k,q);
- details(k,q);
+ if(!q.section?.paired)details(k,q);
  const root=new T.Group();
  root.name='Парная';
  root.add(finish(k),roof,benches,heater);

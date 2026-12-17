@@ -192,7 +192,10 @@ function shelf({board,steel,edge,pot},l,r){
   const u=r-.067-i*.108,h=.109+.019*(i%2);
   pot([0xbb8b59,0xc79962,0xa1714b][i],u,1.412+h/2,.112,.041,h);
   pot(0x63422d,u,1.419+h,.112,.043,.014);
-  board(cream,u,1.468,.153,.045,.025,.003);
+  const tagY=1.462+(i===1?.01:0),tilt=[-.056,.032,.087][i];
+  board(cream,u,tagY,.153,.048,.025,.003,0,0,tilt);
+  board([0x815e41,0x697453,0x963c1c][i],u-.012,tagY,.1549,.008,.015,.0007,0,0,tilt);
+  for(const a of [-1,1])board(dark,u+.006,tagY+.003*a,.1549,a<0?.012:.018,.0014,.0007,0,0,tilt);
  }
  const count=Math.min(4,Math.floor((w-.33)/.185));
  for(let i=0;i<count;i++){

@@ -28,6 +28,12 @@ export function bronzeGlass(){
 export function mill(name,finish){
  const geometry=component('stem'),p=geometry.attributes.position;
  const pos=[],col=[],grain=finish==='WOOD'?[]:null;
+ // Each complete rail includes all its curved segments. Leave visual
+ // patches and runs with open ends batched as before.
+ const cuts=[];
+ function mark(start){
+  if(start===(cuts.at(-1)??0)&&pos.length/3>start)cuts.push(pos.length/3);
+ }
  const index=Array.from({length:p.count},(_,i)=>(p.getX(i)>0?4:0)+(p.getY(i)>0?2:0)+(p.getZ(i)>0?1:0));
  function triangle(a,b,c,tint,cut){
   const n=cross(vector(a,b),vector(a,c));
@@ -62,7 +68,7 @@ export function mill(name,finish){
   // Develop each rail once, including all its mitres. The long axis
   // is arclength along its centre. Unwrap the section at the back edge.
   const centre=r=>mix(r[0],r[3],.5);
-  const u=pos.length*.02317%1;
+  const u=pos.length*.02317%1,start=pos.length/3;
   let v=u*.57;
   function mapping(r){
    const w=norm(vector(r[0],r[1])),h=norm(vector(r[0],r[2]));
@@ -79,6 +85,7 @@ export function mill(name,finish){
    }
    blank(a,b,tint,first&&i===1,last&&i===rows.length-1,cut);
   }
+  if(first&&last)mark(start);
  }
  function rail(path,w,d,tint,normal=up){
   const rows=path.map((p,i)=>{
@@ -101,7 +108,7 @@ export function mill(name,finish){
   }
  }
  function slab(shape,lo,hi,tint){
-  const p=shape.map(([x,z])=>new T.Vector2(x,z));
+  const start=pos.length/3,p=shape.map(([x,z])=>new T.Vector2(x,z));
   const v=(i,y)=>[p[i].x,y,p[i].y];
   for(const [a,b,c] of T.ShapeUtils.triangulateShape(p,[])){
    triangle(v(a,hi),v(c,hi),v(b,hi),tint);
@@ -112,6 +119,7 @@ export function mill(name,finish){
    const j=(i+1)%p.length,[a,b]=reverse?[j,i]:[i,j];
    triangle(v(a,lo),v(a,hi),v(b,lo),tint);triangle(v(b,lo),v(a,hi),v(b,hi),tint);
   }
+  mark(start);
  }
  function build(root){
   if(!pos.length){geometry.dispose();return}
@@ -130,6 +138,7 @@ export function mill(name,finish){
    geometry.setAttribute('uv',new T.Float32BufferAttribute(grain,2));
    geometry.userData.grainUV=true;
   }else geometry.deleteAttribute('uv');
+  if(cuts.length>1&&cuts.at(-1)===pos.length/3)geometry.userData.scultaCuts=cuts;
   geometry.name='Sculta · stem · '+name;
   const mesh=new T.Mesh(geometry,material);
   mesh.name=name;mesh.userData.finish=finish;mesh.userData.skipDensity=true;

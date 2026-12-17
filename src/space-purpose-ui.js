@@ -31,6 +31,7 @@ export function purposePanel({t,plan,opt,select,mixing}){
   ['panels',t('Панели','Panels')],['canvas',t('Тент · ткань','Tent · canvas')],['film',t('Тент · плёнка','Tent · film')]]);
  if(opt.purpose==='pool'){
   primary+=select(t('Чаша','Basin'),'poolMode',Object.entries(poolModes).map(([id,label])=>[id,t(...label)]));
+  if(opt.poolMode!=='plunge')primary+=select(t('Глубина воды','Water depth'),'poolDepth',[[.91,t('91 см','91 cm')],[1.26,t('126 см','126 cm')]]);
   cover='<p>'+t('Только панели. Для влажного зала нужны расчёт ограждений, осушение и вентиляция.',
     'Panels only. Moisture control, ventilation and envelope design are required.')+'</p>';
  }

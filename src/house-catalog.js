@@ -15,7 +15,7 @@ export function collection(system='hexa'){
  if(system==='hexa')rows.push(['gallery11','HD6 L',null],['twins','HD6 Duo',null]);
  return rows;
 }
-export function catalogDesign(id,system='hexa'){
+export function catalogDesign(id,system='hexa',savedRoot){
  const step=collection(system).find(row=>row[0]===id)?.[2];
  if(step)return volumeDesign(system,step);
  if(!designs.some(d=>d[0]===id))return volumeDesign(system,4);
@@ -30,12 +30,28 @@ export function catalogDesign(id,system='hexa'){
   return {...c,system,design:id,productionGrid:true,hd6Pair:true,strictPanels:true,autoSkirt:true,skirtHeight:.403,
    accessories:makeDesign('hd6').accessories};
  }
- const c=makeDesign(id,system);
+ const c=makeDesign(id,system,savedRoot);
  c.productionGrid=true;
  if(c.nodes.length===1&&system==='hexa'){
   c.maxCellArea=panelLimit;
  }
  return c;
+}
+
+// The catalogue shows a raised terrace. Give it a way down in both the
+// editor and Sculta without changing saved projects or custom entrances.
+function withAccess(design,family=false){
+ if(!design?.accessories)return design;
+ const accessories={...design.accessories,approach:'stairs'};
+ // On the HD6 pair the shared seam is not a suitable jamb. Select the
+ // adjacent whole bay with a shallow reveal and the two balanced sidelights.
+ if(family)Object.assign(accessories,{position:.9,openingWidth:1.1,openingHeight:2.1,canopyWidth:1.56,canopyRun:.48});
+ return {...design,accessories};
+}
+export function exampleDesign({id,system,settings}){
+ const design=catalogDesign(id,system);
+ return (settings.cover??'panels')==='panels'
+  ?withAccess(design,id==='twins'&&settings.second==='kids'):design;
 }
 
 // Compound layouts have their own fitted seam grids. The single-dome
@@ -46,10 +62,10 @@ export function linkedShape(key){
  if(compound){
   const c=makeDesign(...compound);
   c.accessories=makeDesign('hd6').accessories;
-  return c;
+  return withAccess(c);
  }
  const system=['tria','zome'].find(s=>collection(s).some(([id])=>id===key));
- return system?catalogDesign(key,system):null;
+ return system?withAccess(catalogDesign(key,system)):null;
 }
 
 export const gridLimit=c=>c.productionGrid&&c.maxCellArea==null?panelLimit:areaSetting(c.maxCellArea);
@@ -57,11 +73,11 @@ export function switchCollection(c,system){
  const step=seriesStep(c);
  if(step)return {...volumeDesign(system,step),accessories:c.accessories,stock:c.stock,glassBySystem:c.glassBySystem,serviceHeight:c.serviceHeight,autoSkirt:c.autoSkirt};
  const previous=c.system??'hexa';
- const source=designs.some(([id])=>id===c.design)&&(c.productionGrid?catalogDesign:makeDesign)(c.design,previous);
+ const source=designs.some(([id])=>id===c.design)&&(c.productionGrid?catalogDesign:makeDesign)(c.design,previous,c.nodes[0]);
  if(source&&previous==='hexa'&&c.nodes.some(n=>n.compoundAligned))alignCompound(source,layout(source));
  const standard=source&&c.design===source.design&&c.nodes.length===source.nodes.length&&
   c.maxCellArea===source.maxCellArea&&c.skirtHeight===source.skirtHeight&&!c.cutHeight&&!c.customGrid&&
-  c.nodes.every((n,i)=>['w','l','h','depth','offset','bearing','dir','extendMiddle','systemMiddle','frontBay','fixedYaw','parent','parentFace','childFace','shiftX','shiftZ','fitGrid','roofSlope','fixedMirror'].every(k=>n[k]===source.nodes[i][k]));
+  c.nodes.every((n,i)=>['id','w','l','h','depth','offset','bearing','dir','reflectFrom','extendMiddle','systemMiddle','triaProfile','fittedArches','frontBay','fixedYaw','parent','parentFace','childFace','shiftX','shiftZ','fitGrid','roofSlope','fixedMirror'].every(k=>n[k]===source.nodes[i][k]));
  if(!standard){
   adaptGallerySystem(c,system);
   if(!collection(system).some(d=>d[0]===c.design))delete c.design;

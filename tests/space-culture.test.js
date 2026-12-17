@@ -75,3 +75,8 @@ for(const purpose of purposes)for(const kind of Object.keys(range))for(const sty
   assert.notDeepEqual(first,profile({...item,index:2}));
  });
 }
+
+test('two-sided atlas island fits its low reservation, including both reading lamps',()=>{
+ for(const seed of [0,3,155])measure({purpose:'library',kind:'wall',role:'atlas',
+  w:2.66,d:1.14,h:1.38,style:'timber',index:0,seed});
+});

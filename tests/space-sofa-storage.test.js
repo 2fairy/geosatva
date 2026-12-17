@@ -99,6 +99,9 @@ for(const cinema of [false,true])test('HD6 · opening covers behind '+(cinema?'c
   const glass={key:'new window',p:[[l,.37,a],[r,.77,a],[r,.54,b]]};
   assert.equal(podiumSupport({...plan,glass:new Set([glass.key]),
    shell:{...plan.shell,triangles:[...plan.shell.triangles,glass]}}),false);
+  const high={...glass,p:[[l,1.16,a],[r,1.24,a],[r,1.19,b]]};
+  assert.equal(podiumSupport({...plan,glass:new Set([high.key]),
+   shell:{...plan.shell,triangles:[...plan.shell.triangles,high]}}),false,'raised folded leaf must clear glazing');
   base.traverse(o=>{o.geometry?.dispose();o.material?.dispose();o.dispose?.()});
   assert.ok(!living.getObjectByName('Зеркальная вставка'));
   if(!cinema){

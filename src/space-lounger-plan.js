@@ -104,10 +104,14 @@ export function furnishPool(plan,q,paths,sweep){
  if(pool.parts.stairs)contours.push(pool.parts.stairs.shape);
  const band=plan.bands.profile.clear(0,1.18);
  if(!band.length)return;
- const sign=sauna?q.side:(q.seed%2===0?-1:1);
+ const sign=sauna||!pool.sunken?q.side:(q.seed%2===0?-1:1);
  // Start along the back of the pool. Try the other two dry sides when
  // widening the cabin or selecting a different passage closes that bay.
- const degrees=[0,60,-60,120,-120,15,-15,30,-30,45,-45,75,-75,90,-90,105,-105,135,-135];
+ // In the small room the near edge of a centred lounger can be hidden
+ // behind the raised tub. Try the rear bay visible across its dry side.
+ const degrees=pool.sunken?[0,60,-60,120,-120,15,-15,30,-30,45,-45]:
+  [-15,0,-30,-45,-60,15,30,45,60,120,-120];
+ degrees.push(75,-75,90,-90,105,-105,135,-135);
  for(const width of [.695,.64])for(const a of degrees){
   const seat=envelope(band,a*sign*Math.PI/180,width);
   if(!seat)continue;

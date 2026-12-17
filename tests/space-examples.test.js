@@ -99,8 +99,9 @@ test('finishes in adjoining rooms follow one project without overwriting separat
 });
 
 test('studio and gallery links resolve complete projects, including the faceting and camera',()=>{
+ for(const id of ['12','13'])assert.equal(projectExample(id).camera,'annex');
  for(const [number,id,system,purpose,camera] of [
-  ['24','td7','tria','music','use-music'],['25','td5','tria','work','entry'],
+  ['24','td7','tria','music','entry'],['25','td5','tria','work','entry'],
   ['26','zd8','zome','library','entry'],['27','gallery11','tria','yoga','entry'],
   ['28','td7','tria','garden','entry']
  ]){

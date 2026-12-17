@@ -84,6 +84,25 @@ function routes(plan,dry,s,side,x,z,r){
  return paths;
 }
 
+// Keep the chosen bowl and its landing fixed. Where the dome is wide
+// enough, centre the two end bays about the radial door axis and use the
+// space behind the minimum dry aisle. No widening at the cost of a path.
+function pairedCabin(plan,s,side,x,dry,choice,radius,sweep){
+ if(!s||radius<4.05)return;
+ const {r,z}=choice,{u,v,d,h,yaw,clear,outward,normal}=s;
+ const point=t=>[-v*t,-u*t];
+ const pose=rect(...point(normal+d/2),Math.min(4.4,Math.round(20.8*radius)/20),d,yaw);
+ const room=fitSauna(plan,{...pose,h,clear,outward,normal,paired:true,
+  door:point(normal),approach:point(normal-.65)});
+ if(!room||plan.link?.blocks(room.box))return;
+ const paths=routes(plan,dry,room,side,x,z,r);
+ if(!paths)return;
+ const outer=sides.map(([a,b])=>[x+a*r,z+b*r]);
+ const walk=sweep({occupied:[],shapes:[outer,room.shape]});
+ if(walk.unusable||walk.stranded||walk.enclosed||walk.reachable<=.9)return;
+ return {s:room,walk,paths};
+}
+
 export function bathhouseCandidates(plan,settings,sweep,geometry){
  const sauna=settings.poolMode==='sauna',random=activitySeed(settings.seed,65);
  const side0=random()<.5?1:-1,{width,bands}=plan;
@@ -121,17 +140,17 @@ export function bathhouseCandidates(plan,settings,sweep,geometry){
  }
  positions.sort((a,b)=>b.r-a.r||a.tie-b.tie);
  const out=[],tested=[];
- for(const {r:max,x,side,s,dry} of positions){
+ for(const {r:max,x,side,s:compact,dry} of positions){
   if(out.length>=3&&max<=out[2].q.pool.diameter/2)break;
   if(tested.some(t=>Math.abs(t.x-x)<.055&&Math.abs(t.front-dry.front)<.18))continue;
   tested.push({x,front:dry.front});
   const sample=r=>{
    const z=dry.front-k*r;
    if(plan.link?.blocks([x-r,x+r,dry.front-2*k*r,dry.front]))return;
-   const paths=routes(plan,dry,s,side,x,z,r);
+   const paths=routes(plan,dry,compact,side,x,z,r);
    if(!paths)return;
    const outer=sides.map(([a,b])=>[x+a*r,z+b*r]);
-   const walk=sweep({occupied:[],shapes:s?[outer,s.shape]:[outer]});
+   const walk=sweep({occupied:[],shapes:compact?[outer,compact.shape]:[outer]});
    if(!walk.unusable&&walk.reachable>.9)return {walk,r,z,paths};
   };
   let choice=sample(max);
@@ -146,15 +165,21 @@ export function bathhouseCandidates(plan,settings,sweep,geometry){
     if(next){lo=mid;choice=next}else hi=mid;
    }
   }
-  const {walk,r,z,paths}=choice,bounds=rect(x,z,2*r,2*k*r);
+  const {r,z}=choice,bounds=rect(x,z,2*r,2*k*r);
+  const {s,walk,paths}=pairedCabin(plan,compact,side,x,dry,choice,radius,sweep)??{...choice,s:compact};
   const innerWidth=Math.min(1.45,r-basin.rim/k-.074);
   if(innerWidth<width)continue;
-  const pool=geometry(x,z,r,{...basin,mode:settings.poolMode,innerWidth});
+  // Preserve perimeter, coping and waterline. The deeper variant has
+  // two more submerged treads and keeps the seats at the original level.
+  const deep=settings.poolDepth===1.26;
+  const base=deep?basin.water-settings.poolDepth:basin.base;
+  const pool=geometry(x,z,r,{...basin,base,bottom:base-.048,
+   innerCount:deep?6:basin.innerCount,mode:settings.poolMode,innerWidth});
   pool.landing=dry.apron.shape;
   const [u,lobby]=dry.lobby;
   const v=s?lobby+.57*(plan.entry[1]-lobby):lobby;
   const head=plan.shell?.ceiling?.([u-.05,u+.05,v-.05,v+.05])??2;
-  // Keep the full timber arch in the first view, including the point
+  // Keep the full ceramic screen in the first view, including the point
   // where it joins the dome. A basin without a sauna uses a higher eye.
   pool.view={eye:[u,Math.min(s?1.535:2.42,head-.155),v],
    target:[s?.473*x+.527*s.door[0]:x,s?1.54:.045,z-.96],fov:s?81:84};

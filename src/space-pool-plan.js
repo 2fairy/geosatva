@@ -123,6 +123,10 @@ function selectPool(plan,settings,choices){
   if(!seat)continue;
   c.paths.push(seat.path);
   c.lounger=q.lounger=seat.seat;
+  if(!q.pool.sunken){
+   const [x,z]=q.pool.center,[u,v]=seat.seat.centre;
+   q.pool.view.target=[x+.26*(u-x),.69,z+.16*(v-z)];
+  }
   c.walk=seat.walk;
   c.openArea=c.walk.reachable+c.walk.pockets;
   c.score=c.walk.reachable*.032-c.walk.pockets*.07;

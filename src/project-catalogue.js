@@ -13,7 +13,7 @@ export function interiorSettings(current,sample){
  if(!suitsCover(sample,current.cover))return null;
  const template=spaceSettings(sample);
  const next={...changeStyle(current,template.style)};
- for(const key of ['purpose','mix','poolMode','places','screens','seed','variant',
+ for(const key of ['purpose','mix','poolMode','poolDepth','places','screens','seed','variant',
                    'loungeMode','railMode','storageMode','sofaTone','second','bath','cinema']){
   next[key]=template[key];
  }

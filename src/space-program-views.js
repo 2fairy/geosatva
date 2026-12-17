@@ -1,6 +1,6 @@
 import {loungerView} from './space-lounger-plan.js';
 import {saunaGeometry,saunaView} from './space-sauna-plan.js';
-import {purposes} from './space-use.js';
+import {purposes,activityRole} from './space-use.js';
 
 export function islandPose(plan,annex,index=0,layer){
  const room=annex?plan.annex:plan;
@@ -59,7 +59,11 @@ export function programmeViews(plan,t=(ru)=>ru){
  if(c.activity){
   const [x,z]=plan.entry,r=Math.max(...plan.shell.floor.map(([u,v])=>Math.hypot(u,v)));
   const main=c.items.find(q=>q.kind==='station');
-  add('entry',t('Вход','Entry'),[x,1.52,z],[0,c.gantry?1.99:1.07,0],80,[x,.07,z]);
+  const studio=c.items.some(q=>q.role==='console');
+  const library=c.items.some(q=>q.role==='atlas');
+  const hall=plan.settings.purpose==='yoga'&&plan.settings.places>4;
+  add('entry',t('Вход','Entry'),[x,1.52,z],[0,c.gantry?1.99:hall?1.82:studio||library?1.33:1.07,0],hall?84:studio?87:library?71:80,[x,.07,z]);
+  if(studio||library)views.entry.aspect=1.5;
   if(main?.pool){
    const [u,v]=main.approach,[a,b]=main.pool.center;
    if(main.pool.sunken){
@@ -89,8 +93,10 @@ export function programmeViews(plan,t=(ru)=>ru){
    add(annex?'annex-bridges':'bridges',t('Мосты','Bridges'),eye,target,fov,map([0,room.best.gantry.height,0]));
   }
   for(const q of room.best?.items??[]){
-   if(q.kind!=='station')continue;
-   const id=(annex?'annex-':'use-')+q.purpose;
+   const title=activityRole(q.role,t);
+   if(q.kind!=='station'&&!title)continue;
+   const subject=title&&q.role!=='console'?q.role:q.purpose;
+   const id=(annex?'annex-':'use-')+subject;
    if(views[id])continue;
    if(q.pool){
     const {eye,target,fov}=q.pool.view;
@@ -122,7 +128,21 @@ export function programmeViews(plan,t=(ru)=>ru){
    const [u,v]=q.approach??[0,0],low=q.low||q.purpose==='tea';
    const eye=near?[u,low?1.12:1.35,v]:[u*.26,low?1.16:1.4,v*.26];
    const aim=[q.x,low?q.h*.55:q.h*.48,q.z];
-   add(id,t(...purposes[q.purpose]),map(eye),map(aim),near?91:65,map([q.x,Math.min(1.35,q.h+.1),q.z]));
+   if(q.purpose==='tea'&&!near){
+    const cabinet=room.best.items.find(i=>i.kind==='wall'&&i.purpose==='tea');
+    if(cabinet){
+     const dist=Math.hypot(cabinet.x-q.x,cabinet.z-q.z)||1;
+     const nudge=Math.min(.18,.46/dist);
+     aim[0]+=(cabinet.x-q.x)*nudge;aim[2]+=(cabinet.z-q.z)*nudge;
+    }
+   }
+   if(q.role==='atlas'||q.role==='console'){
+    const side=q.role==='atlas'?1:-1;
+    eye[0]=room.entry[0]*.52+side*.77;eye[2]=room.entry[1]*.52;
+    eye[1]=q.role==='atlas'?1.54:1.46;
+    aim[1]=q.role==='atlas'?.97:1.02;
+   }
+   add(id,title||t(...purposes[q.purpose]),map(eye),map(aim),near?91:title?62:65,map([q.x,Math.min(1.35,q.h+.1),q.z]));
   }
  }
  subjects(plan);

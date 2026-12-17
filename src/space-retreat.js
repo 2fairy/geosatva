@@ -1,9 +1,10 @@
 import {props} from './site-props.js';
-import {capsulePlate,ash,paper,enamel,ink,reed,vermillion,light} from './space-capsule.js';
+import {capsulePlate,ash,paper,enamel,ink,reed,light} from './space-capsule.js';
 import {hex,hexFace,plyBase,plyFinish} from './space-ply.js';
 
 const pi=Math.PI;
 const cloth=[0x476964,0xb85d41,0x405971,0xca9043,0x7c895e,0x80596a];
+const paleAsh=0xe6cda5;
 
 function workshop(item){
  const {seed=0,index=0}=item;
@@ -120,6 +121,11 @@ function floorPair(k,{w,d}){
  });
 }
 
+function teacup(k,x,y,z,tint,filled){
+ k.part('tumbler',tint,x,y+.034,z,.043,.068,.043);
+ if(filled)k.round(0x86552c,x,y+.062,z,.0395,.001);
+}
+
 function lounge(k,{w,d}){
  const {variant:i,side:s}=k;
  const width=Math.min(.81,w*.5-.026),depth=Math.min(.659,d*.527);
@@ -130,31 +136,37 @@ function lounge(k,{w,d}){
   const high=sign===s,z=rear+(high?0:step),x=sign*sx;
   const top=(high?.355:.215)+(i%3)*.006,color=cloth[(i+(high?0:2))%6];
   hatches.push(plyBase(k,x,z,width,depth,top,ash,color));
-  const padD=depth-.095;
-  hex(k,ink,x,top+.006,z+.033,width-.048,.012,padD+.006,true);
-  hex(k,color,x,top+.052,z+.033,width-.051,.08,padD,true);
-  seats.push([x,top+.092,z+.033]);
-  // One flat back and a fabric pad held by a pair of through straps.
-  const back=z-depth/2+.023,height=high?.348:.308;
-  for(const side of [-1,1]){
-   const u=x+side*width*.17;
-   k.ply(reed,u,top+.155,back,.043,.31,.026);
-   k.ply(ink,u,top+.294,back-.015,.028,.049,.004);
-   k.round(paper,u,top+.303,back-.018,.004,.004,pi/2);
-  }
-  hexFace(k,ash,x,top+.209,back+.023,width*.89,height,.02);
-  hexFace(k,color,x,top+.213,back+.067,width*.842,height-.035,.068,0,true);
-  for(const side of [-1,1])k.soft(ink,x+side*width*.17,top+.209+height/2-.011,back+.032,
-   .028,.025,.048);
+  const padD=depth-.157,padZ=z+.062,seat=top+.092;
+  hex(k,ink,x,top+.006,padZ,width-.048,.012,padD+.006,true);
+  hex(k,color,x,top+.052,padZ,width-.051,.08,padD,true);
+  seats.push([x,seat,padZ]);
+  // Turn the backs towards one another. Keep both posts behind the pad
+  // and support each sitter at the same height above their own cushion.
+  k.at(x,seat,z-depth/2+.081,-sign*.205,()=>{
+   for(const side of [-1,1]){
+    const u=side*width*.17;
+    k.ply(reed,u,.112,0,.043,.408,.026);
+    k.ply(ink,u,.284,-.015,.028,.049,.004);
+    k.round(paper,u,.293,-.019,.004,.004,pi/2);
+    k.soft(ink,u,.347,.032,.028,.025,.048);
+   }
+   hexFace(k,paleAsh,0,.175,.023,width*.89,.35,.02);
+   hexFace(k,color,0,.175,.067,width*.842,.322,.068,0,true);
+  });
  }
  // Place the sharing surface ahead of the lower tier, never over a hatch.
  const front=rear+step+depth/2,tableD=Math.min(.366,d/2-front-.05);
- const tableW=Math.min(.446,w*.294),tz=d/2-.027-tableD/2,top=.258+(i%2)*.013;
+ const tableW=Math.min(.526,w*.327),tz=d/2-.027-tableD/2;
+ const top=(seats[0][1]+seats[1][1])/2+.015;
  hex(k,reed,0,.009,tz,tableW-.07,.018,tableD-.046);
  for(const side of [-1,1])k.ply(ash,side*.068,top/2,tz,.018,top-.036,tableD-.098);
  k.ply(ink,0,top/2,tz-.044,.118,top-.037,.012);
- hex(k,ash,0,top-.009,tz,tableW,.018,tableD);
- for(const side of [-1,1])tumbler(k,side*.089,top,tz+side*.023,side===s?paper:ink);
+ hex(k,paleAsh,0,top-.009,tz,tableW,.018,tableD);
+ for(const side of [-1,1]){
+  const x=side*.105,z=tz+(side===s?-.034:.012);
+  hex(k,reed,x,top+.003,z,.121,.006,.105);
+  teacup(k,x,top+.006,z,side===s?paper:ink,true);
+ }
  k.data.seats=seats;k.data.hatches=hatches;k.data.table=[tableW,top,tableD];
  k.data.tableCenter=[0,top,tz];k.data.tier=[width,depth];
 }
@@ -192,24 +204,6 @@ function basket(k,x,y,z,w,d,h,color){
  k.ply(ink,x,y+h*.61,z+d/2+.009,.064,.009,.003);
 }
 
-function supplies(k,x,w,d,h,base){
- const n=h>1.56?4:3,pitch=(h-base-.018)/n;
- for(let i=0;i<n;i++){
-  const y=base+i*pitch,z=d/2-.138;
-  if(i)k.ply(ash,x,y-.009,0,w,.018,d-.058);
-  if(i===1){
-   flask(k,x-.29*w,y,z-.076);
-   for(const side of [-1,1])tumbler(k,x+w*.17+side*.068,y,z+.016,side>0?paper:ink);
-  }else if(i===2){
-   linen(k,x,y,z,w-.071,.233,4+k.variant%2);
-  }else{
-   const count=w>.546?2:1;
-   for(let j=0;j<count;j++)basket(k,x+w*((j+.5)/count-.5),y,z-.052,w/count-.019,.313,
-    pitch-.061,cloth[(k.variant+j+i)%6]);
-  }
- }
-}
-
 // Loop bands are suspended from pegs, clear of the roller and blocks.
 function exercise(k,x,w,d,h,base){
  const z=-d/2+.105,n=w>.56?4:3;
@@ -230,30 +224,60 @@ function exercise(k,x,w,d,h,base){
  k.data.bands=n;
 }
 
-function bench(k,x,w,d,h,y){
- const z=-d/2+.064;
- k.soft(cloth[k.variant],x,y+.041,.032,w-.018,.082,d-.123);
- const pad=[cloth[(k.variant+2)%6],x,y+.223,z+.017,w-.014,.284,.063];
- if(k.cells)hexFace(k,...pad,0,true);
- else k.soft(...pad);
- // A suspended magazine pocket leaves the sitting surface unobstructed.
- const top=h-.079,bottom=Math.max(y+.395,top-.238);
- k.ply(reed,x,top,z-.016,w,.045,.02);
- for(const s of [-1,1])k.ply(ink,x+s*w*.329,(bottom+top)/2,z,.024,top-bottom,.012);
- for(let j=0;j<2;j++){
-  const u=x+(j-.5)*w*.307,v=top-.029*j;
-  k.ply(j?ink:paper,u,(v+bottom)/2,z+.017+j*.013,w*.404,v-bottom,.012);
-  k.ply(j?paper:vermillion,u,v-.042,z+.024+j*.013,w*.275,.012,.002);
- }
- k.soft(cloth[(k.variant+1)%6],x,bottom+.056,z+.046,w*.8,.112,.022);
+function teaTray(k,x,y){
+ const glaze=[0x54776e,0xaa6549,0x557180,0xb78050,0x77865a,0x86635e][k.variant];
+ k.at(x,y,-.021,k.side*.09,()=>{
+  if(k.cells){
+   hex(k,reed,0,.007,0,.43,.014,.243);
+   hex(k,paper,0,.0155,0,.402,.003,.218,true);
+  }else{
+   k.block(reed,0,.007,0,.375,.014,.221);
+   k.soft(paper,0,.0155,0,.35,.003,.196);
+  }
+  const u=k.side*.082;
+  k.part('bathPitcher',glaze,u,.0885,-.009,.064,.143,.064);
+  for(let j=0;j<3;j++)k.part('barrel',j===1?enamel:paper,-u,.023+j*.012,.011,.068,.012,.068);
+  teacup(k,-u,.053,.011,paper,false);
+ });
 }
 
-function storage(k,{purpose,w,h,d}){
- const yoga=purpose==='yoga',s=k.side;
+function sideboard(k,{w,h,d}){
+ // One shared case, recessed plinth and a 24 mm ash top. Keep all of
+ // the crockery inside the 160 mm allowance above the counter.
+ const counter=Math.min(.72,h-.16),front=d/2-.008,inside=w/2-.026;
+ const bottom=.122,top=counter-.024,y=(bottom+top)/2;
+ k.ply(0x76513b,0,.052,0,w-.166,.104,d-.127);
+ k.ply(ash,0,bottom-.009,0,w-.016,.018,d-.016);
+ k.block(paleAsh,0,top+.012,0,w,.024,d);
+ for(const s of [-1,1])k.ply(ash,s*(inside+.009),y,0,.018,top-bottom,d-.016);
+ k.ply(reed,0,y,-front+.006,2*inside,top-bottom,.012);
+ k.ply(ash,0,y,-.023,2*inside,.018,d-.086);
+ // Two 18 mm leaves pass on separate tracks with 36 mm of overlap.
+ const slides=[],width=inside+.015,height=top-bottom-.012,thickness=.018;
+ for(const s of [-1,1]){
+  const x=s*(inside-.021)/2,z=front-(s===k.side?.014:.036);
+  const tint=s===k.side?paleAsh:0xd9bb90;
+  for(const a of [-1,1])k.ply(0x71503a,0,y+a*(height/2+.003),z,2*inside,.006,.02);
+  // Four boards surround a finger recess. Its floor sits 16 mm behind
+  // the face, so neither pull projects into the other leaf's path.
+  const pullX=x+s*(width/2-.059),slot=.026,span=.116;
+  for(const a of [-1,1]){
+   const strip=width/2+a*(x-pullX)-slot/2;
+   k.ply(tint,pullX+a*(strip+slot)/2,y,z,strip,height,thickness);
+   k.ply(tint,pullX,y+a*(height+span)/4,z,slot,(height-span)/2,thickness);
+  }
+  k.ply(ink,pullX,y,z-.008,slot,span,.002);
+  slides.push({x,y,z,w:width,h:height,d:thickness,pullX});
+ }
+ teaTray(k,k.side*w*.226,counter);
+ k.data.counter=counter;k.data.slides=slides;
+}
+
+function storage(k,{w,h,d}){
+ const s=k.side;
  const a=w*.494,b=w-a-.006,x=s*(w-a)/2,other=-s*(w-b)/2;
  const low=k.cells?h-.155-.048*(k.variant%3):h,seat=.346;
- // Each bay is cut from 18 mm stock. The shorter one doubles as a bench
- // or an equipment shelf. The tall one takes full-size rolls or soft bins.
+ // The shorter bay carries exercise equipment and the tall one takes full-size rolls.
  for(const [u,width,height,base] of [[x,a,h,.074],[other,b,low,seat]]){
   k.ply(ink,u,.028,0,width-.05,.056,d-.067);
   k.ply(ash,u,.065,0,width,.018,d-.018);
@@ -267,13 +291,8 @@ function storage(k,{purpose,w,h,d}){
   }
  }
  k.ply(light,other,low-.023,d/2-.061,b-.085,.01,.014,0,0,0,'glow');
- if(yoga){
-  matRack(k,x,a-.036,d,h,.074);
-  exercise(k,other,b-.036,d,low,seat);
- }else{
-  supplies(k,x,a-.036,d,h,.074);
-  bench(k,other,b-.036,d,low,seat);
- }
+ matRack(k,x,a-.036,d,h,.074);
+ exercise(k,other,b-.036,d,low,seat);
  k.data.levels=[seat,low,h];
 }
 
@@ -281,7 +300,8 @@ function storage(k,{purpose,w,h,d}){
 export function retreatModule(item){
  const k=workshop(item);
  let mat;
- if(item.kind==='wall')storage(k,item);
+ if(item.kind==='wall'&&item.purpose==='tea')sideboard(k,item);
+ else if(item.kind==='wall')storage(k,item);
  else if(item.purpose==='yoga')mat=yogaStation(k,item);
  else if(k.cells)lounge(k,item);
  else floorPair(k,item);

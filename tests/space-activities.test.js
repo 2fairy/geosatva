@@ -1,14 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogDesign} from '../src/house-catalog.js';
+import {catalogDesign,exampleDesign} from '../src/house-catalog.js';
 import {buildFrame} from '../src/model.js';
-import {spaceSettings} from '../src/space-plan.js';
+import {spaceEntry,spaceSettings} from '../src/space-plan.js';
+import {deckPlan} from '../src/deck.js';
+import {buildEntry} from '../src/entry-preview.js';
+import {normalizeAccessories} from '../src/accessory-state.js';
 import {spaceStudy} from '../src/space-windows.js';
 import {pointInside} from '../src/space-contours.js';
+import {projectExample} from '../src/space-use.js';
+import {intersects} from '../src/space-activities.js';
 
 const m=buildFrame(catalogDesign('hd6'));
 const entry={x:-.2091984,z:3.45498,width:.926};
 const plan=options=>spaceStudy(m,options,entry);
+test('tea corner #19 shares one low sideboard and keeps both pairs of seats accessible',()=>{
+ const sample=projectExample('19'),design=exampleDesign(sample),model=buildFrame(design);
+ const opt=normalizeAccessories(design.accessories);
+ const entryPreview=buildEntry(deckPlan(model,opt.deck),opt,{},model.faces,model);
+ const portal=spaceEntry({entryPreview});
+ for(const root of [entryPreview,entryPreview.userData.portal])root?.traverse(o=>o.geometry?.dispose());
+ const p=spaceStudy(model,sample.settings,portal);
+ const {items,walk,places}=p.best;
+ const walls=items.filter(q=>q.kind==='wall'),pairs=items.filter(q=>q.kind==='station');
+ assert.equal(walls.length,1);
+ assert.equal(pairs.length,2);
+ assert.equal(places,4);
+ assert.ok(!walk.unusable);
+ const [cabinet]=walls;
+ assert.ok(cabinet.h<.9&&cabinet.height===cabinet.h&&cabinet.d<=.46);
+ assert.ok(cabinet.shape.every(a=>pointInside(p.bands.profile.clear(0,cabinet.h),...a)));
+ for(const pair of pairs){
+  assert.ok(!intersects(pair,cabinet)&&!intersects(pair.route,cabinet)&&!intersects(cabinet.route,pair));
+ }
+});
 test('day programmes do not inherit domestic service volumes or a hidden bed',()=>{
  for(const purpose of ['garden','yoga','tea','work','art','music','library']){
   const p=plan({purpose,places:3}),c=p.best;

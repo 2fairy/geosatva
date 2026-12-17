@@ -24,7 +24,8 @@ test('panel programmes use light, distinct finishes and leave homes and tents al
  assert.equal(studio.floor.type,'WOOD');
  assert.equal(spaceFinishes(room('art')).floor.type,'STONE');
  assert.equal(spaceFinishes(projectExample('7')).floor.type,'STONE');
- assert.equal(spaceFinishes(room('music')).wall.type,'FABRIC');
+ assert.equal(spaceFinishes(room('music')).wall.type,'WOOD');
+ assert.equal(spaceFinishes(room('library')).floor.type,'FABRIC');
  for(const p of [projectExample('4'),projectExample('9'),projectExample('10'),room('empty'),room('unknown'),{}])
   assert.equal(spaceFinishes(p),null);
 });

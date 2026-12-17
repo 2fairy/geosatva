@@ -115,11 +115,16 @@ export function assemblyDrawings(m,api,accessories,cat){
   slice(axis,normal,dot(centres[0],normal),[18,46,261,110]);
   text('Сечение всей сборки в плоскости центров двух куполов. Высота прохода проверяется отдельно.',16,177,9,muted);
  }
- if(cat)skinSheets(m,cat,api);
+ if(cat){
+  api.guide?.section('Ведомость панелей оболочки');
+  skinSheets(m,cat,api);
+ }
  if(!accessories)return;
+ api.guide?.section('Основание и опоры');
  foundationSheets(base,api);
  const plans=deckPlan(m.source??m,accessories.deck??0);
  if(!plans.length)return;
+ api.guide?.section('План основания и террасы');
  head('План основания и террасы','ОСНОВАНИЕ');
  const toPlan=p=>[dot([p.x,0,p.y],side),dot([p.x,0,p.y],front)];
  const mapPlan=fit(plans.flatMap(p=>p.rim.map(toPlan)),[16,47,158,125]);

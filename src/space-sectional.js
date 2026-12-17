@@ -130,6 +130,7 @@ export function setSofa(layers,state,progress=Number(!!state.drawer),open=Number
   if(o.name==='Плед')o.visible=!night&&extension<.02;
   if(o.userData.sofaNight)o.visible=night;
   if(o.userData.cellPose)o.position.fromArray(o.userData.cellPose[night?'night':'day']);
+  if(o.userData.stoolAngle!==undefined)o.rotation.z=night?0:o.userData.stoolAngle;
   if(o.userData.linenDrawer)o.position.z=.295*extension;
  });
 }

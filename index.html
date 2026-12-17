@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#161715">
+  <meta name="theme-color" content="#f6f1eb">
   <title>GeoSatva — конструктор купольных домов</title>
   <meta name="description" content="Спроектируйте купол в 3D, подберите интерьер и получите чертежи каркаса в PDF и модель для SketchUp.">
   <script>
@@ -17,7 +17,7 @@
     openExistingLink();
     addEventListener('hashchange',openExistingLink);
   </script>
-  <link rel="icon" href="./assets/geosatva.svg">
+  <link rel="icon" href="./icon.svg">
   <link rel="preload" href="./assets/manrope-variable.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./src/welcome.css">
   <script type="module" src="./src/welcome.js"></script>
@@ -27,16 +27,21 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-2.5 8.5-2 2a4.25 4.25 0 0 1-6-6l3-3a4.25 4.25 0 0 1 4.5-1m-.5-3 2-2a4.25 4.25 0 0 1 6 6l-3 3a4.25 4.25 0 0 1-4.5 1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
   <header class="mast">
     <div class="page mast-inner">
-      <a class="brand" href="#top">GeoSatva</a>
+      <a class="brand" href="#top" aria-label="Геосатва" data-label="GeoSatva">
+        <img src="./icon.svg" width="48" height="50" alt="">
+        <svg aria-hidden="true" viewBox="268 647 1006 105"><use href="./assets/geosatva.svg#wordmark"/></svg>
+      </a>
       <nav aria-label="Разделы" data-label="Sections">
         <a href="#houses" data-en="Homes">Дома</a>
         <a href="#interiors" data-en="Interiors">Интерьеры</a>
         <a href="#scope" data-en="Calculations">Расчёты</a>
       </nav>
+      <a class="editor-link" href="./editor.html"><span data-en="Editor">Редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       <button id="language" type="button" lang="en" aria-label="English">EN</button>
     </div>
   </header>
@@ -44,9 +49,9 @@
     <section class="intro">
       <h1><span data-en="3D dome">Конструктор</span> <span data-en="home designer">купольных домов</span></h1>
       <div class="lead">
-        <p data-en="Set the dimensions, fit out your home and walk through it in 3D. Get frame calculations, PDF drawings and a SketchUp model.">Задайте размеры, подберите интерьер и пройдитесь по дому в 3D. Получите расчёт каркаса, чертежи в PDF и модель для SketchUp.</p>
+        <p data-en="Choose a shape, place windows and walk through a furnished dome in 3D. Export a preliminary frame analysis, PDF drawings and a SketchUp model.">Выберите форму, расставьте окна и пройдитесь по дому в 3D. Получите предварительный расчёт каркаса, чертежи в PDF и модель для SketchUp.</p>
         <a class="primary" id="enter" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a href="#scope" class="scope-shortcut" data-en="Calculations">Расчёты</a>
+        <a href="#scope" class="scope-shortcut" data-en="Calculations">Что входит в расчёт</a>
       </div>
     </section>
     <section class="stories" id="houses" aria-labelledby="houses-title">
@@ -80,6 +85,10 @@
           <p data-en="The planner uses the floor outline, headroom and doorway to place furniture and keep paths clear. It supports a single clear dome or two joined domes with an open passage.">Планировщик учитывает форму пола, высоту свода и положение входа. Для расстановки мебели нужен один купол без внутренних стоек или два купола со свободным переходом.</p>
         </details>
         <details>
+          <summary><span data-en="Windows, finishes and water">Окна, отделка и бассейн</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Window area includes the frames. A daylight study and thermal analysis are separate tasks. Dry rooms offer wood, paint or fabric finishes. The water volume accounts for submerged steps and seats. Waterproofing, ventilation and support for the filled pool need a separate design.">Площадь окон указана вместе с рамами. Освещённость и теплопотери нужно рассчитать отдельно. Для сухих помещений можно выбрать дерево, краску или ткань. Объём воды учитывает ступени и сиденья в чаше. Для бассейна нужен проект гидроизоляции, вентиляции и основания под заполненную чашу.</p>
+        </details>
+        <details>
           <summary><span data-en="Drawings and files">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
           <p data-en="Download drawings and parts lists in PDF or the structure in SketchUp format. Save the editable project as JSON to continue later. Allow for offcuts, fixings and labour when estimating costs.">Скачайте чертежи и ведомость деталей в PDF или модель конструкции для SketchUp. Чтобы продолжить работу, сохраните проект в JSON. В полную смету ещё нужно включить отходы, крепёж и работы.</p>
         </details>
@@ -87,6 +96,7 @@
     </section>
   </main>
   <footer class="page foot">
+    <a class="signature" href="#top"><img src="./assets/geosatva.svg" width="140" height="110" alt="Геосатва" loading="lazy"></a>
     <small data-en="AI visualisations based on editor views. Compare with the 3D model on each project.">Изображения созданы с помощью ИИ по кадрам из редактора. В карточке можно сравнить с 3D-моделью.</small>
     <a class="primary" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
   </footer>
@@ -104,15 +114,18 @@
       <button type="button" aria-label="Следующий" data-label="Next" class="lens round next"><svg aria-hidden="true"><use href="#next"/></svg></button>
     </div>
     <div class="story-info">
-      <div aria-live="polite">
+      <div aria-live="polite" class="copy">
+        <small class="project-facts"></small>
         <h2 id="story-title"></h2>
         <p></p>
       </div>
       <div class="story-links">
+        <button type="button" class="copy-link" aria-label="Скопировать ссылку" data-label="Copy link"><svg aria-hidden="true"><use href="#link"/></svg></button>
         <a id="example"></a>
         <a id="place" class="primary"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
     </div>
+    <div class="share-result" role="status" hidden></div>
   </dialog>
 </body>
 </html>

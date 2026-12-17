@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {basename,join} from 'node:path';
 import {assemblePages} from '../scripts/assemble-pages.mjs';
 import {exampleProjects,projectExample} from '../src/space-use.js';
-import {houses,interiors,exampleLink,fitLink,filtersFor,spreadColumns,otherView} from '../src/showcase.js';
+import {houses,interiors,exampleLink,fitLink,filtersFor,chaptersFor,otherView} from '../src/showcase.js';
 import {linkedShape} from '../src/house-catalog.js';
 
 test('published runtime includes the interior, worker graph, preview images and exports',async t=>{
@@ -84,7 +84,7 @@ test('published runtime includes the interior, worker graph, preview images and 
  await assert.rejects(assemblePages(root,'123456abcdef7890'),{code:'EEXIST'});
 });
 
-test('the bilingual catalogue has balanced rows, real room categories and matching views',()=>{
+test('the bilingual catalogue has equal triptychs, real room categories and matching views',()=>{
  const stories=[...houses,...interiors];
  assert.equal(new Set(stories.map(s=>s.id)).size,stories.length);
  assert.ok(houses.length>=9&&interiors.length>=18);
@@ -109,15 +109,18 @@ test('the bilingual catalogue has balanced rows, real room categories and matchi
   }
  }
  assert.ok(houses.filter(otherView).length>=4);
- for(let count=1;count<40;count++){
-  const spans=spreadColumns(count);
-  assert.equal(spans.length,count);
-  let row=0;
-  for(const n of spans){
-   row+=n;
-   assert.ok(row<=12);
-   if(row===12)row=0;
+ for(const group of [houses,interiors]){
+  const chapters=chaptersFor(group);
+  assert.deepEqual(chapters.flatMap(c=>c.items),group);
+  for(const {title,items} of chapters){
+   assert.ok(title.length===2&&title.every(Boolean));
+   assert.equal(items.length,3);
   }
-  assert.equal(row,0,count);
+  for(const item of group)assert.ok(item.detail.length===2&&item.detail.every(Boolean),item.id);
+ }
+ for(const number of [12,13,23]){
+  const item=interiors.find(i=>i.example===number);
+  assert.equal(!!item.pair,number!==23);
+  assert.equal(item.cover,'panels');
  }
 });

@@ -14,24 +14,13 @@ import {area,cutBox,pointInside} from './space-contours.js';
 import {mid,overlaps,glazingBands,deckTop,soffit,upperZone} from './space-zones.js';
 import {spacePlan,spaceSettings} from './space-plan.js';
 import {referenceGlazing} from './reference-glazing.js';
+import {faceArea,fullPanel,connectPanels,facadeWindows,shellWindows,duoBay} from './space-daylight.js';
 
 // The facade remains a set of original face keys. No new hole, broken
 // panel or fictitious straight strip is added to the construction model.
-const q=p=>p.map(x=>Math.round(x*1e5)).join(',');
-const key=(a,b)=>a<b?a+'/'+b:b+'/'+a;
 const centroid=p=>p.reduce((a,v)=>a.map((x,i)=>x+v[i]/p.length),p[0].map(()=>0));
 const upholsteryGap=.012;
-function faceArea(p){
- const [x,y,z]=p[0];
- let area=0;
- for(let i=2;i<p.length;i++){
-  const [a,b,c]=p[i-1],[u,v,w]=p[i];
-  area+=Math.hypot((b-y)*(w-z)-(c-z)*(v-y),(c-z)*(u-x)-(a-x)*(w-z),(a-x)*(v-y)-(b-y)*(u-x))*.5;
- }
- return area;
-}
-
-function blockers(room,equipment=false){
+function blockers(room,equipment=false,shadeWalls=false){
  const items=[];
  const add=(box,lo,hi,pad=.055,shape)=>{
   if(!box)return;
@@ -40,8 +29,16 @@ function blockers(room,equipment=false){
  };
  const c=room.best;
  // Daylight may pass through the planting zone. A physical appliance may not.
- for(const item of c?.items??[])if(equipment||item.purpose!=='garden'||item.kind==='divider')
-  add(item.box,0,item.h,.043,item.shape);
+ for(const item of c?.items??[])if(equipment||item.purpose!=='garden'||item.kind==='divider'){
+  if(shadeWalls&&item.kind==='wall'&&item.role!=='atlas'){
+   // A tall bookcase can hide a pane across the tapering gap between
+   // its back and the glazing. Cast its actual width onto the lining.
+   const {x,z,w,d,u,v,yaw}=item;
+   const edge=Math.max(...room.shell.floor.map(([a,b])=>(x-a)*v+(z-b)*u));
+   const extra=Math.max(0,edge-d/2),back=rect(x-extra*v/2,z-extra*u/2,w,d+extra,yaw);
+   add(back.box,0,item.h,.043,back.shape);
+  }else add(item.box,0,item.h,.043,item.shape);
+ }
  if(c?.sauna?.section){
   const s=c.sauna;
   add(s.box,0,s.h,.043,s.shape);
@@ -285,11 +282,37 @@ function skyArea(room,f){
  return lit;
 }
 
-function chooseSkylights(room,available,canTake,take,groups,settings){
+function chooseSkylights(room,available,canTake,take,groups,settings,linked=false){
  const g=room.best?.gantry;
  if(!g)return;
  const top=available.filter(q=>q.sky>.001&&canTake(q)).sort((a,b)=>b.sky-a.sky);
  const limit=Math.ceil(g.trays.length*(settings.windows==='wide'?1.65:.92));
+ if(linked&&top.length){
+  // On the triangular grid several productive roof cells only touch at
+  // a vertex. Complete a short path along shared edges across the crown.
+  const items=[top[0]],wanted=new Set(top.slice(0,limit));
+  take(top[0]);wanted.delete(top[0]);
+  const crown=room.bands.profile.peak*.71;
+  while(wanted.size){
+   const queue=[...items],prev=new Map(items.map(v=>[v,null]));
+   let target;
+   for(const v of queue){
+    if(wanted.has(v)){target=v;break}
+    for(const n of v.neighbors)if(!prev.has(n)&&canTake(n)&&n.y>crown){
+     prev.set(n,v);queue.push(n);
+    }
+   }
+   if(!target)break;
+   const path=[];
+   for(let v=target;prev.get(v);v=prev.get(v))path.push(v);
+   if(items.length+path.length>limit*2)break;
+   for(const v of path.reverse()){
+    if(!canTake(v))break;
+    take(v);items.push(v);wanted.delete(v);
+   }
+  }
+  groups.push({goal:{kind:'skylight'},items});return;
+ }
  const picked=new Set();
  for(const q of top){
   if(picked.size>=limit)break;
@@ -304,34 +327,37 @@ function chooseSkylights(room,available,canTake,take,groups,settings){
  }
 }
 
-// A short row facing the forest and a separate opening over the actual
-// water surface. The domestic area budget tends to grow a tall side wall
-// of glass when the pool is the room's only station.
+// A view across the basin, a second course above the view and a compact
+// skylight over water. Never extend the row through the sauna to fill a quota.
 function poolWindows(room,available,canTake,take,groups,settings){
  const {pool,sauna}=room.best,[x,z]=pool.center,[ex,ez]=room.entry;
- const wide=settings.windows==='wide',distance=Math.hypot(x-ex,z-ez)||1;
- // Continue the line from entry across the water, with a slight turn
- // towards the view from the open sauna facade.
+ const distance=Math.hypot(x-ex,z-ez)||1,peak=room.bands.profile.peak;
  const dx=(x-ex)/distance+.12*(sauna?.v??0),dz=(z-ez)/distance+.12*(sauna?.u??0);
  const view=q=>-((q.x-x)*dx+(q.z-z)*dz)/(Math.hypot(q.x-x,q.z-z)||1)+.06*Math.abs(q.y-1.42);
- function cluster(kind,candidates,count,cost){
-  candidates.sort((a,b)=>cost(a)-cost(b));
-  const items=[];
-  while(items.length<count){
+ const low=available.filter(v=>v.y<2.1).sort((a,b)=>view(a)-view(b));
+ const middle=available.filter(v=>v.y>=2.1&&v.y<=peak*.7).sort((a,b)=>view(a)-view(b));
+ const above=v=>Math.hypot(v.x-x,v.z-z)-.28*v.y;
+ const top=available.filter(v=>v.sky).sort((a,b)=>above(a)-above(b));
+ const wall=[],sky=[];
+ function extend(items,candidates,count){
+  while(count-->0){
    const next=candidates.find(v=>canTake(v)&&(!items.length||items.some(n=>n.neighbors.has(v))));
    if(!next)break;
    take(next);items.push(next);
   }
-  if(items.length)groups.push({goal:{kind},items});
  }
- cluster('pool',available.filter(v=>v.y<2.1),wide?5:sauna?4:3,view);
- if(pool.sunken||wide){
-  const upper=available.filter(v=>v.y>room.bands.profile.peak*.7);
-  cluster('skylight',upper,wide?3:1,v=>(v.sky?0:10)+Math.hypot(v.x-x,v.z-z)-.28*v.y);
+ const plunge=pool.mode==='plunge';
+ extend(wall,low,plunge?3:5);
+ extend(wall,middle,plunge?2:4);
+ extend(sky,top,plunge?1:3);
+ if(settings.windows==='wide'){
+  extend(wall,low,2);extend(wall,middle,2);extend(sky,top,2);
  }
+ if(wall.length)groups.push({goal:{kind:'pool'},items:wall});
+ if(sky.length)groups.push({goal:{kind:'skylight'},items:sky});
 }
 
-function groupsFor(model,room,settings,skip){
+function groupsFor(model,room,settings,skip,duo){
  const faces=new Map(model.faces.map(f=>[f.faceKey,f])),byKey=new Map();
  // Keep complete face keys. The fitted sauna can borrow clerestory
  // light only when its entire clipped patch is above the door facade.
@@ -343,26 +369,21 @@ function groupsFor(model,room,settings,skip){
   if(!byKey.has(t.key))byKey.set(t.key,[]);
   byKey.get(t.key).push(t);
  }
- const boxes=blockers(room),candidate=[],links=new Map(),placed=new Set();
+ const boxes=blockers(room,false,model.system!=='hexa'),candidate=[],placed=new Set();
  const level=room.best?.upper?room.best.deckBox:null;
  for(const [id,triangles] of byKey){
   const f=faces.get(id);
-  if(!f||f.p.length!==6||f.kind!=='hex'||f.trimmed||f.bottom||f.skirt)continue;
+  if(!fullPanel(f,model.system)||triangles.some(t=>t.fragment))continue;
   const [X,y,Z]=centroid(f.p),[x,z]=room.shell.local(X,Z);
   const sky=pool?y>room.bands.profile.peak*.7&&pointInside(pool.inner,x,z):skyArea(room,f);
-  if(y<.96||y>room.bands.profile.peak*.93&&!sky||occupied(triangles,boxes))continue;
+  const crown=model.system==='tria'&&room.best?.gantry;
+  if(y<.96||y>room.bands.profile.peak*.93&&!sky&&!crown||occupied(triangles,boxes))continue;
   const seated=seatView(room.best,triangles,boxes);
   const conflicts=level?glazingBands({triangles},new Set([id])).filter(box=>overlaps(box,level)):[];
   if(conflicts.length&&!seated)continue;
-  const item={id,x,y,z,sky,seated,conflicts,area:faceArea(f.p),neighbors:new Set()};
-  const points=f.p.map(q);
-  for(let i=0;i<points.length;i++){
-   const k=key(points.at(i-1),points[i]),other=links.get(k);
-   if(other){item.neighbors.add(other);other.neighbors.add(item)}
-   else links.set(k,item);
-  }
-  candidate.push(item);
+  candidate.push({id,x,y,z,sky,seated,conflicts,area:faceArea(f.p)});
  }
+ connectPanels(candidate,faces);
  const goals=targets(room),groups=[];
  const pair=viewPair(room,candidate,goals[0],byKey);
  if(pair?.loft)Object.assign(room.best,pair.loft);
@@ -371,7 +392,9 @@ function groupsFor(model,room,settings,skip){
  // automatic group. Explicit panel assignments were excluded earlier.
  const free=new Set(room.cells?.map(v=>v.key));
  const take=v=>{placed.add(v);free.delete(v.id)};
- const canTake=v=>!placed.has(v)&&(free.size>2||!free.has(v.id));
+ let reserved;
+ const canTake=v=>!placed.has(v)&&!reserved?.(v)&&(free.size>2||!free.has(v.id));
+ const fitsPair=items=>items.every(canTake)&&items.filter(v=>free.has(v.id)).length<=Math.max(0,free.size-2);
  const available=candidate.filter(v=>{
   if(v.conflicts.some(box=>overlaps(box,room.best.deckBox)))return false;
   if(pair?.revised){
@@ -392,9 +415,21 @@ function groupsFor(model,room,settings,skip){
   poolWindows(room,available,canTake,take,groups,settings);
   return selected();
  }
+ const options={available,groups,canTake,take};
+ if(model.system==='tria'||model.system==='zome'){
+  if(pair&&pair.items.every(v=>allowed.has(v))&&fitsPair(pair.items)){
+   for(const v of pair.items)take(v);
+   groups.push({goal:goals[0],items:pair.items});
+  }
+  facadeWindows(options,{purpose:room.settings?.purpose??room.mode,floor:room.shell.area,peak:room.bands.profile.peak,
+   wide:settings.windows==='wide',front:-(room.rotation??0)*Math.PI/180});
+  chooseSkylights(room,available,canTake,take,groups,settings,model.system==='tria');
+  return selected();
+ }
+ if(duo)reserved=duoBay(options,room,duo.other,duo.yaw,settings.windows==='wide');
  const distance=(v,g)=>Math.hypot(v.x-g.x,v.z-g.z,(v.y-g.y)*(g.kind==='living'||g.kind==='sofa'?1.65:1.24));
  for(const goal of goals){
-  if(pair&&goal.kind==='living'){
+  if(pair&&goal.kind==='living'&&fitsPair(pair.items)){
    for(const v of pair.items)take(v);
    groups.push({goal,items:pair.items});continue;
   }
@@ -413,6 +448,7 @@ function groupsFor(model,room,settings,skip){
   let at=null,part=null,best=-Infinity;
   for(const group of groups){
    const {items,goal}=group;
+   if(goal.kind==='entrance')continue;
    for(const v of available){
     if(!canTake(v))continue;
     const touch=items.filter(n=>v.neighbors.has(n)).length;
@@ -442,22 +478,26 @@ export function referenceCells(model,entry){
  return keys;
 }
 export function spaceStudy(model,input={},entry={}){
- const settings=spaceSettings(input),hexa=model.system==='hexa';
+ const settings=spaceSettings(input),faceted=model.system==='tria'||model.system==='zome';
  const light=settings.cover!=='panels';
  if(light)entry={...entry,manual:false,glass:new Set(),entryCells:new Set(),x:0,z:undefined,width:1.04,height:2.05};
- const auto=!light&&hexa&&!entry.manual&&settings.windows!=='reference';
+ const auto=!light&&(model.system==='hexa'||faceted)&&!entry.manual&&settings.windows!=='reference';
  const glass=light?new Set():entry.manual?new Set(entry.glass):auto?new Set():referenceCells(model,entry);
  const skip=new Set(entry.entryCells??[]);
  for(const id of skip)glass.delete(id);
  const plan=spacePlan(model,settings,{...entry,glass,blocked:new Set([...glass,...skip])});
- if(!plan.best)return plan;
+ for(const id of [settings.heat,settings.supply])if(id)skip.add(id);
+ if(!plan.best){
+  if(auto&&faceted)plan.windows=shellWindows(model,settings,entry,skip);
+  return plan;
+ }
  if(light)plan.canopy=canopyPlan(model,plan);
  const cells=new Set(glass),groups=[],panels=[];
- for(const id of [settings.heat,settings.supply])if(id)skip.add(id);
  if(!plan.best.activity)assignFlue(model,plan,skip);
  const rooms=plan.annex?[plan,plan.annex]:[plan];
  for(const room of rooms){
-  const study=auto?groupsFor(model,room,settings,skip):{groups:[],panels:[]};
+  const duo=plan.annex?.mode==='kids'?{other:room===plan?plan.annex:plan,yaw:entry.yaw??0}:null;
+  const study=auto?groupsFor(model,room,settings,skip,duo):{groups:[],panels:[]};
   if(auto){
    room.glass=new Set(study.panels.map(f=>f.id));
    room.bands.windows=glazingBands(room.shell,room.glass);

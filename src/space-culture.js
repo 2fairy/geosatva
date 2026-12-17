@@ -1,3 +1,4 @@
+import {recordingModule} from './space-recording.js';
 import {props} from './site-props.js';
 import {paper,ash,reed,ink,enamel,vermillion,light} from './space-capsule.js';
 import {hex,hexFace,plyBase,plyFinish} from './space-ply.js';
@@ -453,6 +454,64 @@ function reading(k){
  });
 }
 
+// Double-sided reference counter: two rows of folios below a standing
+// work surface. Its footprint and two approach lanes are in the plan.
+function atlasCase(k){
+ const {w,d,box,trim,rod}=k;
+ const W=w-.072,B=d-.16,span=(W-.108)/4;
+ const malachite=0x284b44,walnut=0x6a462e,brass=0xb88c48;
+ box(ink,0,.048,0,W-.123,.096,B-.086);
+ box(walnut,0,.506,0,W-.052,.738,.024);
+ for(const y of [.114,.491,.865])box(oak,0,y,0,W,.036,B);
+ for(let i=0;i<5;i++){
+  const x=(i-2)*(span+.021);
+  for(const [a,b] of [[.132,.473],[.509,.847]])box(reed,x,(a+b)/2,0,.021,b-a,B);
+ }
+ // Flush stone inlay, narrow edge rail and book wells.
+ box(walnut,0,.905,0,w-.018,.044,d-.02);
+ box(malachite,0,.93,0,w-.075,.006,d-.066);
+ for(const s of [-1,1])k.at(0,0,0,s===1?0:pi,()=>{
+  for(let i=0;i<4;i++){
+   const x=(i-1.5)*(span+.021);
+   for(const [j,y] of [.132,.509].entries()){
+    const z=B/2-.032;
+    if((i+j+(s===1?1:0))%4===0){
+     stack(k,x-.13,y,z-.142,.281,5);
+     stack(k,x+.139,y,z-.14,.192,3);
+    }else{
+     volumes(k,x-.026,y,z,span-.086,.291);
+     box(brass,x+span/2-.026,y+.086,z-.08,.008,.172,.158,0,0,0,'metal');
+    }
+   }
+   box(brass,x,.49,B/2+.001,.123,.03,.002,0,0,0,'metal');
+   box(cream,x,.49,B/2+.003,.096,.018,.002);
+  }
+  // An open folio sitting on the felt, tilted covers, stitched spine,
+  // cartographic plates and a ribbon. No overlapping repeated text.
+  k.at(-.203,.933,.279,s*.047,()=>{
+   for(const side of [-1,1]){
+    const x=side*.16;
+    box(rust,x,.019,0,.322,.014,.408,0,0,side*.065);
+    box(cream,x,.045,0,.317,.038,.397,0,0,side*.065);
+    box(side<0?sage:indigo,x,.065,-.029,.251,.002,.246,0,0,side*.065);
+    for(let i=0;i<4;i++)box(ink,x,.065,.132+i*.011,.225-i*.013,.002,.002,0,0,side*.065);
+   }
+   box(vermillion,.011,.058,.127,.013,.003,.218);
+  });
+  stack(k,.76,.933,.264,.344,5);
+  stack(k,1.076,.933,.296,.218,3);
+  stack(k,-.909,.933,.264,.375,2);
+ });
+ // Two green reading shades point down onto the paper.
+ for(const x of [-.708,.708]){
+  k.disc(brass,x,.943,0,.072,.020);
+  rod(brass,[x,.943,0],[x,1.345,0],.014);
+  trim(malachite,x,1.32,0,.46,.072,.154);
+  k.glow(light,x,1.279,0,.425,.012,.124);
+  for(const s of [-1,1])trim(brass,x+s*.234,1.32,0,.008,.071,.15,0,0,0,'metal');
+ }
+}
+
 function files(k,x,y,z,w,h){
  const n=Math.floor(w/.074);
  for(let i=0;i<n;i++){
@@ -592,7 +651,9 @@ function wall(k){
 
 export function cultureModule(item){
  const k=studio(item);
- if(item.kind==='wall')wall(k);
+ if(item.role==='atlas')atlasCase(k);
+ else if(item.kind==='wall')wall(k);
+ else if(item.purpose==='music'&&item.role)recordingModule(k);
  else if(item.purpose==='art')easel(k);
  else if(item.purpose==='library')reading(k);
  else desk(k);

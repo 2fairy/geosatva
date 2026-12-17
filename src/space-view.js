@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {roomFrustum} from './editor-flow.js';
+import {roomFrustum,roomPerspective} from './editor-flow.js';
 import {OrbitControls} from '../node_modules/three/examples/jsm/controls/OrbitControls.js';
 import {Reflector} from '../node_modules/three/examples/jsm/objects/Reflector.js';
 import {component} from './model-details.js';
@@ -260,7 +260,7 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
  const world=pos=>new T.Vector3(...pos).applyMatrix4(room.matrixWorld);
  const leaves=[];
  layers.bath?.traverse(o=>{if(o.userData.slideX)leaves.push(o)});
- let closed=false,parked=false,away=false,pan=0,tilt=0,fov=72,drag,invalid=true,animation,inputFrame=0;
+ let closed=false,parked=false,away=false,pan=0,tilt=0,fov=72,framed=1,drag,invalid=true,animation,inputFrame=0;
  let mounted,surveyTent,mounting=false;
  let warming=!!prepare,compilation;
  const [ox,oz]=plan.shell.world(0,0),[right,forward]=plan.shell.world(1,0);
@@ -331,7 +331,7 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
  function lookAt(pose){
   eye.position.copy(world(pose.eye));
   const d=world(pose.target).sub(eye.position).normalize();
-  pan=Math.atan2(d.x,-d.z);tilt=Math.asin(d.y);fov=pose.fov;
+  pan=Math.atan2(d.x,-d.z);tilt=Math.asin(d.y);fov=pose.fov;framed=pose.aspect??1;
  }
  let parts=Array(21).fill(0),slot=0;
  function adjust(animate=true){
@@ -456,7 +456,7 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
   orth.updateProjectionMatrix();
   if(inside){
    eye.aspect=w/h;
-   eye.fov=Math.min(108,Math.max(fov,2*Math.atan(Math.tan(fov*Math.PI/360)*h/w)*180/Math.PI));
+   eye.fov=roomPerspective(fov,eye.aspect,framed);
    eye.updateProjectionMatrix();
    eye.rotation.set(tilt,-pan,0,'YXZ');
    if(!mounted)return;

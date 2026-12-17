@@ -58,6 +58,15 @@ test('capsule and timber preserve layout, closed kitchen and clearances',()=>{
    checkMesh(root);
    for(const name of ['Портал кухни','Фасад санузла','Рамка изголовья','Экран яруса'])
     assert.equal(!!root.getObjectByName(name),p===a,name);
+   assert.ok(!root.getObjectByName('Панель выключателей'),'no switches above the closed kitchen');
+   if(p===a){
+    const portal=root.getObjectByName('Портал кухни').geometry;
+    portal.computeBoundingBox();
+    const pos=portal.attributes.position,{max}=portal.boundingBox;
+    const lip=Array.from({length:pos.count},(_,i)=>i).filter(i=>Math.abs(pos.getY(i)-max.y)<1e-5);
+    const radius=max.x-Math.max(...lip.map(i=>pos.getX(i)));
+    assert.ok(radius>.04&&radius<.09,'shallow routed upper corners');
+   }
    const v=new T.Vector3(...layers.kitchen.userData.sink);
    for(const t of [0,.5,1,0]){
     openKitchen(layers.kitchen,t);root.updateMatrixWorld(true);

@@ -40,6 +40,14 @@ for(const id of [22,23,18])test('a rest after the swim · '+id,()=>{
   assert.ok(pointInside(c.pool.inner,x,z));
   assert.ok(y-c.pool.waterY>.17&&y-c.pool.waterY<.3);
   assert.ok(views.waterLevel.target[1]>y);
+ }else{
+  // The tub and the dry rest bay belong in the same initial view.
+  const {eye,target,fov}=views['use-pool'],camera=new T.PerspectiveCamera(fov,4/3,.01,100);
+  camera.position.set(...eye);camera.lookAt(...target);camera.updateMatrixWorld(true);
+  for(const [x,z] of [seat.centre,...c.pool.outer]){
+   const p=new T.Vector3(x,.52,z).project(camera);
+   assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<1,'plunge and rest bay in frame');
+  }
  }
  if(c.sauna){
   const s=c.sauna,hook=saunaHook(s),linen=saunaLinen(s);

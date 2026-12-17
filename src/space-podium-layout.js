@@ -1,12 +1,11 @@
 import {sofaBox} from './space-modules.js';
 import {sofaStorage} from './space-sofa-storage.js';
+import {BASE,CELL,TABLE} from './space-podium-dimensions.js';
+export {BASE,CELL,TABLE};
 
 // Local +Z faces the room. sofaBox measures depth d along -Z. There
 // are three identical crates: in daytime they stack 1 + 2. At night
 // each fits in a separate cassette under the guest mattress.
-export const BASE=Object.freeze({count:3,inset:.007,gap:.003,z:-.09,depth:.884,top:.158,skin:.018,bottom:.006});
-export const CELL=Object.freeze({height:.094,board:.012,pad:.036});
-export const TABLE=Object.freeze({width:.75,leaf:.432,gap:.003,axisY:.525,axisZ:-.552,top:.537,mountTop:.998});
 export const basePitch=width=>(width-2*BASE.inset)/BASE.count;
 const corners=([l,r,a,b])=>[[l,a],[r,a],[r,b],[l,b]];
 const sqrt3=Math.sqrt(3);
@@ -32,9 +31,10 @@ export function podiumUnits(width,seed){
  const radius=Math.min(.287,(width-.89)/4-.018,(pitch-BASE.gap-2*BASE.skin-.016)/2);
  const high=seed%2===0?1:-1;
  const cells=[-1,1].map(side=>{
-  const x=side*(.425+radius),d=.08+side*high*.028,count=side===high?2:1;
+  const x=side*(TABLE.width/2+.05+radius),d=-TABLE.axisZ-TABLE.leaf,count=side===high?2:1;
+  const rise=CELL.seat-count*CELL.height-CELL.pad;
   const outline=Array.from({length:6},(_,i)=>[x+radius*Math.cos(i*Math.PI/3),d+radius*Math.sin(i*Math.PI/3)]);
-  return {x,d,radius,count,outline,top:BASE.top+count*CELL.height+CELL.pad};
+  return {x,d,radius,count,outline,side,rise,top:BASE.top+CELL.seat};
  });
  return {pitch,radius,cells};
 }
@@ -55,8 +55,9 @@ export function podiumLayout(plan){
  const seats=cells.map(cell=>({...cell,shape:cell.outline.map(at)}));
  const mount=sofaBox(s,-.396,.396,.6075,.6205);
  const cheeks=[-1,1].map(side=>sofaBox(s,side*.387-.012,side*.387+.012,.535,.6075));
- const leg=-TABLE.axisZ-TABLE.leaf-.403;
- const legs=[-1,1].map(side=>sofaBox(s,side*.343-.017,side*.343+.017,leg-.011,leg+.011));
+ const leg=-TABLE.axisZ-TABLE.leaf-TABLE.legZ;
+ const legs=[-1,1].map(side=>sofaBox(s,side*TABLE.legX-.017,side*TABLE.legX+.017,
+  leg-TABLE.legDepth/2,leg+TABLE.legDepth/2));
  const chest=sofaStorage(plan,{podium:true});
  const bays=(chest?.bays??[]).map(bay=>{
   const points=[[bay.l,.536],...bay.profile,[bay.r,.536]];

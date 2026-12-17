@@ -24,7 +24,7 @@ import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
 import {inspectBoard} from './board-inspector.js';
 import {frameStudy} from './frame-study.js';
 import {tubeSizes,profileEstimate} from './profile-estimate.js';
-import {catalogDesign,linkedShape,collection,switchCollection,gridLimit,panelLimit,hd6Limits} from './house-catalog.js';
+import {catalogDesign,exampleDesign,linkedShape,collection,switchCollection,gridLimit,panelLimit,hd6Limits} from './house-catalog.js';
 import {findDesign,makeDesign} from './gallery.js';
 import {layout,append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
@@ -67,7 +67,7 @@ let storageKey = shape?'gran-demo-shape-'+launch.get('shape'):example?'gran-demo
 
 let {c, active} = sample ? makeDemo(demo) : newProject();
 if(example){
- c={...catalogDesign(example.id,example.system),space:spaceSettings(example.settings)};
+ c={...exampleDesign(example),space:spaceSettings(example.settings)};
  active=c.nodes[0].id;
 }
 if(shape){
@@ -128,7 +128,7 @@ function glassControls(){
   const cover=$('#coverChoice'),windows=$('#windowChoice');
   cover.value=c.space?.cover??'panels';
   cover.parentElement.hidden=!tentActive()&&m?.parts.length!==1;
-  windows.parentElement.hidden=tentActive()||m?.system!=='hexa'||m?.parts.length>2||m?.strictPanels?.complete===false;
+  windows.parentElement.hidden=tentActive()||!m||m.system==='hexa'&&m.parts.length>2||m.strictPanels?.complete===false;
   windows.querySelector('[value=manual]').hidden=!manualGlass(true);
   windows.value=manualGlass()?'manual':c.space?.windows??'day';
   $('#windowCount').textContent=spaceUI.busy?'…':'· '+(stage?.glassCells?.size??0);
@@ -353,7 +353,7 @@ const catalogue=setupCatalogue({
   navigation.cancel();stage?.exitInterior();
   spaceUI.startProject(project.camera,number);
   edit(()=>{
-   const design=catalogDesign(project.id,project.system);
+   const design=exampleDesign(project);
    c={...design,space:spaceSettings(project.settings),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
    active=c.nodes[0].id;selectedRail=focusedLink=null;refitModel=true;editingGlass=false;
    $('#jointSettings').open=false;$('#gallery').open=false;
@@ -747,7 +747,7 @@ function previewSize(step){
 }
 function syncSizes(part,sizes){
   const single=c.nodes.length===1;
-  const spec=single?{production:c.productionGrid,system:c.system,frontBay:part.frontBay,firstFloor:!!c.firstFloor,skirtHeight:m.skirtHeight,hd6Family:(c.design==='hd6'||c.shellFamily==='hd6')&&(c.system??'hexa')==='hexa',w:part.w,l:part.l,h:part.h,extendMiddle:!!part[middleKey()],
+  const spec=single?{production:c.productionGrid,system:c.system,frontBay:part.frontBay,triaProfile:part.triaProfile,firstFloor:!!c.firstFloor,skirtHeight:m.skirtHeight,hd6Family:(c.design==='hd6'||c.shellFamily==='hd6')&&(c.system??'hexa')==='hexa',w:part.w,l:part.l,h:part.h,extendMiddle:!!part[middleKey()],
     shedCrown:part.roofSlope??(c.shedCrown===true),stock:c.stock}:null;
   const key=JSON.stringify(spec);
   if(key!==gridKey){
@@ -1074,7 +1074,7 @@ function sync() {
   $('#growTop').setAttribute('aria-label',$('#growTop').title);
   $('#undo').disabled = !history.length;
   const selected=c.design==='hd6'&&c.system!=='hexa'?null:findDesign(c.design);
-  const original=selected&&(c.productionGrid?catalogDesign:makeDesign)(c.design,c.system);
+  const original=selected&&(c.productionGrid?catalogDesign:makeDesign)(c.design,c.system,c.nodes[0]);
   const changed=selected&&(['w','l','h'].some(key=>Math.abs(c.nodes[0][key]-original.nodes[0][key])>1e-6)||(c.skirtHeight??0)!==(original.skirtHeight??0)||!!c.cutHeight||!!c.customGrid||(c.design==='hd6'&&(c.nodes.length!==1||c.system!=='hexa')));
   const sizeStep=seriesStep(c);
   const item=collection(c.system).find(([id])=>id===c.design);
@@ -2064,11 +2064,11 @@ async function exportFrame(kind){
       const [{makeReport},engineering]=await Promise.all([retryAsset(()=>import('./report.js')),analysis]);
       exportMessage=()=>tr('Готовим PDF…');renderExport();
       download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly,accessories,engineering}),
-        detailOnly?(edgeIndex<0?tr('Деталь ','Part ')+frameMembers(snapshot).get(edgeIndex).mark:tr('Ребро № ','Rail ')+(edgeIndex+1))+'.pdf':tr('Грань — чертежи.pdf'));
+        detailOnly?(edgeIndex<0?tr('Деталь ','Part ')+frameMembers(snapshot).get(edgeIndex).mark:tr('Ребро № ','Rail ')+(edgeIndex+1))+'.pdf':tr('Геосатва — чертежи.pdf'));
     }else{
       const [{modelSKP},writer]=await retryAsset(()=>Promise.all([import('./model-skp.js'),import('openskp')]));
       const bytes=await modelSKP(snapshot,writer,accessories);
-      download(bytes instanceof Blob?bytes:new Blob([bytes],{type:'application/vnd.sketchup.skp'}),tr('Грань — модель.skp'));
+      download(bytes instanceof Blob?bytes:new Blob([bytes],{type:'application/vnd.sketchup.skp'}),tr('Геосатва — модель.skp'));
     }
     exportMessage=null;
   }catch(error){console.error(error);exportMessage=()=>(pdf?tr('Ошибка PDF. '):tr('Ошибка экспорта SKP. '))+tr('Повторите скачивание.')}

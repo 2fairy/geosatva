@@ -26,7 +26,7 @@ export function floorRoom(plan,c){
   const hook=sofaBox(u,...lamp,.213,.591);
   if(plan.shell.ceiling(hook)<1.36||reserved(plan,hook,.84,1.35))continue;
   const eye=world(-light*.421,1.228,1.416);
-  const target=world(0,.534,-.158);
+  const target=world(0,TABLE.top-.093,-.158);
   return {top:BASE.top,mountTop:TABLE.mountTop,box,sweep,mount,light,hook,table:[TABLE.width,2*TABLE.leaf,TABLE.top],
    surface:TABLE.width*2*TABLE.leaf,area:basePanels(width).reduce((sum,b)=>sum+b.area,0),
    view:{eye,target,fov:72}};

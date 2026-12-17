@@ -4,6 +4,7 @@ import {area,cutBox,spanAt} from './space-contours.js';
 import {mirror,overlaps} from './space-zones.js';
 import {reserved} from './space-recess-plan.js';
 import {sofaBox} from './space-modules.js';
+import {TABLE} from './space-podium-dimensions.js';
 
 const fits=(ring,b)=>area(cutBox(ring,b))>=(b[1]-b[0])*(b[3]-b[2])-1e-8;
 
@@ -26,7 +27,7 @@ export function podiumSupport(plan){
  const {end,limit}=frame(c);
  const box=sofaBox(c.sofa,-.402,.402,.536,.622);
  return end>=.622&&fits(plan.bands.counter,box)&&
-  !(limit&&overlaps(limit,box))&&!reserved(plan,box,.358,1.025);
+  !(limit&&overlaps(limit,box))&&!reserved(plan,box,.358,TABLE.mountTop+.027);
 }
 
 function spanLimit(ring,l,r){

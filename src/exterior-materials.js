@@ -109,7 +109,7 @@ export function cladding(){
  const glass=[0xb3cad1,0xc0d4da].map(color=>{
   const mat=new T.MeshStandardMaterial({
    ...surface,side:T.FrontSide,color,transparent:true,opacity:.24,depthWrite:false,
-   metalness:0,roughness:.08,envMapIntensity:1.05
+   metalness:0,roughness:.065,envMapIntensity:1.36
   });
   mat.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`

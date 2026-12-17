@@ -1,4 +1,5 @@
 import {add, cross, dot, mean, mul, sub, unit} from './geometry.js';
+import {ovalVault} from './oval-vault.js';
 import {hd6Limits} from './house-shell.js';
 import {panelSizes} from './modular-shell.js';
 
@@ -108,8 +109,9 @@ function legacyTria(rows,frontBay,w){
   return {panels,floor:upper};
 }
 
-function mesh(system,rows,{w,l,h,frontBay},reference) {
-  const {panels,floor}=system==='tria'?(reference?tria:legacyTria)(rows,frontBay,w):zome(rows,reference);
+function mesh(system,rows,{w,l,h,frontBay,triaProfile},reference) {
+  const oval=system==='tria'&&triaProfile==='oval';
+  const {panels,floor}=oval?ovalVault(rows):system==='tria'?(reference?tria:legacyTria)(rows,frontBay,w):zome(rows,reference);
   const fit=(axis,length)=>{
     const hi=Math.max(...floor.map(p=>p[axis]));
     const lo=reference?Math.min(...floor.map(p=>p[axis])):-hi;

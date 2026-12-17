@@ -32,7 +32,8 @@ function foldaway(group){
  build(group,base);
  const pivot=new T.Group(),arm=new T.Group(),trestle=new T.Group();
  pivot.name='Стол из стены';arm.name='Вторая створка';trestle.name='Складная опора';
- pivot.position.set(0,TABLE.axisY,TABLE.axisZ);arm.position.set(0,.012,TABLE.leaf);trestle.position.set(0,-.029,.403);
+ pivot.position.set(0,TABLE.axisY,TABLE.axisZ);arm.position.set(0,.012,TABLE.leaf);
+ trestle.position.set(0,-TABLE.drop,TABLE.legZ);
  group.add(pivot);pivot.add(arm);arm.add(trestle);
  for(const next of [false,true]){
   const batch=props(next?'Консоль':'Пристенная створка'),h=next?-.012:0;
@@ -45,14 +46,25 @@ function foldaway(group){
   }
   build(next?arm:pivot,batch,'WOOD',true);
  }
- const join=props('Опора и ручка'),leg=TABLE.axisY+.012-.029-BASE.top;
+ // The end frame is longer than a leaf. The lower U retracts inside
+ // two hollow sleeves before the leaves lift, including the foot rail.
+ const hinges=props('Петли опоры'),join=props('Направляющие опоры'),feet=props('Выдвижная опора');
+ const sleeve=.354,depth=TABLE.legDepth;
  for(const s of [-1,1]){
-  join.part('stock',tea,s*.343,-leg/2,0,.034,leg,.022);
-  join.part('rivet',brass,s*.343,0,0,.009,.042,.009,0,0,pi/2,'metal');
+  const x=s*TABLE.legX;
+  for(const edge of [-1,1]){
+   hinges.part('stock',ink,x+edge*.021,-.0325,TABLE.legZ,.006,.018,.02,0,0,0,'metal');
+   join.part('stem',tea,x+edge*.0155,-sleeve/2,0,.003,sleeve,depth,0,0,0,'metal');
+   join.part('stem',tea,x,-sleeve/2,edge*(depth-.002)/2,.028,sleeve,.002,0,0,0,'metal');
+  }
+  join.part('rivet',brass,x,0,0,.006,.05,.006,0,0,pi/2,'metal');
+  feet.part('stock',ink,x,.179,0,.023,.318,.010,0,0,0,'metal');
  }
- join.part('stock',tea,0,.014-leg,0,.666,.028,.022);
- join.part('stem',brass,0,.014-leg,.011,.158,.016,.004,0,0,0,'metal');
- build(trestle,join,'WOOD',true);
+ feet.part('stock',ink,0,.01,0,.716,.020,.014,0,0,0,'metal');
+ feet.part('stem',brass,0,.01,.0075,.158,.011,.001,0,0,0,'metal');
+ build(arm,hinges,'METAL',true);
+ build(trestle,join,'METAL',true);
+ const slider=build(trestle,feet,'METAL',true);
  // A pair of friction pins tips the mirror towards the seated eye.
  // The lower edge returns flush under the tabletop as it swings down.
  const frame=new T.Group();
@@ -72,7 +84,32 @@ function foldaway(group){
  }
  build(frame,rim,'WOOD',true);
  build(pivot,pivots,'METAL',true);
- return {pivot,arm,trestle,frame};
+ return {pivot,arm,trestle,slider,frame};
+}
+
+// The two rectangular steel frames nest around a common pin. The
+// shorter inner frame has its own opening angle so that both upper
+// rails touch the same crate and both lower rails land on the deck.
+function stoolStand(parent,{x,d,rise,radius},index){
+ const stand=new T.Group(),r=CELL.folded/2,half=rise/2-r;
+ const day=[x,BASE.top+rise/2,-d];
+ // The centre cassette takes the unpadded crate and BOTH flat stands.
+ const night=[0,BASE.bottom+.001+CELL.height+.001+r+index*(CELL.folded+.001),BASE.z];
+ stand.name='Опора табурета '+(index+1);
+ stand.userData.cellPose={day,night};stand.position.fromArray(day);
+ for(const inner of [false,true]){
+  const rail=props(inner?'Внутренняя рамка':'Наружная рамка');
+  const span=radius*.58-(inner?.032:0),width=radius*.53-(inner?.021:0);
+  const length=Math.hypot(span,half),angle=Math.atan2(half,span)*(inner?-1:1);
+  for(const s of [-1,1]){
+   rail.part('stock',ink,0,0,s*width,2*length,.014,.014,0,0,0,'metal');
+   rail.part('rivet',tea,s*length,0,0,r,2*width+.014,r,pi/2,0,0,'metal');
+   if(!inner)rail.part('rivet',brass,0,0,s*(width-.01),r,.042,r,pi/2,0,0,'metal');
+  }
+  const frame=build(stand,rail,'METAL',true);
+  frame.rotation.z=frame.userData.stoolAngle=angle;
+ }
+ parent.add(stand);
 }
 
 // The same skeletal boxes turn into transport cases at night.
@@ -121,7 +158,9 @@ function bases(group,plan){
  build(group,frame);build(group,pulls,'FABRIC');
  const seating=new T.Group();seating.name='Ступени из сот';
  let slot=0;
- for(const {x,d,count} of cells){
+ for(const [index,cell] of cells.entries()){
+  const {x,d,count,rise,side}=cell;
+  stoolStand(group,cell,index);
   for(let i=0;i<count;i++){
    const lift=new T.Group();
    const body=props('Шестигранная секция'),loop=props('Стропа');
@@ -138,7 +177,7 @@ function bases(group,plan){
       loop.part('rivet',ink,s*.054,h*.615,.013,.004,.003,.004,pi/2,0,0,'metal');
      }
      loop.part('stock',rust,0,h*.319,.015,.122,.019,.012);
-     for(const s of [-1,1])body.part('rivet',tea,s*(R/2-.047),h-.001,-.017,.004,.003,.004);
+     for(const s of [-1,1])body.part('rivet',tea,s*(R/2-.047),h-.0015,-.017,.004,.003,.004);
     });
    }
    build(lift,body);build(lift,loop,'FABRIC');
@@ -149,8 +188,8 @@ function bases(group,plan){
     c.part('stem',0xf3cb85,r*.27,h+.015,r*.868,.049,.015,.004);
     build(lift,c,'FABRIC');
    }
-   const day=[x,top+h*i,-d],night=[(slot++-1)*pitch,bottom+.001,z];
-   lift.name='Сота '+slot;lift.position.fromArray(day);
+   const day=[x,top+rise+h*i,-d],night=[i===count-1?side*pitch:0,bottom+.001,z];
+   lift.name='Сота '+(++slot);lift.position.fromArray(day);
    lift.userData.cellPose={day,night};
    seating.add(lift);
   }
@@ -162,12 +201,13 @@ function bases(group,plan){
 // Flat folded arm and a clipped diffuse light. The actual source, its
 // return across the cover and both hinges stay inside the reserved hook.
 function taskLamp(group,side){
- const kit=props('Поворотный светильник'),x=side*.588,y=1.148,z=-.369;
+ // Keep the shade behind the raised seat, outside the seated head space.
+ const kit=props('Поворотный светильник'),x=side*.588,y=1.148,z=-.459;
  const part=kit.part;
- part('stem',ink,side*.387,1.135,-.567,.022,.354,.028,0,0,0,'metal');
+ part('stem',ink,side*.387,(1.296+TABLE.mountTop)/2,-.567,.022,1.296-TABLE.mountTop,.028,0,0,0,'metal');
  part('stock',ink,side*.487,1.307,-.567,.224,.022,.028,0,0,0,'metal');
  part('rivet',brass,side*.388,1.308,-.567,.017,.041,.017,pi/2,0,0,'metal');
- part('stock',ink,x,1.306,-.469,.023,.02,.207,0,0,0,'metal');
+ part('stock',ink,x,1.306,(z-.567)/2,.023,.02,z+.578,0,0,0,'metal');
  part('rivet',brass,x,1.249,z,.014,.134,.014,0,0,0,'metal');
  part('floret',ink,x,y+.027,z,.142,.043,.142,0,0,0,'metal');
  part('floret',0xd0904d,x,y+.003,z,.134,.008,.134);
@@ -192,10 +232,12 @@ export function podium(group,plan){
 export function setTable(root,t){
  const drive=drives.get(root);
  if(!drive)return;
- const {pivot,arm,trestle,frame}=drive;
+ const {pivot,arm,trestle,slider,frame}=drive;
  const tilt=T.MathUtils.clamp(1-t/.28,0,1);
  frame.rotation.x=-.257*tilt*tilt*(3-2*tilt);
- const angle=(1-T.MathUtils.clamp(t,0,1))*pi/2;
+ const angle=(1-T.MathUtils.clamp(t/.78,0,1))*pi/2;
+ const extension=T.MathUtils.clamp((t-.78)/.22,0,1);
+ slider.position.y=-T.MathUtils.lerp(TABLE.folded,TABLE.top-TABLE.drop-BASE.top,extension);
  pivot.rotation.x=-angle;
  arm.rotation.x=angle*2;
  trestle.rotation.x=angle;

@@ -1,3 +1,4 @@
+import {reportMark} from './pdf-guide.js';
 import {projection} from './sheets.js';
 import {canopyBudget} from './space-canopy.js';
 
@@ -71,7 +72,8 @@ export async function canopyReport(plan,{en=false}={}){
 
  function page(index){
   if(index>1)doc.addPage();
-  text('GeoSatva   /   '+t('Тент на грунте','Ground tent'),14,13,9,green);
+  reportMark(doc);
+  text(t('ГЕОСАТВА','GEOSATVA')+'   /   '+t('Тент на грунте','Ground tent'),22,13,9,[101,98,31]);
   text(index+' / '+pages,283,13,9,green,'right');
   text(title,14,26,21);
   text(warning,283,25,9.3,copper,'right');

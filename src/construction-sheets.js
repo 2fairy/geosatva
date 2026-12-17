@@ -5,7 +5,7 @@ const area=p=>mag(pairs(p).reduce((s,[a,b])=>cross(a,b).map((v,i)=>v+s[i]),[0,0,
 const plan=([x,,z])=>[x,-z];
 const sand=[234,222,194],mint=[203,229,217];
 
-function table(api,title,section,labels,xs,rows,note){
+function table(api,title,section,labels,xs,rows,note,panels){
  const {head,text,line,muted,green}=api;
  for(let start=0;start<rows.length;start+=16){
   head(title,section);
@@ -13,6 +13,7 @@ function table(api,title,section,labels,xs,rows,note){
   rows.slice(start,start+16).forEach((row,i)=>{
    const y=55+i*7.7;
    row.forEach((v,j)=>text(v,xs[j],y,9,j?undefined:green));
+   if(panels)api.guide?.reference(panels[start+i].label,14,y-4.8,32,7.4);
    line([14,y+2.6],[283,y+2.6]);
   });
   text(note,14,182,9,muted);
@@ -31,7 +32,7 @@ export function skinSheets(m,cat,api){
  ]);
  table(api,'Ведомость панелей оболочки','ОБШИВКА',
   ['Марка','Кол-во','Одна, м²','Всего, м²','Периметр одной, мм','Купола'],[14,48,81,118,156,230],rows,
-  'Итого '+cat.items.length+' шт.  ·  '+fmt(surface(cat.items),3)+' м² по поверхности. Загибы, нахлёсты и отходы не включены.');
+  'Итого '+cat.items.length+' шт.  ·  '+fmt(surface(cat.items),3)+' м² по поверхности. Загибы, нахлёсты и отходы не включены. Нажмите на марку, чтобы открыть контур.',cat.groups);
  // A bottom projection from inside the open shell, without the closing floor.
  const roof=cat.items.filter(p=>p.n[1]>.001);
  if(roof.length){
@@ -186,6 +187,7 @@ export function foundationSheets(base,api){
   if(!bySector.has(q.sector))bySector.set(q.sector,[]);
   bySector.get(q.sector).push(q);
  }
+ api.guide?.section('Настил и профили досок');
  table(api,'Маркировка секторов настила','ЧЕРНОВОЙ ПОЛ',
   ['Сектор','Тип','Шт.','Доски от края к центру','Площадь, м²','Толщина, мм'],[14,51,86,120,207,250],
   [...bySector].map(([id,list])=>[id,list[0].type,list.length,list[0].id+' … '+list.at(-1).id,fmt(list.reduce((s,q)=>s+area(q.p),0),3),mm(list[0].thickness)]),

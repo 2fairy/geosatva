@@ -10,6 +10,9 @@ import {spacePlan,spaceEntry,spaceSettings} from '../src/space-plan.js';
 import {activities,activityTouch,movingFloor} from '../src/space-activities.js';
 import {area,pointInside} from '../src/space-contours.js';
 import {poolModule} from '../src/space-pool.js';
+import {saunaGeometry,saunaLocal} from '../src/space-sauna-plan.js';
+import {saunaModule} from '../src/space-sauna.js';
+import {projectExample} from '../src/space-use.js';
 
 const close=(v,t,eps=1e-6)=>assert.ok(Math.abs(v-t)<eps,v+' vs '+t);
 function room(id,width=.85){
@@ -115,6 +118,19 @@ function model(p){
   ray.ray.origin.set(x,2,z+pool.across/2-.084);
   close(ray.intersectObject(root,true)[0].point.y,pool.top);
   assert.ok(root.getObjectByName('Водосливная щель'));
+  const mark=root.getObjectByName('Отметки глубины');
+  assert.equal(mark?.userData.label,pool.waterDepth.toFixed(2).replace('.',',')+' м');
+  const light=root.getObjectByName('Подводные светильники');
+  assert.ok(light?.material.emissiveIntensity>0);
+  // The aperture must actually reveal the lens behind the inner wall.
+  for(const j of [1,3,5]){
+   const yaw=j*Math.PI/3;
+   ray.ray.direction.set(Math.sin(yaw),0,Math.cos(yaw));
+   ray.ray.origin.set(x,pool.waterY-.32,z);
+   const [hit]=ray.intersectObject(root,true);
+   assert.equal(hit.object.name,light.name);
+   close(hit.distance,pool.across/2-pool.rim+.006);
+  }
   assert.ok(root.getObjectByName('Ватерлиния').userData.poolWater);
   assert.ok(root.getObjectByName('Полированный змеевик').material.roughness<.3);
   const towels=root.getObjectByName('Сложенные полотенца');
@@ -147,6 +163,47 @@ test('a 900 mm dry route follows the real door and all turns on the HD6 sector',
  verify(solve(base,'basin'),'basin');
 });
 
+test('HD8 #22 · two full-length places on one radial bench, unchanged bowl and reachable recliner',t=>{
+ const {id,settings}=projectExample('22');
+ const plan=spacePlan(buildFrame(catalogDesign(id)),settings),{sauna:s,pool,lounger,walk}=plan.best;
+ close(pool.diameter,5.76);
+ assert.equal(pool.litres,13983);
+ assert.ok(lounger?.length>=2&&lounger.width>=.64);
+ assert.ok(!walk.unusable&&!walk.stranded&&!walk.enclosed);
+ close(s.section.cx,0);
+ close(s.section.spread[0],s.section.spread[1]);
+ assert.ok(s.w>=4.2&&s.area>=8);
+ const q=saunaLocal(s),g=saunaGeometry(s);
+ assert.equal(g.reclining.length,2);
+ assert.ok(g.panels.every(p=>p.kind==='stone'||p.kind==='glass'));
+ assert.ok(g.skin.filter(p=>p.role==='wing'||p.role==='crown').every(p=>p.kind==='stone'));
+ const root=saunaModule(s);
+ t.after(()=>root.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()}));
+ assert.ok(new T.Box3().setFromObject(root.getObjectByName('Ниша у парной'),true).min.y>.5);
+ const wood=root.getObjectByName('Гнутый ясень · парная');
+ assert.equal(wood.userData.finish,'WOOD');
+ for(const x of [-1.72,-.87,.91,1.72])for(const y of [.23,1.33,2.50,3.54]){
+  const cast=new T.Raycaster(new T.Vector3(x,y,q.z+.42),new T.Vector3(0,0,-1));
+  const hit=cast.intersectObject(root,true).find(h=>h.object.userData.finish!=='FABRIC'&&!h.object.material.transparent);
+  assert.equal(hit?.object.userData.finish,'STONE','wet face at '+[x,y]);
+ }
+ const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+ for(const [i,[a,b,c,d]] of g.reclining.entries()){
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  close(distance(a,b),2);close(distance(a,d),.62);
+  close(distance(b,c),.62);close(distance(a,c),Math.hypot(2,.62));
+  for(let j=0;j<=32;j++)for(const f of [0,.5,1]){
+   const [x,z]=a.map((v,k)=>v+(b[k]-v)*j/32+(d[k]-v)*f);
+   assert.ok(pointInside(g.benches[0],x,z));
+   const u=(x-s.x)*s.u-(z-s.z)*s.v,v=(x-s.x)*s.v+(z-s.z)*s.u;
+   assert.ok(i?u>0:u<0);
+   ray.ray.origin.set(u,1.56,v);
+   const hit=ray.intersectObject(wood)[0];
+   assert.ok(hit&&hit.point.y<=q.tops[0]+1e-5&&hit.point.y>=q.tops[0]-.033,'clear timber at '+[u,v]);
+  }
+ }
+});
+
 test('a sunken pool needs no elevated landing and never replaces an unfit bathhouse',()=>{
  const floor=[[-4,-4],[4,-4],[4,4],[-4,4]];
  const bands={standing:floor,profile:{clear:(lo,hi)=>hi>2.86?[]:floor}};
@@ -158,5 +215,56 @@ test('a sunken pool needs no elevated landing and never replaces an unfit bathho
   const p=solve(base,mode);
   assert.equal(p.best.sauna,null);assert.equal(p.best.pool,null);
   assert.equal(p.best.places,0);assert.equal(p.best.unplaced,2);
+ }
+});
+
+test('deep pool changes the sump, six internal treads, volume and depth plates without changing the dry route',()=>{
+ const base=room('hd8'),sample=projectExample('23').settings;
+ const solveDepth=poolDepth=>{
+  const settings=spaceSettings({...sample,poolDepth});
+  return activities({...base,settings,seed:settings.seed});
+ };
+ const shallow=solveDepth(.91),deep=solveDepth(sample.poolDepth),p=deep.best.pool;
+ assert.equal(sample.poolDepth,1.26);
+ close(p.waterDepth,1.26);
+ close(p.waterY,shallow.best.pool.waterY);
+ close(p.base,-1.33);close(p.bottom,p.base-.048);
+ assert.deepEqual(p.outer,shallow.best.pool.outer);assert.deepEqual(deep.best.paths,shallow.best.paths);
+ assert.equal(p.parts.inside.length,6);
+ const wet=[...p.parts.benches,...p.parts.inside];
+ const loss=wet.reduce((a,m)=>a+area(m.shape)*(Math.min(p.waterY,m.top)-p.base),0);
+ close(p.volume,p.waterDepth*area(p.inner)-loss);
+ assert.ok(p.litres>21000&&p.litres>shallow.best.pool.litres);
+ assert.equal(solveDepth(99).best.pool.waterDepth,shallow.best.pool.waterDepth);
+ model(deep);
+});
+
+test('mitred pool blanks stay independent watertight solids through Sculta, without changing browser batches',async t=>{
+ const {loadSculta}=await import('sculta-3d');
+ const {detailedLayers,layer}=await import('../scripts/sculta-house.mjs');
+ const engine=await loadSculta(),shell=room('hd8');
+ for(const mode of ['basin','plunge']){
+  const q=solve(shell,mode).best.items[0];
+  const root=poolModule({...q,style:'honeycomb'});root.updateMatrixWorld(true);
+  t.after(()=>root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}));
+  const names=mode==='plunge'?['Наружные панели','Борт и вкладыш']:
+   ['Водосливная щель','Стенки чаши','Секции дна','Полированный змеевик','Отметки глубины'];
+  for(const name of names){
+   const node=root.getObjectByName(name),count=node.geometry.attributes.position.count;
+   const layers=detailedLayers({body:node},{zones:{},hidden:[]});
+   let triangles=0;
+   for(const {instances} of layers){
+    const data=layer(null,[],instances);
+    const session=engine.createSession();
+    try{
+     session.insertAsset('parts.obj',data.bytes);
+     const obs=session.eval('unit = load("parts.obj")',{strict:false});
+     assert.deepEqual(obs.warnings,[],name);
+     triangles+=obs.parts.unit.tris;
+    }finally{session.free()}
+   }
+   assert.equal(triangles,count/3);
+   assert.equal(node.geometry.drawRange.count,Infinity);
+  }
  }
 });

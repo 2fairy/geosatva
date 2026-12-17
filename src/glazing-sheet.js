@@ -22,6 +22,11 @@ export function glazingSheet(m,cat,api){
   head('Ведомость остекления','ОБОЛОЧКА');
   const row=(v,y)=>v.forEach((s,i)=>text(s,[16,74,134,206][i],y,10));
   row(['Марка','Количество','Одна кассета, м²','Всего, м²'],47);
-  groups.slice(start,start+18).forEach(({label,items},i)=>row([label,String(items.length),fmt(total(items)/items.length,3),fmt(total(items),3)],56+i*7.4));
+  groups.slice(start,start+18).forEach(({label,items},i)=>{
+   const y=56+i*7.4;
+   row([label,String(items.length),fmt(total(items)/items.length,3),fmt(total(items),3)],y);
+   api.guide?.reference(label,16,y-4.8,42,7.2);
+  });
+  if(api.guide)text('Нажмите на марку, чтобы открыть контур кассеты.',16,187,8,muted);
  }
 }

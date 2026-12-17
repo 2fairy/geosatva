@@ -15,7 +15,7 @@ export function islandPlanting(mode,q){
 export function withPlanting(room,planting){
  return withFinishes(room,{planting,style:room?.settings?.style});
 }
-const surfaces=['planting','style','fittings','sofaTone'];
+const surfaces=['planting','style','lining','fittings','sofaTone'];
 export function withFinishes(room,values){
  if(!room?.settings)return room;
  const update=Object.fromEntries(surfaces.filter(k=>values[k]!==undefined&&values[k]!==room.settings[k]).map(k=>[k,values[k]]));
@@ -45,8 +45,8 @@ export const exampleProjects=[
  ['hd5','Тент на грунте','Ground tent',{purpose:'empty',cover:'canvas'}],
  ['hd6','Оранжерея под плёнкой','Film greenhouse',{purpose:'garden',cover:'film',places:4}],
  ['twins','Дом с детской','Home with kids’ room',{people:4,guests:1,days:5,second:'kids',windows:'wide'},{camera:'annex'}],
- ['twins','Гостиная в саду','Garden lounge',{people:2,guests:1,days:3,second:'living',seed:4,windows:'wide',cinema:true}],
- ['twins','Две спальни','Two bedrooms',{people:4,guests:1,days:7,second:'sleep',seed:2,bath:'tub'}],
+ ['twins','Гостиная в саду','Garden lounge',{people:2,guests:1,days:3,second:'living',seed:4,windows:'wide',cinema:true},{camera:'annex'}],
+ ['twins','Две спальни','Two bedrooms',{people:4,guests:1,days:7,second:'sleep',seed:2,bath:'tub'},{camera:'annex'}],
  ['hd8','Семейный дом с ярусом','Family loft',{people:4,guests:1,days:7,bath:'shower',style:'capsule'},{camera:'kitchen'}],
  ['hd6','Соты · стол из стены','Honeycomb · folding table',{people:2,guests:1,days:3,style:'honeycomb',boiler:'electric'}],
  ['hd6','Капсула · синий диван','Capsule · blue sofa',{people:2,guests:1,days:3,style:'capsule',sofaTone:'blue',windows:'wide'}],
@@ -56,9 +56,9 @@ export const exampleProjects=[
  ['hd8','Соты · семейный ярус','Honeycomb · family loft',{people:4,guests:1,days:7,bath:'shower',style:'honeycomb'},{camera:'sleep'}],
  ['hd6','Дерево · двухместный диван','Timber · love seat',{people:2,guests:1,days:3,style:'timber',loungeMode:'classic',windows:'day'}],
  ['hd8','Соты · бассейн и баня','Honeycomb · pool and sauna',{purpose:'pool',style:'honeycomb',poolMode:'sauna',places:2,windows:'day'}],
- ['hd8','Соты · большой бассейн','Honeycomb · large pool',{purpose:'pool',style:'honeycomb',poolMode:'basin',places:2,windows:'wide',seed:2}],
+ ['hd8','Соты · большой бассейн','Honeycomb · large pool',{purpose:'pool',style:'honeycomb',poolMode:'basin',poolDepth:1.26,places:2,windows:'wide',seed:2}],
  // Append only. The numeric URLs are also used by Sculta and saved links.
- ['td7','Звуковая студия','Sound studio',{purpose:'music',places:3,style:'timber',seed:2,windows:'wide'},{system:'tria',camera:'use-music'}],
+ ['td7','Звуковая студия','Sound studio',{purpose:'music',places:3,style:'timber',seed:2,windows:'wide'},{system:'tria',camera:'entry'}],
  ['td5','Кабинет на двоих','Shared office',{purpose:'work',places:2,windows:'wide'},{system:'tria',camera:'entry'}],
  ['zd8','Читальня под сводом','Vaulted reading room',{purpose:'library',places:4,style:'timber',seed:3,windows:'wide'},{system:'zome',camera:'entry'}],
  ['gallery11','Длинный зал для йоги','Long yoga hall',{purpose:'yoga',places:6,seed:4,windows:'wide',screens:'open'},{system:'tria',camera:'entry'}],
@@ -102,7 +102,7 @@ export function useSettings(raw={}){
  const panelLayout=Array.isArray(previous?.mix)&&Number.isFinite(previous.variant)?
   {mix:mixOf(previous.mix,'home'),variant:Math.max(0,Math.min(5,Math.floor(previous.variant)))}:null;
  const rate=v=>Number.isFinite(v)?Math.max(0,Math.min(1e7,Math.round(v*100)/100)):0;
- return {purpose,cover,mix,poolMode,...(panelLayout?{panelLayout}:{}),places:purpose==='pool'?2:Number.isFinite(raw.places)?Math.max(1,Math.min(16,Math.floor(raw.places))):4,
+ return {purpose,cover,mix,poolMode,poolDepth:raw.poolDepth===1.26?1.26:.91,...(panelLayout?{panelLayout}:{}),places:purpose==='pool'?2:Number.isFinite(raw.places)?Math.max(1,Math.min(16,Math.floor(raw.places))):4,
   planting:choice(raw.planting,Object.keys(plantings),'kasane'),
   trellis:choice(raw.trellis,['single','off'],'auto'),screens:choice(raw.screens,['open','private'],'auto'),ribRate:rate(raw.ribRate),skinRate:rate(raw.skinRate),doorRate:rate(raw.doorRate)};
 }
@@ -114,4 +114,11 @@ export function activitySeed(seed,id=0){
   v=Math.imul(v^(v>>>15),0x735a2d97);
   return ((v^(v>>>15))>>>0)/4294967296;
  };
+}
+
+const activityRoles={
+ console:['Пульт','Console'],drums:['Ударные','Drums'],vocal:['Вокал','Vocals'],atlas:['Атласы','Atlases']
+};
+export function activityRole(role,t){
+ return Object.hasOwn(activityRoles,role)?t(...activityRoles[role]):'';
 }

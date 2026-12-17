@@ -1,3 +1,4 @@
+import {liningChoice} from './space-finishes.js';
 import {moisturePanel,updateMoisture} from './space-humidity.js';
 import {retryAsset} from './asset-retry.js';
 import {roomScreens} from './room-screens.js';
@@ -177,7 +178,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
  // opens the interior. Resolve it without importing the furniture.
  function automatic(model,settings,manual){
   return !manual&&settings.windows!=='reference'&&settings.cover==='panels'&&
-   model?.system==='hexa'&&model.parts.length<=2&&model.strictPanels?.complete!==false;
+   !!model&&(model.system!=='hexa'||model.parts.length<=2)&&model.strictPanels?.complete!==false;
  }
  function glazing(stage){
   const settings=spaceSettings(read().config.space);
@@ -290,8 +291,8 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
  }
  function start(q,stage,settings,manual){
   if(pending&&pending.active===active&&pending.q.model===q.model&&pending.q.door===q.door&&
-    pending.q.signature===q.signature&&pending.planting===settings.planting&&pending.style===settings.style&&pending.sofaTone===settings.sofaTone&&pending.fittings===settings.fittings)return;
-  const next=pending={q,active,planting:settings.planting,style:settings.style,sofaTone:settings.sofaTone,fittings:settings.fittings};
+    pending.q.signature===q.signature&&pending.planting===settings.planting&&pending.style===settings.style&&pending.lining===settings.lining&&pending.sofaTone===settings.sofaTone&&pending.fittings===settings.fittings)return;
+  const next=pending={q,active,planting:settings.planting,style:settings.style,lining:settings.lining,sofaTone:settings.sofaTone,fittings:settings.fittings};
   next.ready=requestLayout(q,stage,settings,manual);
  }
  async function solveLayout(q,settings,queue,current,paint){
@@ -353,7 +354,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    if(!planning){install(q,stage,manual);return}
    motion?.preview(q.plan);
    const replant=preview&&plan?.best===q.plan.best&&plan?.settings.style===q.plan.settings?.style&&
-    plan.settings.fittings===q.plan.settings.fittings&&plan.settings.sofaTone===q.plan.settings.sofaTone&&
+    plan.settings.lining===q.plan.settings.lining&&plan.settings.fittings===q.plan.settings.fittings&&plan.settings.sofaTone===q.plan.settings.sofaTone&&
     plan?.settings.planting!==q.plan.settings?.planting;
    const plants=mode==='volume'||replant?runtime.gardenSeeds(q.plan):[];
    let batch;
@@ -463,6 +464,8 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const air=mode==='air',resources=mode==='resources';
   let html=controls.primary;
   if(opt.purpose!=='empty')html+=select(t('Стиль','Style'),'style',Object.entries(interiorStyles).map(([id,label])=>[id,t(...label)]));
+  if(liningChoice(opt))html+=select(t('Обшивка стен','Wall lining'),'lining',[
+   ['auto',t('По проекту','As designed')],['wood',t('Ясень','Ash')],['fabric',t('Ткань','Fabric')],['paint',t('Светлая эмаль','Light paint')]]);
   if(home){
    html+=householdChoices({t,plan,select});
    if(c&&!error&&!resources)html+=householdPanel({t,plan,opt,row,select,fmt,mode});
@@ -483,7 +486,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const floor=totals?.floor??shell.area,standing=totals?.standing??plan.standingArea;
   const roomVolume=totals?.volume??shell.volume;
   if(resources)plan.underfloor??=underfloorPlan(stage,plan);
-  if(read().model.system==='hexa'&&plan.windows&&!plan.canopy){
+  if(plan.windows&&!plan.canopy){
    const choices=[['day',t('По зонам','By room')],['wide',t('Панорама','Panorama')],['reference',t('Исходные','Original')]];
    if(manualGlass(true))choices.push(['manual',t('Мои окна','My windows')]);
    layout+=select(t('Окна','Windows')+' · '+plan.windows.cells.size,'windows',choices,plan.windows.manual?'manual':opt.windows);
@@ -717,7 +720,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    }
    if(['level','width','seed','people','guests','second','bath','cinema','storageMode','loungeMode','railMode','boiler'].includes(name))next.variant=0;
    opt=spaceSettings(next);save(opt);
-   if(['purpose','poolMode','screens','places','trellis','planting','level','width','variant','seed','people','guests','days','climate','waterSource','water','second','bath','style','sofaTone','fittings','cinema','boiler','storageMode','loungeMode','railMode','supply','heat'].includes(name))refresh();else render();
+   if(['purpose','poolMode','poolDepth','screens','places','trellis','planting','level','width','variant','seed','people','guests','days','climate','waterSource','water','second','bath','style','lining','sofaTone','fittings','cinema','boiler','storageMode','loungeMode','railMode','supply','heat'].includes(name))refresh();else render();
   }
   panel.querySelector('[name="'+name+'"]')?.focus({preventScroll:true});
  };

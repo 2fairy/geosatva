@@ -3,6 +3,7 @@ import {fabricDivider} from './space-curtain.js';
 import {botanyModule} from './space-botany.js';
 import {gardenModel} from './space-garden-model.js';
 import {retreatModule} from './space-retreat.js';
+import {cultureLight} from './space-culture-light.js';
 import {cultureModule} from './space-culture.js';
 import {loungerModule} from './space-lounger.js';
 import {poolModule} from './space-pool.js';
@@ -26,6 +27,7 @@ export function programmeModel(room){
   group.userData.kind=item.kind;
   root.add(group);
  }
+ cultureLight(root,room);
  if(room.best.lounger)root.add(loungerModule(room.best.lounger));
  const sauna=room.best.sauna;
  if(sauna){

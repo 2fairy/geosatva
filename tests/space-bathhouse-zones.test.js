@@ -32,9 +32,10 @@ for(const [id,mode] of [['18','plunge'],['22','sauna'],['23','basin']])test('Scu
  const {pool:p,sauna:s,paths}=plan.best;
  assert.equal(p.mode,mode);
  const low=plan.windowPanels.filter(w=>w.y<2.1),sky=plan.windowPanels.filter(w=>w.y>plan.bands.profile.peak*.7);
- const budget={plunge:[3,0],sauna:[4,1],basin:[5,3]}[mode];
- assert.deepEqual([low.length,sky.length],budget);
- assert.equal(plan.windows.cells.size,budget[0]+budget[1]);
+ const budget={plunge:[3,2,1],sauna:[5,4,3],basin:[7,6,5]}[mode];
+ const upper=plan.windowPanels.filter(w=>w.y>=2.1&&w.y<=plan.bands.profile.peak*.7);
+ assert.deepEqual([low.length,upper.length,sky.length],budget);
+ assert.equal(plan.windows.cells.size,budget[0]+budget[1]+budget[2]);
  assert.ok(plan.cells.length>=2&&plan.cells.every(q=>!plan.windows.cells.has(q.key)));
  assert.ok(sky.every(q=>pointInside(p.inner,q.x,q.z)));
  if(p.sunken)assert.ok(low.some(q=>q.z<-2&&Math.abs(q.x)<2.5));
@@ -114,9 +115,9 @@ test('a wider pool view adds adjacent panels without overriding service and entr
  const {id,settings}=projectExample('22'),model=buildFrame(catalogDesign(id));
  const day=spaceStudy(model,settings),wide=spaceStudy(model,{...settings,windows:'wide'});
  assert.ok([...day.glass].every(k=>wide.glass.has(k)));
- assert.equal(wide.glass.size,8);
+ assert.equal(wide.glass.size,18);
  const [heat,supply,door]=day.glass;
  const blocked=spaceStudy(model,{...settings,heat,supply},{entryCells:new Set([door])});
  for(const key of [heat,supply,door])assert.ok(!blocked.glass.has(key));
- assert.ok(blocked.glass.size>0&&blocked.glass.size<=5&&blocked.cells.length>=2);
+ assert.ok(blocked.glass.size>0&&blocked.glass.size<=day.glass.size&&blocked.cells.length>=2);
 });

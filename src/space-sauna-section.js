@@ -38,6 +38,33 @@ function baseRing(sec,p){
  return ring;
 }
 
+// Two straight places follow the chords of the dome, on one level. Fit
+// the rear edge against every break of the seated profile on BOTH sides.
+// The allowance includes the backrest, its supports and a small reveal.
+function recliningBench(sec){
+ const length=2,width=.62,slope=.29,start=.025;
+ const u=1/Math.hypot(1,slope),v=slope*u;
+ const lo=start+width*v,hi=lo+length*u;
+ const xs=[lo,hi,-lo,-hi,...sec.back.map(([x])=>x).filter(x=>Math.abs(x)>lo&&Math.abs(x)<hi)];
+ let intercept=-Infinity;
+ for(const x of xs){
+  const wall=spanAt(sec.back,0,x);
+  if(!wall)return;
+  intercept=Math.max(intercept,wall[0]+.177-Math.abs(x)*slope+width/u);
+ }
+ const lip=intercept+.024,round=.09;
+ // Reserve the walker's radius plus 10 mm at the end of the approach,
+ // 590 mm in from the door. Include the rounded centre of the seat.
+ if(lip+slope*round>sec.z-.59-.25||lip+slope*hi>sec.face-.082)return;
+ const zones=[-1,1].map(side=>[[0,0],[length,0],[length,width],[0,width]].map(([a,b])=>
+  [side*(start+a*u+b*v),intercept+slope*start+a*v-b*u]));
+ for(const p of zones.flat()){
+  const slice=spanAt(sec.seat,0,p[0]);
+  if(!slice||p[1]<slice[0]+.025||p[1]>slice[1]-.025)return;
+ }
+ return {slope,lip,round,zones,end:hi+.085};
+}
+
 // Clip the actual triangulated lining, including its diagonal seams.
 // The 0.3% radial inset leaves a narrow shadow joint. A change of yaw
 // or diameter changes both the plan and the scribed upper panels.
@@ -56,6 +83,10 @@ export function fitSauna(plan,s){
  sec.back=ring(bands.seated??bands.profile.clear(0,1.55),.989,.066);
  sec.roof=ring(bands.profile.clear(0,h),.997);
  if(!sec.seat.length||!sec.back.length||!sec.roof.length||!sec.lid.length)return null;
+ if(s.paired){
+  sec.paired=recliningBench(sec);
+  if(!sec.paired)return null;
+ }
  for(const x of [-.54,0,.54]){
   if((spanAt(sec.seat,0,x)?.[0]??0)>-.645||(spanAt(sec.back,0,x)?.[0]??0)>-.52)return null;
  }
@@ -106,11 +137,11 @@ const rounded=(x,l,r,rad)=>{
 function benchRows(sec){
  // Each station records the rear and lip of a single continuous bench.
  // Include the actual lining breaks so a long slat cannot span a fold.
- const seat=sec.seat;
+ const {seat,paired}=sec;
  const center=clamp(spanAt(seat,0,0)[0]+.69,-.465,-.315);
  function pair(x){
   const [a,b]=spanAt(seat,0,x)??[0,0];
-  const curve=center+.16*(x/(sec.half+.376))**2;
+  const curve=paired?paired.lip+paired.slope*Math.hypot(x,paired.round):center+.16*(x/(sec.half+.376))**2;
   return [a+.009,Math.min(curve,b-.014)];
  }
  function end(side){
@@ -119,7 +150,7 @@ function benchRows(sec){
    const m=(l+r)/2,[a,b]=pair(side*m);
    if(b-a<.254)r=m;else l=m;
   }
-  return l*side;
+  return Math.min(l,paired?.end??l)*side;
  }
  function cuts(l,r,rad){
   return [l,r,...[.067,.212,.426,.68,1].flatMap(t=>[l+rad*t,r-rad*t])];
@@ -132,10 +163,15 @@ function benchRows(sec){
   const wall=spanAt(sec.back,0,x);
   return {a:[x,a+turn*.42],b:[x,b-turn],back:wall?Math.max(a+.028,wall[0]+.032):b};
  });
- const a=Math.max(...upper.map(p=>p.b[1]))+.025,b=sec.face-.098,h=.105;
+ // A wide top returns towards the front at both ends. Scribe the lower
+ // step to its actual lip, keeping the middle aisle free.
+ const a=paired?paired.lip+paired.slope*.85+.045:Math.max(...upper.map(p=>p.b[1]))+.025;
+ const b=sec.face-.098,h=.105;
  const lower=unique([...samples(a,b,13),...cuts(a,b,h)]).map(z=>{
   const turn=rounded(z,a,b,h);
-  return {a:[wing(sec,-1,z)+.083+turn*.63,z],b:[-.423-.086*((z-a)/(b-a)-.41)**2-turn,z]};
+  let end=wing(sec,-1,z)+.083;
+  if(paired)end=Math.max(end,-(z-paired.lip-.045)/paired.slope);
+  return {a:[end+turn*.63,z],b:[-.423-.086*((z-a)/(b-a)-.41)**2-turn,z]};
  });
  return [upper,lower];
 }
@@ -158,20 +194,20 @@ function walls(s,head){
   const panel=(a,b,l,r)=>rectangle(...(side<0?[-b,-a]:[a,b]),l,r);
   const fixed=panel(.4,x-.035,f-.017,f),jamb=panel(x-.035,x,f-.017,s.d/2);
   for(const [a,b] of side<0?[[.4,.435],[.435+s.lightWidth,x-.035]]:[[.4,x-.035]]){
-   const timber=panel(a,b,f-.017,f);
-   add(timber,.012,.338,'stone','sill');
-   add(timber,.338,head,'wood','screen');
+   const slab=panel(a,b,f-.017,f);
+   add(slab,.012,.338,'stone','sill');
+   add(slab,.338,head,'stone','screen');
   }
   if(side<0){
    const light=panel(.435,.435+s.lightWidth,f-.017,f);
-   add(light,.012,.019,'wood','rail');
+   add(light,.012,.019,'stone','rail');
    add(light,.019,.019+s.lightHeight,'glass','sidelight');
-   add(light,.019+s.lightHeight,head,'wood','rail');
+   add(light,.019+s.lightHeight,head,'stone','rail');
   }
-  add(jamb,.012,head,'wood','jamb');
+  add(jamb,.012,head,'stone','jamb');
   walls.push(fixed,jamb);
  }
- add(rectangle(-x,x,f-.017,f),head,h,'wood','transom');
+ add(rectangle(-x,x,f-.017,f),head,h,'stone','transom');
  return {walls,panels};
 }
 
@@ -197,7 +233,7 @@ function skin(sec,h){
   for(let i=0;i<3;i++){
    const ring=clip(clip(p,a=>a[2]-levels[i]),a=>levels[i+1]-a[2]);
    if(ring.length<3)continue;
-   const kind=i===0?'stone':role==='wing'||i===1?'lining':'roof';
+   const kind=i===0||role==='wing'?'stone':i===1?'lining':'roof';
    face(ring,kind,role,n,i===2,key);
   }
  }
@@ -207,7 +243,7 @@ function skin(sec,h){
   for(const [a,b] of sec.edges[side<0?1:2])bands([anchor,a,b],'wing',[side,0,0]);
  }
  for(const [a,b] of sec.edges[0]){
-  face([[a[0],sec.face,h],[b[0],sec.face,h],b,a],'lining','crown',[0,0,1],true);
+  face([[a[0],sec.face,h],[b[0],sec.face,h],b,a],'stone','crown',[0,0,1],true);
  }
  return out;
 }
@@ -246,11 +282,12 @@ export function sectorLocal(s){
  const {walls:edges,panels}=walls(s,head);
  const rows=benchRows(sec);
  const benches=rows.map(path=>path.map(p=>p.a).concat(path.map(p=>p.b).reverse()));
- const seats=[-.434,.434].map(x=>{
+ const seats=(sec.paired?[-1.02,1.02]:[-.434,.434]).map(x=>{
   const [a,b]=spanAt(benches[0],0,x);return [x,(a+b)/2];
  });
- const guard=clipped(.495,Math.min(sec.half-.053,1.02),-.041,sec.face-.091,.073);
- const heater=clipped(guard[0][0]+.068,guard[1][0]-.068,.027,guard[3][1]-.068,.048);
+ const rear=sec.paired?sec.paired.lip+sec.paired.slope*1.03+.048:-.041;
+ const guard=clipped(.495,Math.min(sec.half-.053,1.02),rear,sec.face-.091,.073);
+ const heater=clipped(guard[0][0]+.068,guard[1][0]-.068,rear+.068,guard[3][1]-.068,.048);
  const outer=s.polygon,faces=skin(sec,h),ceiling=saunaCeiling(sec,h,faces);
  const upper=ceiling.under-1.185;
  return {w,d,h,x:w/2,z:d/2,inner:w/2-.058,head,half:.4,leaf:.4,track:sec.z-.055,

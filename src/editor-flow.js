@@ -111,3 +111,10 @@ export function roomFrustum(w,h,radius,pair,zoom,up,down){
  const shift=half*(up-down)/(h*zoom);
  return {top:half+shift,bottom:-half+shift,left:-half*w/h,right:half*w/h};
 }
+
+// Preserve the authored horizontal view when the inspector takes width
+// from a wide shot. On a narrow phone, cap distortion and allow panning.
+export function roomPerspective(fov,aspect,framed=1){
+ if(aspect>=framed)return Math.min(108,fov);
+ return Math.min(108,2*Math.atan(Math.tan(fov*Math.PI/360)*framed/aspect)*180/Math.PI);
+}

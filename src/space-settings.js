@@ -43,6 +43,7 @@ export function householdSettings(raw={}){
  return {people:integer('people',1,8,2),guests:integer('guests',0,4,1),
   days:integer('days',1,14,3),water:integer('water',30,150,55),
   climate:['coast','plain','foothills'].includes(raw.climate)?raw.climate:'coast',
+  lining:['wood','fabric','paint'].includes(raw.lining)?raw.lining:'auto',
   windows:['day','wide','reference'].includes(raw.windows)?raw.windows:'day',
   second:['sleep','work','living','kids'].includes(raw.second)?raw.second:'sleep',
   cinema:raw.cinema===true,
@@ -67,7 +68,7 @@ export function spaceEntry(stage){
  const blocked=new Set([...glass,...(e?.userData.entryCells??[])]);
  if(!e)return {blocked,glass};
  const {x,z}=e.position,{dimensions,thresholdSpan}=e.userData;
- return {blocked,glass,entryCells:e.userData.entryCells,yaw,x:x*Math.cos(yaw)-z*Math.sin(yaw)+thresholdSpan[0]+dimensions.width/2,
+ return {blocked,glass,entryCells:e.userData.entryCells,recess:e.userData.recess,yaw,x:x*Math.cos(yaw)-z*Math.sin(yaw)+thresholdSpan[0]+dimensions.width/2,
   z:x*Math.sin(yaw)+z*Math.cos(yaw),width:dimensions.width-.114,side:dimensions.sidelightWidth??0,tip:e.userData.seat??0,
   height:dimensions.height==null?undefined:dimensions.height-.052};
 }
@@ -87,7 +88,8 @@ export function shapeConfig(config,skirt){
 // Prices, finishes and ventilation readings do not move a single wall.
 // Daily water use changes the tank envelope only in the off-grid scenario.
 export function layoutKey(settings,manual){
- const {planting,style,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
+ const {planting,style,lining,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
+ if(fit.purpose!=='pool'||fit.poolMode==='plunge')delete fit.poolDepth;
  if(fit.purpose!=='pool')delete fit.poolMode;
  if(fit.waterSource!=='tank'){delete fit.water;delete fit.days}
  return JSON.stringify([fit,manual?[...manual]:null]);

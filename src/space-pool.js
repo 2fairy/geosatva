@@ -3,6 +3,7 @@ import {component} from './model-details.js';
 import {props} from './site-props.js';
 import {ash,reed,ink,paper} from './space-capsule.js';
 import {plunge} from './space-pool-plan.js';
+import {ceramic,nicheHeight,nicheWidth,poolFittings} from './space-pool-ceramic.js';
 
 const pi=Math.PI,sqrt3=Math.sqrt(3),zinc=0xa7b0aa,ply=0xe0c196;
 const fabrics=[0x4c746d,0xc96a49,0x446482,0xd39844];
@@ -12,13 +13,17 @@ const fabrics=[0x4c746d,0xc96a49,0x446482,0xd39844];
 // Batch the six separate sheets by material, keeping their flat normals.
 function panels(name,finish,zc,layers){
  const g=component('stem'),blank=g.attributes.position,vertices=[],colors=[];
- for(const [inner,outer,lo,hi,tint,gap=0,count=1] of layers){
-  const color=new T.Color(tint);
+ for(const [inner,outer,lo,hi,tint,gap=0,count=1,cut=0] of layers){
+  const shades=(Array.isArray(tint)?tint:[tint]).map(c=>new T.Color(c));
   for(let j=0;j<6;j++){
    const yaw=j*pi/3,c=Math.cos(yaw),s=Math.sin(yaw);
-   for(let board=0;board<count;board++)for(let i=0;i<blank.count;i++){
+   const opening=j%2&&cut;
+   for(let board=0;board<(opening?2:count);board++)for(let i=0;i<blank.count;i++){
+    const color=shades[(board*3+j)%shades.length];
     const d=inner+(outer-inner)*(blank.getZ(i)+.5);
-    const u=(2*(board+.5+blank.getX(i))/count-1)*d/sqrt3-2*blank.getX(i)*gap;
+    const x=blank.getX(i);
+    const u=opening?(board?1:-1)*((board?x:-x)>0?d/sqrt3:cut/2):
+     (2*(board+.5+x)/count-1)*d/sqrt3-2*x*gap;
     vertices.push(c*u+s*d,lo+(hi-lo)*(blank.getY(i)+.5),zc+c*d-s*u);
     colors.push(color.r,color.g,color.b);
    }
@@ -27,6 +32,9 @@ function panels(name,finish,zc,layers){
  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  g.deleteAttribute('normal');g.deleteAttribute('uv');g.computeVertexNormals();
+ // Each mitred blank is closed. Welding adjacent end caps in an OBJ
+ // would create a non-manifold edge, unlike this single WebGL draw.
+ g.userData.scultaCuts=Array.from({length:vertices.length/(3*blank.count)},(_,i)=>(i+1)*blank.count);
  g.name='Sculta · stem · '+name;
  const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.65}));
  m.name=name;m.userData.finish=finish;m.castShadow=m.receiveShadow=true;
@@ -82,8 +90,11 @@ function stairs(k,q){
  const {pool}=q,steps=pool.parts.steps;
  for(const [i,t] of steps.entries()){
   const z=t.z-q.z,y=t.top;
-  for(const sign of [-1,1])k.part('stem',reed,sign*(t.w/2-.022),(y-.024)/2,z,
-   .018,y-.024,t.d-.002);
+  for(const sign of [-1,1]){
+   const low=sign===-q.side&&i>=2?steps[2].top-.024:0;
+   if(y-.024>low)k.part('stem',reed,sign*(t.w/2-.022),(y-.024+low)/2,z,
+    .018,y-.024-low,t.d-.002);
+  }
   const riser=y-i*pool.top/steps.length-.024;
   k.part('stem',ply,0,y-.024-riser/2,z+t.d/2-.024,t.w-.064,riser,.018);
   k.part('stem',ash,0,y-.012,z,t.w,.024,t.d-.002);
@@ -109,19 +120,48 @@ function stairs(k,q){
  }
 }
 
+// A two-level linen locker occupies the void under the last two treads.
+// The open face is opposite the handrail and does not project into the
+// swept route or change the reservation of the stair in the plan.
+function stairLinen(q){
+ const k=props('Бельевая полка под ступенями');
+ const [a,b]=q.pool.parts.steps.slice(-2),s=-q.side;
+ const x=s*(a.w/2-.17),z=(a.z+b.z)/2-q.z-.014,d=a.d+b.d-.048;
+ const h=a.top-.024;
+ k.part('stem',0x584332,x-s*.159,h/2,z,.018,h,d);
+ for(const side of [-1,1])k.part('stem',reed,x,h/2,z+side*(d-.018)/2,.3,h,.018);
+ for(const y of [.088,.294,h-.018])k.part('stem',ash,x,y+.009,z,.3,.018,d-.036);
+ // Three rolled lengths on the lower shelf, with the spiral ends out.
+ for(let i=-1;i<=1;i++){
+  const u=z+i*.144,color=i===0?0x608c86:0xe9e0ca;
+  k.part('rivet',color,x,.172,u,.066,.288,.066,0,0,pi/2);
+  k.part('rivet',0xc08d60,x+s*.096,.172,u,.0667,.019,.0667,0,0,pi/2);
+  for(const [radius,offset,tint] of [[.039,.145,0x92755b],[.032,.147,color],[.011,.149,0x584836]])
+   k.part('rivet',tint,x+s*offset,.172,u,radius,.002,radius,0,0,pi/2);
+ }
+ for(let i=0;i<3;i++){
+  const y=.339+i*.054,u=z+.009*(i-1);
+  k.part('upholstery',i===1?0x678e87:paper,x,y,u,.283,.054,.363);
+  for(const side of [-1,1])k.part('stem',i===1?paper:0xad653e,x+s*.142,y,u+side*.122,.002,.04,.008);
+ }
+ const root=k.build();
+ for(const m of root.children)m.userData.finish=m.geometry.name.endsWith('stem')?'WOOD':'FABRIC';
+ return root;
+}
+
 function wetParts(q,zc){
  const k=props('Лавки и внутренние ступени'),{pool}=q;
  const large=pool.sunken,r=pool.innerRadius*(large?.35:1);
- k.part('floret',large?0x47746d:0x71aaa3,0,pool.base-.009,zc,r,.018,r);
+ k.part('floret',large?0x95d3c8:0x71aaa3,0,pool.base-.009,zc,r,.018,r);
  for(const m of [...pool.parts.benches,...pool.parts.inside]){
   const h=m.top-pool.base;
   k.at(m.x-q.x,pool.base,m.z-q.z,m.yaw,()=>{
-   k.part('stem',large?0x345c59:0x779f99,0,(h-.02)/2,0,m.w,h-.02,m.d);
+   k.part('stem',large?0x347881:0x779f99,0,(h-.02)/2,0,m.w,h-.02,m.d);
    // Flush contrasting strips leave the water displacement unchanged.
-   const seams=[0,.021,.025,.031,.035,m.d];
+   const seams=large?[0,.019,.064,.073,.088,m.d]:[0,.021,.025,.031,.035,m.d];
    for(let i=1;i<seams.length;i++){
     const a=seams[i-1],b=seams[i];
-    const tint=large?(i%2?0xabc4b4:0x4c827c):(i%2?0xc6d9c8:0x527f7f);
+    const tint=large?[0,0xfff0cc,0x0b4352,0xcda468,0xf5ebca,0xadd7cb][i]:(i%2?0xc6d9c8:0x527f7f);
     k.part('stem',tint,0,h-.01,(a+b-m.d)/2,m.w,.02,b-a);
    }
   });
@@ -129,10 +169,11 @@ function wetParts(q,zc){
  const group=k.build();
  for(const mesh of group.children)mesh.userData.finish=large?'STONE':'LAMINATE';
  if(large){
-  const a=pool.innerRadius*sqrt3/2,y=pool.base,bands=[.35,.359,.629,.637,.965,1];
-  const palette=[0x81a99b,0x47746d,0x67988c,0x44716d,0x76988f];
+  const a=pool.innerRadius*sqrt3/2,y=pool.base,bands=[.35,.65,.68,.82,.842,.918,.943,1];
+  const palette=[0x85c9c4,0x67aca9,0x76bab5,0xd1e8d2,0x266471,0xbcdfcf,0x418793];
   group.add(panels('Секции дна','STONE',zc,palette.map((color,i)=>
    [a*bands[i],a*bands[i+1],y-.018,y,color])));
+  for(const mesh of group.children)ceramic(mesh,pool,zc);
  }
  return group;
 }
@@ -209,24 +250,30 @@ function recessedPool(q){
  // its outer seam. The drainage slot is recessed, not a painted line.
  const crown=soapstone(panels('Полированный змеевик','STONE',zc,[
   [b,b+.058,.014,top,0x485752,.0007,n],
-  [b+.077,a-.012,.014,top,0x393e3d,.0007,n],
+  [b+.114,a-.012,.014,top,0x393e3d,.0007,n],
   [a-.012,a,.014,top-.003,0x666051,.0007,n]
  ]));
- const lining=panels('Стенки чаши','STONE',zc,[
+ const mid=p.waterY-.32,lo=mid-nicheHeight/2,hi=mid+nicheHeight/2;
+ const lining=ceramic(panels('Стенки чаши','STONE',zc,[
   [b+.019,a-.012,base-.018,.002,0x234d4b],
-  [b,b+.019,base-.018,base+.058,0x36655f],
-  [b,b+.019,base+.058,p.waterY-.052,0x619087,.0006,n],
-  [b,b+.019,p.waterY-.052,p.waterY-.046,0xb5c6b7],
-  [b,b+.019,p.waterY-.046,.002,0x729689],
+  [b,b+.019,base-.018,base+.058,0x266471],
+  [b,b+.019,base+.058,lo,0x5ba5a4],
+  [b,b+.019,lo,hi,0x6ab8b5,0,1,nicheWidth],
+  [b,b+.019,hi,p.waterY-.113,0x6ab8b5],
+  [b,b+.019,p.waterY-.113,p.waterY-.094,0xd6e8d4],
+  [b,b+.019,p.waterY-.094,p.waterY+.006,0x164956],
+  [b,b+.019,p.waterY+.006,p.waterY+.023,0xd4e5cf],
+  [b,b+.019,p.waterY+.023,.002,0x3c878c],
   [b,a,.002,.009,0x2d4944],[b,a,.009,.014,0x453e30]
- ]);
+ ]),p,zc);
  const slot=panels('Водосливная щель','METAL',zc,[
-  [b+.058,b+.077,.014,.017,0x162423],
+  [b+.058,b+.114,.014,.017,0x162423],
   [b+.058,b+.066,.017,top-.0004,0xecc17b],
-  [b+.074,b+.077,.017,top-.002,0x374846]
+  [b+.111,b+.114,.017,top-.002,0x8a7858]
  ]);
  slot.material.metalness=.53;slot.material.roughness=.29;
  root.add(lining,crown,slot,wetParts(q,zc),linen(q,zc,a),waterSurface(p,zc,(q.seed%17)*.37));
+ poolFittings(root,p,zc);
  root.userData.litres=p.litres;root.updateMatrixWorld(true);
  return root;
 }
@@ -238,7 +285,8 @@ export function poolModule(q){
  const {pool}=q,k=props('Купель · две лавки');
  const a=pool.across/2,b=a-(pool.rim??plunge.rim),count=Math.ceil(pool.diameter/2/1.12);
  const zc=pool.center[1]-q.z,top=pool.top,color=fabrics[(q.seed>>>0)%fabrics.length];
- const wood=q.style==='timber'?reed:ash,skin=q.style==='capsule'?paper:ply;
+ const wood=q.style==='timber'?reed:ash,skin=q.style==='capsule'?paper:
+  [0xc28454,0xcf945f,0xb97846,0xd39865,0xbb8254];
  const r=(a-.019)*2/sqrt3;
  k.part('floret',ink,0,.039,zc,r,.078,r);
  for(let j=0;j<6;j++)k.at(0,0,zc,j*pi/3,()=>{
@@ -249,7 +297,10 @@ export function poolModule(q){
     k.part('rivet',zinc,x,y,a-.008,.007,.007,.007,pi/2,0,0,'metal');
    k.part('stem',reed,x,(top+.052)/2,a-.011,.021,top-.182,.006);
   }
-  for(const y of [.129,top-.081])k.part('stem',ink,0,y,a-.012,length-.048,.014,.006,0,0,0,'metal');
+  for(const y of [.137,top-.099]){
+   k.part('stem',ink,0,y,a-.01,length-.034,.04,.006,0,0,0,'metal');
+   k.part('stem',0xc29967,0,y+.012,a-.0065,length-.036,.003,.001,0,0,0,'metal');
+  }
  });
  stairs(k,q);
  towels(k,q,zc,a,color);
@@ -258,15 +309,15 @@ export function poolModule(q){
   mesh.geometry.name.endsWith('upholstery')?'FABRIC':'WOOD';
  root.add(
   panels('Наружные панели','WOOD',zc,[
-   [a-.034,a-.015,.078,top-.033,skin,.002,count],
-   [b,a,top-.033,top-.026,reed],[b,a,top-.026,top,wood,.002,count]
+   [a-.034,a-.015,.078,top-.033,skin,.0016,Math.ceil(pool.diameter/2/.096)],
+   [b,a,top-.033,top-.026,reed],[b,a,top-.026,top,wood,.001,3]
   ]),
   panels('Борт и вкладыш','LAMINATE',zc,[
    [b+.014,a-.034,.078,top-.033,ink],[b,b+.014,.078,.102,0x87b7af],
    [b,b+.014,.102,.115,0x557c78],[b,b+.014,.115,pool.waterY+.018,0x87b7af],
    [b,b+.014,pool.waterY+.018,pool.waterY+.022,paper],[b,b+.014,pool.waterY+.022,top-.033,0x87b7af]
   ]),
-  wetParts(q,zc),waterSurface(pool,zc,(q.seed%17)*.37)
+  stairLinen(q),wetParts(q,zc),waterSurface(pool,zc,(q.seed%17)*.37)
  );
  root.userData.litres=pool.litres;
  root.updateMatrixWorld(true);

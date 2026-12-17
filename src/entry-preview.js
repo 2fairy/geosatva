@@ -1,3 +1,4 @@
+import {measuredRecess} from './entry-recess.js';
 import {paneDepth} from './window-section.js';
 import {hd6Canopy,hd6Portal,hd6Windows,referenceEntrance} from './entry-hd6.js';
 import {panelSet} from './entry-panels.js';
@@ -273,6 +274,10 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  if(group.userData.reveals)group.userData.revealMaterials={edge:materials.entryProfile??materials.profile??trim,inner:materials.innerTrim};
  const firstFilling=group.children.length;
  const inner=doorHalf-jamb,clearance=.005,leafHalf=inner-clearance,leafHeight=height-.08;
+ const stop=leaf==='open'?0:.014;
+ if(stock.system==='zome'&&!porch&&!faceted&&edges.length){
+  group.userData.recess=measuredRecess(edges,cut,offset,2*(inner-stop),height-jamb-stop);
+ }
  // One continuous head across the door and the fixed pane. Both jambs
  // terminate under it. The right door jamb also seats the fixed glass.
  const jambHeight=height-jamb;
@@ -290,8 +295,8 @@ export function buildEntry(plans,options,materials,faces=[],stock={}){
  }
  if(leaf!=='open'){
   // A recessed stop covers the 5 mm perimeter clearance behind the leaf.
-  for(const sign of [-1,1])box(.014,jambHeight-.018,.006,trim,sign*(inner-.007),(jambHeight+.018)/2,front-.034);
-  for(const y of [.025,jambHeight-.007])box(2*inner-.028,.014,.006,trim,0,y,front-.034);
+  for(const sign of [-1,1])box(stop,jambHeight-.018,.006,trim,sign*(inner-stop/2),(jambHeight+.018)/2,front-.034);
+  for(const y of [.025,jambHeight-.007])box(2*(inner-stop),stop,.006,trim,0,y,front-.034);
  }
  if(faceted){
   // Cut the glass and three mitred frame strips from the same trapezoid.

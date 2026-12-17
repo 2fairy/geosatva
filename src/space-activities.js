@@ -11,9 +11,20 @@ import {activitySeed} from './space-use.js';
 const tau=2*Math.PI;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const closest=(a,v,b)=>Math.max(a,Math.min(v,b));
+// Different equipment envelopes, without turning a reference table into
+// a fifth reader or a booth into an extra place behind the mixer.
+const studioGear=[
+ {role:'console',w:2.36,d:1.94,h:1.93},
+ {role:'drums',w:2.02,d:1.88,h:1.93},
+ {role:'vocal',w:1.72,d:1.56,h:1.93}
+];
+const folios={role:'atlas',w:2.66,d:1.14,h:1.38};
+
 function spec(purpose,kind,k,seed,index){
  const wall=kind==='wall',garden=purpose==='garden',yoga=purpose==='yoga',tea=purpose==='tea';
- const [w,d,h]=wall?[1+.55*k,.46+.16*k,garden?1.52:1.75]:
+ // Include the serving tray and jug in the window and shell clearance.
+ const [w,d,h]=wall&&tea?[1+.55*k,.38+.08*k,.72+.16]:
+  wall?[1+.55*k,.46+.16*k,garden?1.52:1.75]:
   garden?[1.15+.39*k,.83+.27*k,k>.45?2.16:1.73]:yoga?[.87+.13*k,2.01+.19*k,.36]:
   tea?[1.46+.33*k,1.08+.28*k,.82]:
   purpose==='music'?[1.43+.22*k,1.36+.16*k,1.86]:
@@ -76,17 +87,18 @@ function furnish(plan,settings,order,sweep){
  }
  // Search a range of radii rather than projecting the centre onto a
  // nominal circle. Every foot, pot and back is checked against the wall.
- function place(which,kind,start,ordinal,extra=false){
+ function place(which,kind,start,gear){
   const k=random(),index=items.filter(x=>x.purpose===which&&x.kind===kind).length;
   const wall=kind==='wall';
   const base=spec(which,kind,.18+k*.76,seed,index);
   const compact=spec(which,kind,0,seed,index);
   // Narrow islands leave a usable landing round the flanking uprights
   // on the last two passes. Keep full-size modules wherever they fit.
-  const sizes=order>=6&&gantry&&!wall&&which==='garden'?[compact]:[base,compact];
+  const sizes=gear?[{...base,...gear,height:wall?gear.h:2}]:
+   order>=6&&gantry&&!wall&&which==='garden'?[compact]:[base,compact];
   let pick,score=-Infinity;
   for(const [rank,q] of sizes.entries()){
-   const reach=wall?.54:width;
+   const reach=wall&&gear?.role!=='atlas' ? .54 : width;
    const ring=plan.bands.profile.clear(0,q.height);
    if(!ring.length)continue;
    const margin=wall?.043:.064;
@@ -97,21 +109,35 @@ function furnish(plan,settings,order,sweep){
     // needs extents and axes, not a fresh four-corner polygon per step.
     const {u,v,box}=rect(0,0,q.w,q.d,yaw),hx=box[1],hz=box[3];
     const probe={x:0,z:0,w:q.w,d:q.d,u,v,box};
-    const extent=radius-q.d/2;
-    const min=(wall?.99:Math.max(.63,reach*.69))+q.d/2;
+    // Keep a working aisle at the door, but put the desk or an
+    // accessible island closer than a peripheral single-seat module.
+    const inset=q.role==='atlas'||q.role==='console';
+    const extent=q.role==='console'?q.d/2+width+.18:
+     inset?q.d/2+width*.73+.12:radius-q.d/2;
+    const min=((wall&&!inset)?.99:Math.max(.63,reach*.69))+q.d/2;
     for(let d=extent;d>=min;d-=.125){
      const x=sn*d,z=cs*d;
      probe.x=x;probe.z=z;
      box[0]=x-hx;box[1]=x+hx;box[2]=z-hz;box[3]=z+hz;
      if(aversion(probe)||!inside(ring,rect(x,z,q.w+2*margin,q.d+2*margin,yaw)))continue;
      const at=polar(a,d-q.d/2-reach*.54-.023);
-     const route=strip([0,0],at,reach);
+     let route=strip([0,0],at,reach),via,turn;
+     const island=items.find(o=>o.role==='atlas'&&intersects(o,route,.023));
+     if(island){
+      // A direct ray is blocked. Go around the near end of the case,
+      // and reserve both legs of that route before placing the next unit.
+      const offset=(Math.sign(at[0])||1)*(island.w/2+.22+reach*.56);
+      via=[offset*island.u,-offset*island.v];
+      turn=strip([0,0],via,reach);
+      route=strip(via,at,reach);
+      if(items.some(o=>intersects(o,turn,.023))||intersects(probe,turn,.023)||!inside(plan.bands.standing,turn))continue;
+     }
      if(items.some(o=>intersects(o,route,.023))||gantry?.columns.some(o=>intersects(o,route,.023))||
       !inside(plan.bands.standing,route))continue;
      const distance=Math.abs(wrap(a-start));
      const value=3.4-difference(distance,rank)+d*.154+(random()-.5)*.08;
      if(value>score){
-      score=value;pick={...q,...rect(x,z,q.w,q.d,yaw),approach:at,route,angle:a};
+      score=value;pick={...q,...rect(x,z,q.w,q.d,yaw),approach:at,route,angle:a,via,turn};
      }
      break;
     }
@@ -120,34 +146,61 @@ function furnish(plan,settings,order,sweep){
    if(pick)break;
   }
   if(!pick)return false;
-  items.push(pick);guard.push(pick.route);
+  items.push(pick);guard.push(pick.route);if(pick.turn)guard.push(pick.turn);
   if(!wall)anchors.push(pick);
   return true;
  }
  function difference(angle,rank){return angle*1.25+rank*.33}
+ // Reserve the inner bay first. Alternate trials leave it free on a
+ // small floor, so improved furnishing never outranks actual seats.
+ const library=primary==='library'&&!secondary.length&&plan.standingArea>=36;
+ const sound=primary==='music'&&!secondary.length&&plan.standingArea>=29;
+ const dedicated=order<6&&order!==2;
+ const axis=front+Math.PI+(offset-front)*.38;
+ if(library&&dedicated)place(primary,'wall',axis,folios);
  for(const [j,{purpose,ordinal}] of all.entries()){
   const aroundFeet=gantry&&all.length===4;
   // Lead the first two beds into the gap either side of the door,
   // then the two back bays. A side-on pair can trap floor at the rear.
   const angle=aroundFeet?front+side*[42,125,-125,-42][j]*Math.PI/180:offset+side*step*(j+1);
-  const a=angle+(random()-.5)*.19;
+  const a=library&&dedicated&&goal===4?front+side*[.88,-.88,2.1,-2.1][j]+(random()-.5)*.11:angle+(random()-.5)*.19;
   // Make both parts of a mix usable even when the primary count is high.
-  place(purpose,'station',a,ordinal);
+  const gear=sound&&dedicated&&studioGear[ordinal];
+  if(gear){
+   const angle=ordinal===0?axis:axis+side*(ordinal===1?-1:1)*(2.07+random()*.18);
+   if(place(purpose,'station',angle,gear))continue;
+  }
+  place(purpose,'station',a);
  }
  if(!gantry)reserve(gardenGantry(plan,items,guard));
  // An extra use may have only a wall cabinet in a tight layout. It must
  // be reported separately and never counted as a complete place.
- if(!isEmpty){
+ function shelves(){
   const choices=[...secondary,primary];
-  const count=closest(2,Math.round(plan.standingArea/(primary==='garden'?5:10)),10);
+  const office=primary==='work'&&!secondary.length&&requested===2;
+  const teaRoom=primary==='tea'&&!secondary.length;
+  const count=teaRoom?1:office?2:closest(2,Math.round(plan.standingArea/(primary==='garden'?5:library?6:10)),10);
   let num=0;
   for(let j=0;j<21&&num<count;j++){
    const purpose=choices[num%choices.length];
-   if(place(purpose,'wall',offset+Math.PI+j*2.39996,num,true))num++;
+   // Keep office storage at the two entrance returns. Start with the
+   // central bay behind the desks unobstructed, then try the other walls
+   // if this particular aisle cannot accommodate both cabinets.
+   // Try the return beside the first pair before looking farther afield.
+   const angle=teaRoom&&!j&&anchors.length?anchors[0].angle+side*.59:
+    office&&j<2?front+(j?1:-1)*.58:offset+Math.PI+j*2.39996;
+   const shelf=library?{w:1.37+.26*random(),d:.386,h:1.94+.14*random()}:null;
+   if(place(purpose,'wall',angle,shelf))num++;
   }
  }
+ // The recording booth already has two local baffles. Keep the centre
+ // open by default, but still try a room divider on an explicit request.
+ const studio=items.some(q=>q.role==='vocal');
+ const privateStudio=studio&&settings.screens==='private';
+ // Keep a selected divider ahead of optional vinyl storage.
+ if(!isEmpty&&!privateStudio)shelves();
  const screens=settings.screens!=='open'&&plan.standingArea>=39&&anchors.length>1&&
-  (settings.screens==='private'||secondary.length||primary==='work'||primary==='music');
+  (settings.screens==='private'||secondary.length||primary==='work'||primary==='music'&&!studio);
  if(screens){
   const split=anchors.slice().sort((a,b)=>a.angle-b.angle);
   const slots=split.map((q,i)=>{
@@ -157,12 +210,13 @@ function furnish(plan,settings,order,sweep){
   let count=0;
   for(const q of slots){
    let placed;
-   for(const w of [1.73,1.35,1.035])for(const offset of [0,.12,-.12]){
+   for(const w of privateStudio?[1.035,1.35]:[1.73,1.35,1.035])for(const offset of [0,.12,-.12]){
     if(placed)break;
     const a=q.a+offset;
     for(let d=radius-w/2;d>.87+w/2;d-=.155){
      const screen=itemAt({purpose:primary,kind:'divider',w,h:1.88,d:.226,height:1.88,index:count,seed},...polar(a,d),a+Math.PI/2);
      if(!aversion(screen)&&boundsAt(plan,screen)){
+      if(privateStudio&&movingFloor(plan,[...items,screen],[],sweep).unusable)continue;
       items.push(screen);count++;placed=true;break;
      }
     }
@@ -170,6 +224,7 @@ function furnish(plan,settings,order,sweep){
    if(count>=(settings.screens==='private'?2:1))break;
   }
  }
+ if(privateStudio)shelves();
  const accessible=list=>movingFloor(plan,gantry?list.concat(gantry.columns):list,[],sweep);
  let walk=accessible(items);
  // A panel or a shelf cannot buy a better score by walling off empty
@@ -203,9 +258,10 @@ function furnish(plan,settings,order,sweep){
  const dividers=items.filter(q=>q.kind==='divider').length;
  const lost=isEmpty?0:Math.max(0,requested-places);
  const gardenValue=gantry?8+gantry.plantArea*2.5:0;
- const score=-(lost+absent.length*1.6)*100+items.length*.92+dividers*2.6+walk.reachable*.032-walk.pockets*.07+gardenValue;
+ const equipment=items.reduce((n,q)=>n+(q.role?6:0),0);
+ const score=equipment-(lost+absent.length*1.6)*100+items.length*.92+dividers*2.6+walk.reachable*.032-walk.pockets*.07+gardenValue;
  return {activity:true,items,places,absent,unplaced:lost,dividers,walk,openArea,score,gantry,
-  paths:[[entry,[0,0]],...items.filter(q=>q.approach).map(q=>[[0,0],q.approach])],
+  paths:[[entry,[0,0]],...items.filter(q=>q.approach).map(q=>q.via?[[0,0],q.via,q.approach]:[[0,0],q.approach])],
   occupied:[],upper:false,upperArea:0,permanent:0,capacity:0,level:'ground'};
 }
 export function activities(plan,settings=plan.settings){

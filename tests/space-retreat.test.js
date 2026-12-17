@@ -2,11 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {retreatModule} from '../src/space-retreat.js';
+import {spec} from '../src/space-activities.js';
 
 const fixtures=[
  ['yoga','station',[.86,2,.36],[1.02,2.22,.36]],
  ['tea','station',[1.45,1.05,.82],[1.85,1.38,.82]],
- ...['yoga','tea'].map(p=>[p,'wall',[1,.46,1.25],[1.65,.68,1.94]])
+ ['yoga','wall',[1,.46,1.25],[1.65,.68,1.94]],
+ ['tea','wall',...[0,1].map(t=>{
+  const {w,d,h}=spec('tea','wall',t,0,0);
+  return [w,d,h];
+ })]
 ];
 function inspect(item){
  const {w,d,h,purpose,kind}=item,cells=item.style==='honeycomb';
@@ -44,10 +49,16 @@ function inspect(item){
   assert.ok(triangles>=1000&&triangles<=18000,'triangles '+triangles);
   assert.ok(root.children.some(m=>m.userData.finish==='FABRIC'));
   assert.doesNotMatch([root.name,...root.children.map(o=>o.name)].join(' '),/гонг|лун|свиток|дзабутон|чайник|подиум|чаш[аи]/i);
-  if(kind==='wall'){
+  if(kind==='wall'&&purpose==='yoga'){
    const [seat,low,top]=root.userData.levels;
    assert.ok(seat<low&&top===h&&(cells?low<top:low===top));
-   if(purpose==='yoga')assert.ok(root.userData.rolls>=6&&root.userData.bands>=3);
+   assert.ok(root.userData.rolls>=6&&root.userData.bands>=3);
+  }
+  if(kind==='wall'&&purpose==='tea'){
+   const {counter,slides}=root.userData;
+   assert.ok(counter>=.7&&counter<=.75&&h<.9);
+   assert.equal(slides.length,2);
+   assert.ok(Math.abs(new T.Box3().setFromObject(root).max.y-h)<1e-6);
   }
   if(kind==='station'&&purpose==='tea'){
    const {seats,hatches,table,tableCenter}=root.userData;
@@ -57,6 +68,11 @@ function inspect(item){
    if(cells){
     assert.ok(Math.abs(seats[0][1]-seats[1][1])>.13);
     assert.ok(Math.abs(seats[0][2]-seats[1][2])>.15);
+    for(const [x,y,z] of seats){
+     assert.ok(Math.abs(y-table[1])<.095);
+     const ray=new T.Raycaster(new T.Vector3(x,y+.315,z),new T.Vector3(0,0,-1));
+     assert.equal(ray.intersectObject(root,true)[0]?.object.geometry.name,'Sculta · seatPad');
+    }
     assert.equal(hatches.length,2);
     assert.ok(hatches.every(q=>q.z+q.d/2<tableCenter[2]-table[2]/2));
    }else{
@@ -80,6 +96,25 @@ test(style+' '+purpose+' '+kind+' · local fit, budgets, deterministic variants'
  assert.ok(base!==inspect(item(min,1,0)));
  for(const dims of [min,max,[max[0],min[1],min[2]],[min[0],max[1],max[2]]]){
   for(const seed of [0,1,7,103,2147483647])inspect(item(dims,seed,seed%3));
+ }
+});
+
+test('sideboard leaves overlap on separate tracks with real recessed pulls and a hollow case',()=>{
+ for(const t of [0,1]){
+  const item=spec('tea','wall',t,2,0),root=retreatModule({...item,style:'honeycomb'});
+  const [a,b]=root.userData.slides;
+  try{
+   assert.ok(a.x+a.w/2>b.x-b.w/2);
+   assert.ok(Math.abs(a.z-b.z)>(a.d+b.d)/2);
+   const hit=(x,y,z)=>new T.Raycaster(new T.Vector3(x,y,z),new T.Vector3(0,0,-1))
+    .intersectObject(root,true)[0].point.z;
+   for(const panel of [a,b]){
+    const {x,y,z,d,pullX}=panel;
+    const face=hit(x,y,item.d/2),slot=hit(pullX,y,item.d/2);
+    assert.ok(Math.abs(face-z-d/2)<1e-6&&face-slot>=.014);
+    assert.ok(hit(x,y+.075,z-.012)<-item.d/2+.033);
+   }
+  }finally{root.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()})}
  }
 });
 

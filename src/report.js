@@ -1,3 +1,4 @@
+import {reportGuide,reportMark} from './pdf-guide.js';
 import {structuralSheet} from './structural-report.js';
 import {drawingSpace,reportScope} from './report-scope.js';
 import {standingVolume} from './volume-fit.js';
@@ -24,7 +25,7 @@ function fit(points,[x,y,w,h]){
 }
 export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories,engineering=null}={}){
  const [PDF,font]=await pdfTools(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
- doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Грань. Геометрия купольной композиции',subject:'Общие виды, маркировка и размеры модулей',author:'Грань'});
+ doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Геосатва · Чертежи купола',subject:'Общие виды, маркировка и размеры модулей',author:'GeoSatva'});
  const cat=catalogue(m),rows=edgeRows(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
  const codes=new Map(m.faces.filter(f=>f.hd6Type).map(f=>[f.p,f.hd6Type]));
  for(const g of cat.groups){
@@ -34,7 +35,13 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  const text=(s,x,y,sz=10,c=ink,align='left')=>{doc.setFontSize(sz);doc.setTextColor(...c);doc.text(String(s),x,y,{align})};
  const line=(a,b,c=rule,w=.22)=>{if(![...a,...b].every(Number.isFinite))return;doc.setLineWidth(w);doc.setDrawColor(...c);doc.line(...a,...b)};
  const poly=(ps,col)=>{if(ps.length<3||ps.some(q=>!q.every(Number.isFinite)))return;doc.setFillColor(...col);doc.lines(ps.slice(1).map((q,i)=>[q[0]-ps[i][0],q[1]-ps[i][1]]),...ps[0], [1,1],'F',true)};
- function head(title,kicker){if(pages++)doc.addPage();text('ГРАНЬ   /   '+kicker,14,13,9,green);text(title,14,27,21);line([14,33],[283,33])}
+ function head(title,kicker){
+  if(pages++)doc.addPage();
+  guide?.page(pages);
+  reportMark(doc);
+  text('ГЕОСАТВА   /   '+kicker,22,13,9,[101,98,31]);
+  text(title,14,27,21);line([14,33],[283,33]);
+ }
  function view(model,dir,rect,labels=[],seen){
  if(!model.faces.length)return;
  const v=projection(model,dir),map=fit(model.faces.flatMap(f=>f.p.map(v.to)),rect);
@@ -46,10 +53,14 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  const pt=polys.map(mean).find(v.visible);if(!pt)continue;if(dense&&marked.has(p.group)){seen?.add(p);continue}
  const [x,y]=map(v.to(pt));doc.setFontSize(7);const w=Math.max(8.2,doc.getTextWidth(p.group)+1.5);
  if(used.some(([a,b,c])=>Math.abs(x-a)<(w+c)/2+.4&&Math.abs(y-b)<4.7))continue;
- used.push([x,y,w]);seen?.add(p);marked.add(p.group);doc.setFillColor(...paper);doc.roundedRect(x-w/2,y-2.2,w,4.4,1,1,'F');text(p.group,x,y+.9,7,green,'center')}
+ used.push([x,y,w]);seen?.add(p);marked.add(p.group);doc.setFillColor(...paper);doc.roundedRect(x-w/2,y-2.2,w,4.4,1,1,'F');text(p.group,x,y+.9,7,green,'center');
+ guide?.reference(p.group,x-w/2,y-2.2,w,4.4);
+ }
  }
  const area=p=>p.slice(1,-1).reduce((a,v,i)=>a+mag(cross(sub(v,p[0]),sub(p[i+2],p[0])))/2,0);
  const api={doc,head,text,line,poly,fit,fmt,ink,muted,green,paper};
+ const guide=detailOnly?null:reportGuide(api);
+ api.guide=guide;
  function entrySheet(){
   const o=m.opening;if(!o)return;
   head('Входной проём и обвязка','КАРКАС  /  ММ');
@@ -180,6 +191,7 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   }
  }else{
  const code=/^[htz]d[5-8]$/.test(m.design)?m.design.toUpperCase():m.design==='twins'&&m.parts.every(p=>p.local?.meshInfo?.template==='HD6')?'HD6 Duo':m.design==='gallery11'?'HD6 L':null;
+ guide.section('Общий вид и размеры');
  head((m.hd6?'HD6 · ':code?code+' · ':m.hd6Scale?(findDesign(m.design)?.[1]??'Дом')+' · серия HD6 · ':'Купольная композиция · ')+(m.system??'hexa').toUpperCase(),'ОБЩИЙ ВИД');
  const captured=sceneCover(rows,sceneImage,api);
  text(captured?'Вид из редактора':rows.length?'Каркас · аксонометрия':'В текущей модели нет рёбер',15,166,9,muted);
@@ -191,19 +203,32 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  }
  const dimensions=d=>[d?.w,d?.l,d?.h].every(Number.isFinite)?[d.w,d.l,d.h].map(x=>fmt(x,3)).join(' × ')+' м':'—';
  const space=drawingSpace(m);
- const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь оболочки',fmt(m.area,2)+' м²'],[space?.beforeOpening?'Полезный / общий объём до выреза':'Полезный / общий объём',space?fmt(space.volume,1)+' / '+fmt(space.total,1)+' м³':'Не определён'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
+ const glazed=cat.items.filter(p=>p.glass).length;
+ const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'+(glazed?' · со стеклом '+glazed:'')],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь оболочки',fmt(m.area,2)+' м²'],[space?.beforeOpening?'Полезный / общий объём до выреза':'Полезный / общий объём',space?fmt(space.volume,1)+' / '+fmt(space.total,1)+' м³':'Не определён'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=43+i*15.6;text(k,200,y,8,muted);doc.setFontSize(13);text(v,200,y+7,Math.min(13,13*81/doc.getTextWidth(String(v))));line([200,y+10],[282,y+10])});
+ head('Содержание','АЛЬБОМ ЧЕРТЕЖЕЙ');
+ guide.section('Исходные данные и ограничения');
  reportScope(m,material,api,engineering);
+ guide.section('Предварительный расчёт оболочки');
  structuralSheet(engineering,api);
+ guide.section('Сборка, фасады и сечения');
  assemblyDrawings(m,api,accessories,cat);
+ guide.section('Проверка элементов каркаса');
  auditSheets();
+ guide.section('Нижний пояс и стены');
  beltDrawings(m,cat,api);
+ guide.section('Остекление оболочки');
  glazingSheet(m,cat,api);
+ guide.section('Кассеты и фасадные листы');
  panelStockSheets(m,cat,api);
+ guide.section('Входной проём и панели');
  entrySheet();
  if(m.opening)entryPanelDrawings(m.opening,api);
+ guide.section('Объём и масса древесины');
  timberSheet(m,edgeIndex,material,api);
+ guide.section('Ведомость рёбер');
  edgeSheets(rows,edgeIndex,api);
+ guide.section('Купола, проходы и стыки');
  head('Состав куполов','БЛОКИ');const xs=[14,35,102,142,177,208,248];
  const merged=m.joints.find(j=>j.mergedShell)?.mergedShell;
  const kinds=m.system==='tria'?[['triangle','Треугольники'],['cut','Подрезки']]:
@@ -265,13 +290,14 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   }
  }
  if(!m.opening)railSheets(m,edgeIndex,api);
+ guide.section('План и маркировка модулей');
  head('План и вид с торца','ГАБАРИТЫ');
  for(const [i,[dir,title,dim]] of [[[0,1,0],'План сверху',m.dim.l],[[0,0,1],'Вид с торца',m.dim.h]].entries()){
  const x=14+i*140;text(title,x,45,13);view(m,dir,[x+7,53,112,107]);text('Ширина по контуру '+fmt(m.dim.w*1000)+' мм',x,172,10);text((i?'Высота ':'Длина ')+fmt(dim*1000)+' мм',x,179,10,muted)}
  if(m.stockDimensions)text('Древесина · Ш × Д × В    '+dimensions(m.stockDimensions)+'    /    Только построенные тела реек и стоек.',14,185,9,muted);
  for(const part of m.parts){
  const labels=cat.items.filter(p=>p.owner===part.id),model={faces:m.faces.filter(f=>f.id===part.id),edges:m.edges.filter(e=>e.owners.includes(part.id))};if(!labels.length)continue;
- const seen=new Set(),caption=()=>text('Метка М указывает лист с контуром модуля. Показаны участки, оставшиеся после соединения куполов.',14,182,9,muted);
+ const seen=new Set(),caption=()=>text('Нажмите на марку М, чтобы открыть контур модуля. Показаны участки, оставшиеся после соединения куполов.',14,182,9,muted);
  const pair=(dirs,names,todo)=>{head('Купол '+part.id+' · расположение модулей','МАРКИРОВКА');
  dirs.forEach((dir,i)=>{const x=i?155:17;view(model,dir,[x,45,124,111],todo,seen);text(names[i],x,168,10)});caption()};
  pair([[.83,.65,1],[-.83,.65,-1]],['Вид спереди','С противоположной стороны'],labels);
@@ -281,11 +307,13 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  if(dirs.some(d=>todo.some(p=>dot(p.n,unit(d))>.16)))pair(dirs,names,todo)
  }
  }
+ guide.section('Контуры модулей');
  for(const g of cat.groups){const p=g.sample,project=basis(p.n),map=fit(p.fragments.flatMap(f=>f.map(project)),[24,55,142,107]);
  const owners=[...new Set(g.items.map(p=>p.owner))].join(', ');
  for(let start=0;start<Math.max(1,p.edges.length);start+=16){
- head(({wall:'Панель первого этажа',skirt:'Кассета юбки',triangle:'Треугольник',diamond:'Ромбовидная панель',hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина модуля',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind]??'Модуль')+' '+g.label+(g.hd6Type?' · '+g.hd6Type:''),'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
- for(const f of p.fragments)poly(f.map(q=>map(project(q))),paper);
+ head(({wall:'Панель первого этажа',skirt:'Кассета юбки',triangle:'Треугольник',diamond:'Ромбовидная панель',hex:'Шестиугольник',pent:'Пятиугольник',half:'Половина модуля',cut:'Подрезанный модуль',transition:({hex:'Шестиугольная панель перехода',pent:'Пятиугольная панель перехода'}[p.family]??'Панель перехода')}[p.kind]??'Модуль')+' '+g.label+(g.hd6Type?' · '+g.hd6Type:''),p.glass?'КОНТУР МОДУЛЯ  /  ОСТЕКЛЕНИЕ':'КОНТУР МОДУЛЯ');text('Повторов в композиции: '+g.items.length+'     /     Купола: '+owners,14,45,10,muted);
+ if(start===0)guide.panel(g.label);
+ for(const f of p.fragments)poly(f.map(q=>map(project(q))),p.glass?[202,231,236]:paper);
  for(const [i,e] of p.edges.entries()){const a=map(project(e.a)),b=map(project(e.b));line(a,b,green,.55);
  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;doc.setFillColor(255,255,255);doc.circle(x,y,2.4,'F');text(i+1,x,y+.9,7,green,'center')}
  const hasAxon=p.edges.length<=10;
@@ -295,7 +323,9 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
  p.edges.slice(start,start+16).forEach((e,i)=>{const y=header+9+i*7.2;line([192,y+2],[277,y+2]);text(start+i+1,192,y,10);text(fmt(dist(e.a,e.b)*1000),244,y,10,ink,'right');text(e.angle==null?'—':fmt(e.angle),277,y,10,ink,'right')});
  text('Слева вид по нормали. Угол измерен между указанной стороной и предыдущей.',14,181,9,muted)
  }}
+ guide.section('Детали каркаса');
  if(m.rails?.rails?.length)boardAlbum(m,material,api);
+ guide.complete(pages);
  }
  for(let i=1;i<=pages;i++){doc.setPage(i);line([14,189],[283,189]);text(engineering?'Геометрия и сценарий нагрузки · предварительно, не рабочий проект':'Геометрическая схема · без припусков, крепежа и расчёта нагрузок',14,196,8,muted);text(date+'    /    '+i+' из '+pages,283,196,8,green,'right')}
  return doc.output('blob')

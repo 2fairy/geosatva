@@ -208,7 +208,9 @@ export function annexPlan(shell,bands,settings={},portal={}){
 
  if(mode==='kids'&&!children())return fail;
  if(mode==='work'&&!rearStudy(false))return fail;
- if(mode==='sleep'&&!rearBed(true))return fail;
+ // A short rear bay can still accommodate two full-length beds along
+ // the sides. Each keeps its own approach and the entire connecting aisle.
+ if(mode==='sleep'&&!rearBed(true)&&!(singles(side,1)&&singles(-side,1)))return fail;
  if(mode==='living'){
   if(!sofa(side,true)&&!sofa(-side,true))return fail;
   if(required)rearBed(required>1);

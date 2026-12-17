@@ -20,7 +20,7 @@ import {pitchModel} from '../src/space-pitch.js';
 import {studyFloor,annexPart} from '../src/space-shell.js';
 import {spaceStudy} from '../src/space-windows.js';
 import {spaceEntry} from '../src/space-plan.js';
-import {catalogDesign,linkedShape} from '../src/house-catalog.js';
+import {catalogDesign,exampleDesign,linkedShape} from '../src/house-catalog.js';
 import {makeDesign,designs} from '../src/gallery.js';
 import {buildFrame} from '../src/model.js';
 import {ExteriorStage} from '../src/exterior-stage.js';
@@ -65,10 +65,20 @@ function paintOf(node){
  return '';
 }
 
-export function layer(root,skip=[],instances){
+// Frame and seam bevels have sub-10 µm ends. Import these two unpainted
+// structural layers in millimetres, then scale about the model origin in
+// Sculta-Pipe. All reported bounds and GLB vertices remain in metres.
+export function houseLayer(name,root,skip=[],instances){
+ const mm=name==='frame'||name==='seams';
+ const data=layer(root,skip,instances,mm?1000:1);
+ if(data)data.transform=mm?' | scale(0.001,0.001,0.001)':'';
+ return data;
+}
+
+export function layer(root,skip=[],instances,scale=1){
  const points=new Map(),vertices=[],lines=[],faces=[],v=new T.Vector3(),world=new T.Matrix4();
  let input=0,welded=0,colors;
- function draw(node,j){
+ function draw(node,j,range){
   // Adjacent cabinet parts can share a corner without sharing topology.
   if(instances)points.clear();
   const {index,attributes:{position:p,color}}=node.geometry;
@@ -77,7 +87,7 @@ export function layer(root,skip=[],instances){
   if(painted)colors??=[];
   placement(node,j,world);
   const reverse=world.determinant()<0;
-  const {start,count}=node.geometry.drawRange;
+  const {start,count}=range??node.geometry.drawRange;
   const end=Math.min(index?.count??p.count,start+count);
   for(let i=start;i+2<end;i+=3){
    input++;
@@ -86,14 +96,14 @@ export function layer(root,skip=[],instances){
     const vertex=index?index.getX(k):k;
     v.fromBufferAttribute(p,vertex).applyMatrix4(world);
     if(!Number.isFinite(v.x+v.y+v.z))throw Error('Non-finite vertex in '+node.name);
-    const key=[v.x,-v.z,v.y].map(x=>x.toFixed(7)).join(' ');
+    const key=[v.x,-v.z,v.y].map(x=>(x*scale).toFixed(7)).join(' ');
     if(!points.has(key)){
      points.set(key,vertices.length+1);
      lines.push('v '+key);
      const point=new T.Vector3(...key.split(' ').map(Number));
      vertices.push(point);
      // Reverse the OBJ axis swap before reducing to GLB Float32 precision.
-     if(painted)colors.push(point.x,point.z,-point.y,color.getX(vertex),color.getY(vertex),color.getZ(vertex));
+     if(painted)colors.push(point.x/scale,point.z/scale,-point.y/scale,color.getX(vertex),color.getY(vertex),color.getZ(vertex));
     }
     tri.push(points.get(key));
    }
@@ -109,12 +119,33 @@ export function layer(root,skip=[],instances){
   if(node.isMesh)for(let j=0;j<(node.isInstancedMesh?node.count:1);j++)draw(node,j);
   node.children.forEach(visit);
  }
- if(instances)for(const [node,j] of instances)draw(node,j);
+ if(instances)for(const [node,j,range] of instances)draw(node,j,range);
  else if(root)visit(root);
  if(!faces.length&&welded)throw Error('All '+welded+' OBJ triangles collapse at Sculta weld precision');
  if(!faces.length)return null;
  const bytes=new TextEncoder().encode(lines.concat(faces).join('\n')+'\n');
  return {bytes,input,triangles:faces.length,welded,colors:colors&&new Float32Array(colors)};
+}
+
+// Browser draw batches can contain touching but independent workpieces.
+// Partition along the authored Sculta blank boundaries only. In particular,
+// never use connectivity to split a continuous tapered sheet or a pane.
+function* blankRanges(geometry,world){
+ const {scultaCuts}=geometry.userData;
+ if(!scultaCuts){
+  yield [geometry.boundingBox.clone().applyMatrix4(world)];
+  return;
+ }
+ const p=geometry.attributes.position,v=new T.Vector3();
+ let start=0;
+ for(const end of scultaCuts){
+  if(geometry.index||end<=start||end%3||end>p.count)throw Error('Invalid Sculta blank in '+geometry.name);
+  const box=new T.Box3();
+  for(let i=start;i<end;i++)box.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(world));
+  yield [box,{start,count:end-start}];
+  start=end;
+ }
+ if(start!==p.count)throw Error('Incomplete Sculta blank in '+geometry.name);
 }
 
 // Sculta-Pipe mat() accepts display sRGB and converts to linear on GLB export.
@@ -145,14 +176,18 @@ export function detailedLayers(layers,summary){
     // Sculta welds coincident positions inside an asset. Keep touching
     // bodies in separate assets, with their original placements intact.
     // This partition is NOT a collision or fit test between assets.
-    const box=node.geometry.boundingBox.clone().applyMatrix4(placement(node,j,world)).expandByScalar(1e-6);
     if(!styles.has(key))styles.set(key,[]);
-    let bucket=styles.get(key).find(b=>!b.boxes.some(other=>other.intersectsBox(box)));
-    if(!bucket){
-     bucket={name:'detail_'+zone+'_'+surface+'_'+buckets.length,style,instances:[],boxes:[]};
-     styles.get(key).push(bucket);buckets.push(bucket);
+    const batch=styles.get(key);
+    placement(node,j,world);
+    for(const [box,range] of blankRanges(node.geometry,world)){
+     box.expandByScalar(1e-5);
+     let bucket=batch.find(b=>!b.boxes.some(other=>other.intersectsBox(box)));
+     if(!bucket){
+      bucket={name:'detail_'+zone+'_'+surface+'_'+buckets.length,style,instances:[],boxes:[]};
+      batch.push(bucket);buckets.push(bucket);
+     }
+     bucket.instances.push([node,j,range]);bucket.boxes.push(box);
     }
-    bucket.instances.push([node,j]);bucket.boxes.push(box);
    }
   });
   if(!buckets.length)continue;
@@ -221,7 +256,7 @@ export function studyOptions(argv){
  if(id!=null&&!example)throw Error('Use --example=1…'+exampleProjects.length);
  if(example&&example.id!==argv[0])throw Error('Use preset '+example.id+' with this example');
  if(details&&!study)throw Error('Use --details with --spaces <seed>');
- if(!study&&(example||['cover','purpose','mix','places','screens','planting','trellis','fittings','style'].some(k=>option(k)!=null)))
+ if(!study&&(example||['cover','purpose','mix','places','screens','planting','trellis','fittings','style','lining'].some(k=>option(k)!=null)))
   throw Error('Use --spaces <seed> to export a programme');
  const sample=example?.settings??{},arg=study?argv[spaces+1]:null;
  const seed=arg!=null&&!arg.startsWith('--')?Number(arg):sample.seed??0;
@@ -237,13 +272,15 @@ export function studyOptions(argv){
  if(!['day','wide','reference'].includes(windows))throw Error('Use --windows=day, wide or reference');
  const style=argv.includes('--timber')?'timber':option('style',sample.style??'capsule');
  const fittings=option('fittings',sample.fittings??'original');
+ const lining=option('lining',sample.lining??'auto');
  if(!Object.hasOwn(interiorStyles,style))throw Error('Use --style='+Object.keys(interiorStyles).join('|'));
- const settings=spaceSettings({...sample,seed,windows,purpose,cover,mix,places,screens,planting,trellis,style,fittings,
+ const settings=spaceSettings({...sample,seed,windows,purpose,cover,mix,places,screens,planting,trellis,style,fittings,lining,
   cinema:argv.includes('--cinema')||!!sample.cinema,boiler:argv.includes('--electric')?'electric':option('boiler',sample.boiler),
   loungeMode:option('lounge',sample.loungeMode),level:argv.includes('--ground')?'ground':sample.level});
  if(settings.fittings!==fittings)throw Error('Invalid --fittings');
+ if(settings.lining!==lining)throw Error('Invalid --lining');
  const finishSuffix=(style==='timber'||style!==(sample.style??'capsule')?'-'+style:'')+
-  (fittings!=='original'||sample.fittings&&fittings!==sample.fittings?'-'+fittings:'');
+  (fittings!=='original'||sample.fittings&&fittings!==sample.fittings?'-'+fittings:'')+(lining==='auto'?'':'-lining-'+lining);
  return {study,details,seed,exampleId:Number(id??0),exampleSystem:example?.system,settings,gardenSuffix,finishSuffix};
 }
 
@@ -296,7 +333,7 @@ function saunaReport(s){
 export function studyReport(plan,layers){
  const {settings,rotation,best:c}=plan;
  const report={windows:settings.windows,outlet:c.flue?.key,foldingChairs:c.chairs?.length,
-  cells:[...plan.windows.cells],settings,rotation};
+  cells:[...plan.windows.cells],glazedPanelArea:plan.windows.area,settings,rotation};
  if(plan.canopy){
   const {area,length,flap,seal,bars}=plan.canopy;
   report.tent={area,length,flap,seal,bars:bars.length};
@@ -324,16 +361,24 @@ for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==
  if(!/^[a-zA-Z0-9_-]+$/.test(preset))throw Error('Invalid preset name');
  if(linked&&system!==linked.system)continue;
  if(study&&system!==(exampleSystem??(['twins','gallery11','duet'].includes(preset)?'hexa':({h:'hexa',t:'tria',z:'zome'})[preset[0]])))continue;
- const config=study?catalogDesign(preset,system):linked||makeDesign(preset,system);
+ const config=exampleId?exampleDesign({id:preset,system,settings}):
+  study?catalogDesign(preset,system):linked||makeDesign(preset,system);
  const belt=process.argv.indexOf('--belt');
  if(study&&belt>0){
   const next=Number(process.argv[belt+1]);
   config.nodes[0].h+=config.skirtHeight-next;config.skirtHeight=next;
  }
  const stage=build(config);
- let zones,studyData;
+ let zones,studyData,glazing;
+ // Public shape links start with the same room and automatic glass as play.js.
+ // Keep the all-designs geometry audit independent of the interior search.
+ const plan=study||linked?spaceStudy(stage.model,study?settings:projectExample('16').settings,spaceEntry(stage)):null;
+ if(plan?.windows&&!plan.canopy){
+  stage.setGlazing(plan.windows.cells);
+  stage.group.updateMatrixWorld(true);
+  glazing={cells:[...stage.glassCells],panelArea:plan.windows.area};
+ }
  if(study){
-  const plan=spaceStudy(stage.model,settings,spaceEntry(stage));
   if(!plan.best)throw Error('No layout for '+preset+' · '+plan.error);
   if(plan.settings.boiler?.startsWith('shared-'))plan.underfloor=underfloorPlan(stage,plan);
   zones=details?detailAssembly(plan):zoneAssembly(plan);
@@ -363,7 +408,8 @@ for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==
    ['door',door,[],'0.59,0.31,0.12'],
    ['lining',interior,[],'0.74,0.54,0.31'],
    ['seams',profile,[],'0.09,0.12,0.14'],
-   ['facade',{children:panels},[],'0.2,0.32,0.36']
+   ['facade',{children:panels.filter(p=>p.userData.finish!==2)},[],'0.2,0.32,0.36'],
+   ...(panels.some(p=>p.userData.finish===2)?[['glazing',{children:panels.filter(p=>p.userData.finish===2)},[],'0.42,0.64,0.73']]:[])
   ].map(([name,node,skip,color])=>({name,node,skip,style:'color=('+color+')'}));
   // The WASM asset table is bounded. Load a short batch into the persistent
   // scene before reusing those upload slots, even for the analytical stairs.
@@ -376,7 +422,7 @@ for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==
    commands.length=0;
   }
   for(const {name,node,skip,style,instances,counts} of layers){
-   const data=layer(node,skip,instances);
+   const data=houseLayer(name,node,skip,instances);
    if(!data){
     if(details)throw Error('Empty detail layer '+name);
     continue;
@@ -387,7 +433,7 @@ for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==
    const file='slot_'+commands.length+'.obj';
    session.insertAsset(file,data.bytes);
    submitted.set(name,data.triangles);
-   commands.push(name+' = load("'+file+'") | mat("'+name+'",'+style+')');
+   commands.push(name+' = load("'+file+'")'+data.transform+' | mat("'+name+'",'+style+')');
    if(commands.length===24)flush();
   }
   flush();
@@ -405,7 +451,7 @@ for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==
    '-'+[exampleId?'example'+exampleId:'',studyData.settings.purpose,...mix,cover,places,screens].filter(Boolean).join('-'):'';
   const path='outputs/sculta/'+system+'-'+preset+(study?'-spaces-'+seed+(zones.layers.loft?'-upper':'-ground')+(belt>0?'-'+config.skirtHeight:'')+(studyData.windows==='day'?'':'-'+studyData.windows)+(studyData.settings.cinema?'-cinema':'')+finishSuffix+(studyData.settings.boiler!=='gas'?'-'+studyData.settings.boiler:'')+(studyData.home?.podium?'-podium':'')+activitySuffix+gardenSuffix+(details?'-details':''):'');
   await writeFile(path+'.glb',glb);
-  await writeFile(path+'.json',JSON.stringify({parts:obs.parts,warnings:[...warnings],welded,summary,study:studyData},null,2));
+  await writeFile(path+'.json',JSON.stringify({parts:obs.parts,warnings:[...warnings],welded,summary,glazing,study:studyData},null,2));
   console.log(path,warnings.size,'diagnostics',parts.length,'layers',parts.reduce((s,p)=>s+p.tris,0),'triangles',glb.length,'bytes',
    Object.values(welded).reduce((a,b)=>a+b,0),'triangles omitted at Sculta weld precision');
  }finally{session.free();zones?.dispose()}

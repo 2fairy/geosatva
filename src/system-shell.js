@@ -5,6 +5,7 @@ import {sourceBody,measureBodies} from './free-exterior.js';
 import {makeBridgeSolid} from './free-bridge.js';
 import {planGap} from './docking.js';
 import {singleLoop} from './panel-outline.js';
+import {joinedArches} from './joined-arches.js';
 import {twinNeck} from './system-neck.js';
 import earcut from '../node_modules/earcut/src/earcut.js';
 
@@ -41,9 +42,10 @@ function joinSystems(parts){
    kind:gap>1e-7?'open':gap< -1e-7?'overlap':'touch'};
  });
  for(const d of parts)if(d.dir==='top')seatTop(parts,bodies,d);
+ const fitted=joinedArches(parts,bodies);
  const neck=links[0]?.kind==='overlap'?twinNeck(parts,bodies):null;
  if(neck)links[0].transition=neck.width;
- const m=measureBodies(parts,neck?[neck.body]:bodies,links,contours);
+ const m=measureBodies(parts,fitted?[fitted]:neck?[neck.body]:bodies,links,contours);
  const outlines=new Map();
  for(const e of m.edges)for(const key of e.signature.split(',')){
   if(!outlines.has(key))outlines.set(key,[]);

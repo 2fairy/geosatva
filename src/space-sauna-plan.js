@@ -59,7 +59,7 @@ export function saunaGeometry(s,open=s.open??1){
   panels:q.panels?.map(t=>({...t,shape:map(t.shape)})),
   ceiling:q.ceiling&&{under:q.ceiling.under,top:q.ceiling.top,shape:map(q.ceiling.shape)},
   skin:q.skin?.map(t=>({...t,p:t.p.map(surface)})),
-  benches:q.benches.map(map),seats:map(q.seats),
+  benches:q.benches.map(map),seats:map(q.seats),reclining:s.section?.paired?.zones.map(map)??[],
   tops:q.tops,heater:map(q.heater),guard:map(q.guard),door:map([[-q.half,q.z],[q.half,q.z]]),
   leaves,handles:q.slides.map(({handle,run})=>at([handle+amount*run,q.track+.04]))};
 }

@@ -3,6 +3,7 @@ import {spaceSettings} from './space-settings.js';
 export {spaceSettings,spaceEntry,climate} from './space-settings.js';
 import {planPair,connection} from './space-duo.js';
 import {spaceResources} from './space-resources.js';
+import {clearRecess} from './entry-recess.js';
 import {envelope} from './room-envelope.js';
 import {circulation} from './space-circulation.js';
 import {spaceDNA} from './space-seed.js';
@@ -108,7 +109,8 @@ function solve(model,input,entry,dna,rotation,cache){
  plan.threshold=along(entry.x??0,threshold);
  let approach=threshold;
  while(approach>0&&!fits(square(...along(entry.x??0,approach)),2))approach-=.025;
- if(approach<=0||entry.z!=null&&entry.z-approach>radius+.65)return {...plan,error:'approach'};
+ if(approach<=0||entry.z!=null&&entry.z-approach>radius+.65&&
+   (rotation!==0||!clearRecess(shell,entry,width,approach)))return {...plan,error:'approach'};
  const [x0,start]=plan.entry=along(entry.x??0,approach);
  const {edge,left,depth:wetDepth}=dna;
  plan.glass=entry.glass??new Set(model.faces.filter(f=>f.referenceWindow).map(f=>f.faceKey));

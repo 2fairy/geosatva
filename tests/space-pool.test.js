@@ -108,6 +108,16 @@ test('panel HD7 #18 has a fitted pool, a horizontal reflecting surface and two u
   close(top(...pool.center),pool.base);
   for(const t of [...pool.parts.benches,...pool.parts.inside,...pool.parts.steps])close(top(t.x,t.z),t.top);
   for(const t of pool.parts.steps)assert.ok(p.shell.ceiling(t.box)>=t.top+2);
+  const shelf=root.getObjectByName('Бельевая полка под ступенями');
+  const {min,max}=new T.Box3().setFromObject(shelf,true);
+  const [left,right,rear,front]=pool.parts.stairs.box;
+  assert.ok(min.x>left&&max.x<right&&min.z>rear&&max.z<front);
+  assert.ok(max.y<pool.parts.steps[2].top);
+  ray.ray.direction.set(q.side,0,0);
+  ray.ray.origin.set(q.x-q.side,.172,(min.z+max.z)/2);
+  const [roll]=ray.intersectObject(root,true);
+  assert.equal(roll.object.parent,shelf);
+  assert.equal(roll.object.userData.finish,'FABRIC');
  }finally{
   root.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
  }

@@ -15,7 +15,7 @@ export const designs = [
   ['pod','Капсула',8,4,4,'Для узкого участка. Спальное и рабочее места по разным концам.'],
   ['low','Павильон',8,8,4,'Общая комната с большим столом в центре.'],
   ['hall','Ателье',10,6,4,'Вытянутая мастерская с местом для длинного верстака.'],
-  ['gallery11','Галерея',11,7,hd6Size.h+.403,'Вытянутый купол 11 × 7 м с высотой HD6 для выставки или длинной мастерской.'],
+  ['gallery11','Галерея',11,7,hd6Size.h+.403,'Вытянутый купол 11 × 7 м для занятий, выставки или длинной мастерской.'],
   ['arena','Зал',10,10,4.4,'Открытое пространство для групповых занятий.'],
   ['duet','Дуэт',7.8,7.8,5.4,'Большой купол для гостиной, малый для спальни.'],
   ['twins','Близнецы',7.8,7.8,5.4,'Два равных помещения для мастерской и выставочного зала.'],
@@ -37,7 +37,10 @@ const catalog=new Map([...designs,...archivedDesigns].map(d=>[d[0],d]));
 export const findDesign=id=>catalog.get(id);
 
 const family=new Set(['family68','vaulted','satva','home','tall','pod','low','hall','arena']);
-export function makeDesign(id,system) {
+// For comparison only, reproduce the template of an older saved project.
+// New selections always use the current profiles. Loading does not migrate
+// any vertices, cell identifiers or hand-edited dimensions.
+export function makeDesign(id,system,savedRoot) {
   const [,,w,l,h]=findDesign(id);
   const towers=['lantern','tower','orbit','temple','compact'];
   const type=towers.includes(id)?'temple':id==='court'?'court':'row';
@@ -64,6 +67,7 @@ export function makeDesign(id,system) {
   Object.assign(c.nodes[0],{...size,h:derived?size.h-c.skirtHeight:h,extendMiddle:w!==l});
   if(id==='gallery11'){
     c.nodes[0].h=hd6Size.h;
+    if(system==='tria'&&(!savedRoot||savedRoot.triaProfile==='oval'))Object.assign(c.nodes[0],{h:5.1,triaProfile:'oval'});
     c.maxCellArea=panelLimit;
     c.accessories={entry:'door',opening:'rect',leaf:'wood',position:0,canopy:true,vestibule:false,deck:2.5,heatedFloor:true};
   }
@@ -84,9 +88,15 @@ export function makeDesign(id,system) {
     }
   }
   if(system)c.system=system;
-  if((system==='tria'||system==='zome')&&['twins','duet','wings'].includes(id)){
+  const satellites=['duet','wings'].includes(id);
+  const legacy=satellites&&savedRoot&&!savedRoot.fittedArches;
+  if((system==='tria'||system==='zome')&&satellites&&!legacy){
+    c.nodes[0].fittedArches=true;
+    for(const n of c.nodes.slice(1))Object.assign(n,{h:4.2,depth:system==='tria'?2:2.7});
+  }
+  if((system==='tria'||system==='zome')&&(id==='twins'||legacy)){
     // Shared transverse sections give both shells matching courses at the seam.
-    for(const n of c.nodes.slice(1))Object.assign(n,{l,h,depth:system==='tria'?1.5:id==='twins'?2.55:2.4});
+    for(const n of c.nodes.slice(1))Object.assign(n,{l,h,depth:system==='tria'?1.5:legacy?2.4:2.55});
   }
   return c;
 }
@@ -98,7 +108,7 @@ export function adaptGallerySystem(c,system){
  c.system=system;
  const single=family.has(c.design);
  if(previous===system||(!single&&!['twins','duet','wings'].includes(c.design)))return;
- const source=makeDesign(c.design,previous);
+ const source=makeDesign(c.design,previous,c.nodes[0]);
  if(c.nodes.length!==source.nodes.length)return;
  if(single&&(c.shellFamily!=='hd6'||c.skirtHeight!==source.skirtHeight||c.cutHeight||c.customGrid))return;
  // HEXA may have been fitted automatically. Only discard offsets when they

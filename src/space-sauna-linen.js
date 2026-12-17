@@ -48,16 +48,6 @@ export function saunaLinen(s){
  peg('rivet',0,1.926,.05,.0075,.083,brass);
  peg('barrel',0,1.926,.091,.013,.012,brass);
  for(const side of [-1,1])part('rivet',0xd8c6a9,.004*side,1.923,.061,.002,.031,.002,0,0,.285*side);
- // The body and the handle stay in the 124 mm return of a fixed panel.
- part('bathPitcher',brass,-.017,.109,.068,.052,.218,.052,0,0,0,'metal');
- const h=new T.CubicBezierCurve3(new T.Vector3(.006,.176,.068),new T.Vector3(.089,.223,.068),
-  new T.Vector3(.068,.102,.068),new T.Vector3(.032,.068,.068));
- const points=h.getPoints(12);
- for(let i=1;i<points.length;i++){
-  const p=points[i-1],q=points[i],mid=p.clone().lerp(q,.5);
-  part('rivet',brass,mid.x,mid.y,mid.z,.0039,p.distanceTo(q)+.0023,.0039,0,0,Math.atan2(p.x-q.x,q.y-p.y),'metal');
- }
- part('rivet',bronze,-.017,.009,.068,.032,.006,.032,0,0,0,'metal');
  const group=propset.build();
  group.position.set(hook.x,0,hook.z);group.add(linen());
  return group;

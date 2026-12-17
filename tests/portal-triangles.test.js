@@ -93,3 +93,24 @@ test('only edges in one weld cell collapse, including near the sign change in OB
   assert.throws(()=>layer(mesh),/collapse at Sculta weld precision/);
  }finally{mesh.geometry.dispose();mesh.material.dispose()}
 });
+
+test('structural Sculta layers preserve fine clips at metre bounds after unit conversion',async t=>{
+ const {profile}=preview(t),original=profile.geometry.attributes.position.array.slice();
+ const cli=await import('../scripts/sculta-house.mjs');
+ const session=(await loadSculta()).createSession();
+ t.after(()=>session.free());
+ for(const key of ['frame','seams']){
+  const data=cli.houseLayer(key,profile);
+  assert.equal(data.welded,0);
+  assert.equal(data.triangles,original.length/9);
+  session.insertAsset(key+'.obj',data.bytes);
+  const cmd=key+' = load("'+key+'.obj")'+data.transform;
+  const part=session.eval(cmd,{strict:false}).parts[key];
+  assert.equal(part.tris,data.input);
+  assert.equal(part.degenerate_faces,0);
+  const bounds=new T.Box3().setFromObject(profile);
+  const [x,y,z]=part.bbox_max;
+  assert.ok(Math.abs(x-bounds.max.x)<1e-6&&Math.abs(z-bounds.max.y)<1e-6&&Math.abs(y+bounds.min.z)<1e-6);
+ }
+ assert.deepEqual(profile.geometry.attributes.position.array,original);
+});

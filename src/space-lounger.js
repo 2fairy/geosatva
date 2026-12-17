@@ -7,9 +7,13 @@ import {loungerBoards,relaxAt} from './space-lounger-plan.js';
 // section between each pair of stations, reusing the matching joint.
 function cheeks(slats,width){
  const geometry=component('stem'),positions=[],uv=[],p=geometry.attributes.position;
- for(const z of [-.102,-width+.102])for(const slat of slats){
+ for(const z of [-.102,-width+.102])for(const [j,slat] of slats.entries()){
   const {x,step,left,right}=slat;
   for(let i=0;i<p.count;i++){
+   // Adjacent stations share one section of the same plywood side.
+   // Keep the outside caps only, never two hidden walls at each slat.
+   const end=geometry.attributes.normal.getX(i);
+   if(end<-.99&&j>0||end>.99&&j<slats.length-1)continue;
    const k=p.getX(i)+.5,u=x+(k-.5)*step,h=p.getY(i)<0?.093:(k?right:left)-.031;
    positions.push(u,h,z+p.getZ(i)*.025);
    uv.push(u,h);
