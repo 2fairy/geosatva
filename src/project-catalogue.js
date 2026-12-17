@@ -17,6 +17,10 @@ export function interiorSettings(current,sample){
                    'loungeMode','railMode','storageMode','sofaTone','second','bath','cinema']){
   next[key]=template[key];
  }
+ if(template.purpose==='garden'||template.mix.includes('garden')){
+  next.planting=template.planting;
+  next.trellis=template.trellis;
+ }
  if(template.purpose==='home'){
   next.people=template.people;
   next.guests=template.guests;
@@ -53,11 +57,12 @@ export function placementProblem(plan,opt){
 // catalogue by fit must never silently renumber an existing share link.
 export function nearestExamples(plan,opt,design){
  const span=plan?.shell?.floor?.length?2*Math.max(...plan.shell.floor.map(([x,z])=>Math.hypot(x,z))):6;
- const size=Number(/^hd([5-8])$/.exec(design)?.[1])||span;
+ const nominal=id=>id==='gallery11'?8:Number(/^[htz]d([5-8])$/.exec(id)?.[1]);
+ const size=nominal(design)||span;
  const twin=design==='twins'||!!plan?.pair;
  const score=([id,,,s])=>{
   const match=(s.purpose??'home')===opt.purpose,other=id==='twins';
-  const scale=other?0:Math.abs(Number(id.slice(-1))-size);
+  const scale=other?0:Math.abs((nominal(id)||span)-size);
   return (match?0:9)+(twin===other?0:7)+(id===design?0:scale*3+1)+
    (opt.style===(s.style??'capsule')?0:1.75)+(s.people?Math.abs(s.people-opt.people):0)+
    ((s.cover??'panels')===opt.cover?0:1);
@@ -80,15 +85,15 @@ function categories(design,s){
  else if(s.purpose!=='empty')tags.push('studio');
  return tags;
 }
-const normalize=value=>value.toLowerCase().replaceAll('ё','е').replace(/hd\s+(\d)/g,'hd$1').replace(/[^a-zа-я0-9]+/g,' ').trim();
-const catalogue=exampleProjects.map(([design,ru,en,settings],i)=>{
+const normalize=value=>value.toLowerCase().replaceAll('ё','е').replace(/([htz]d)\s+(\d)/g,'$1$2').replace(/[^a-zа-я0-9]+/g,' ').trim();
+const catalogue=exampleProjects.map(([design,ru,en,settings,{system='hexa'}={}],i)=>{
  const number=i+1,tags=categories(design,settings);
- const search=normalize([design,ru,en,...tags.flatMap(k=>projectFilters[k]),
+ const search=normalize([design,system,ru,en,...tags.flatMap(k=>projectFilters[k]),
   ...purposes[settings.purpose??'home'],...(settings.mix??[]).flatMap(k=>purposes[k]),
   ...(poolModes[settings.poolMode]??[]),settings.poolMode==='sauna'?'сауна парная':'',
   settings.cover==='film'?'плёнка film':'',settings.cover==='canvas'?'ткань canvas':'',
   settings.people?'жилой дом '+settings.people+' чел':''].join(' '));
- return {number,design,ru,en,settings,tags,search};
+ return {number,design,system,ru,en,settings,tags,search};
 });
 
 export function projectResults({plan,opt,design,fit,parts},query='',filter='all'){
@@ -107,10 +112,11 @@ export function projectPending(number,t){
   '<p>'+label+'</p></div></section>';
 }
 export function projectCards(items,t,fit=false){
- return items.map(({number,design,ru,en,settings:s})=>{
-  const size=fit?t(...purposes[s.purpose??'home']):design==='twins'?t('Два купола','Two domes'):design.toUpperCase();
+ return items.map(({number,design,system,ru,en,settings:s})=>{
+  const size=fit?t(...purposes[s.purpose??'home']):design==='twins'?t('Два купола','Two domes'):
+   design==='gallery11'?system.toUpperCase()+t(' · 11 м',' · 11 m'):design.toUpperCase();
   const use=s.people?t(s.people+' чел.',s.people+' people')+(s.guests?' + '+t('гость','guest'):''):
-   fit?t(s.places+' места',s.places+' places'):
+   fit?t(s.places+(s.places===1?' место':s.places<5?' места':' мест'),s.places+(s.places===1?' place':' places')):
    s.cover?t(...(s.cover==='film'?['Плёнка','Film']:['Ткань','Canvas'])):
    s.purpose==='pool'?t('Вода','Water'):t(...purposes[s.purpose]);
   const parts=t(ru,en).split(' · '),title=parts.at(-1),style=parts.length>1?parts[0]:'';

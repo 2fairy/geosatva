@@ -51,3 +51,45 @@ test('four residential sizes per family, two special HEXA plans',()=>{
   }
  }
 });
+
+test('linked shapes open the intended grid with its original joints and a real entrance',async()=>{
+ const {linkedShape}=await import('../src/house-catalog.js');
+ for(const [key,system,id,n] of [['tria-wings','tria','wings',3],['zome-duet','zome','duet',2],
+   ['td6','tria','td6',1],['zd7','zome','zd7',1]]){
+  const c=linkedShape(key);
+  assert.equal(c.system,system);
+  assert.equal(c.design,id);
+  assert.equal(c.nodes.length,n);
+  assert.equal(c.accessories.entry,'door');
+  const model=buildFrame(c);
+  assert.equal(model.strictPanels.complete,true);
+  assert.equal(model.rails.validation.invalid,0);
+  assert.equal(model.rails.validation.clashes,0);
+  assert.equal(model.joints.length,n-1);
+  assert.ok(model.joints.every(v=>v.passageClearance.ok));
+  c.nodes[0].w=-1;
+  assert.ok(linkedShape(key).nodes[0].w>0);
+ }
+ for(const key of [null,'','tria-none','hexa-duet','constructor','__proto__','zome-tower','td99'])assert.equal(linkedShape(key),null);
+});
+
+test('changing the panel system of a featured house retains its footprint, rooms and fitted seams',async()=>{
+ const {linkedShape}=await import('../src/house-catalog.js');
+ for(const initial of [linkedShape('tria-wings'),linkedShape('zome-duet'),catalogDesign('gallery11','tria')]){
+  let c=initial;
+  for(const system of ['hexa','zome','tria']){
+   c=switchCollection(c,system);
+   assert.equal(c.design,initial.design);
+   assert.equal(c.system,system);
+   assert.equal(c.nodes.length,initial.nodes.length);
+   assert.equal(c.nodes[0].w,initial.nodes[0].w);
+   assert.equal(c.nodes[0].l,initial.nodes[0].l);
+   assert.equal(c.accessories.entry,initial.accessories.entry);
+   if(system==='hexa'&&c.nodes.length>1)alignCompound(c,layout(c));
+   const m=buildFrame(readProject(projectFile({c,active:1})).c);
+   assert.equal(m.strictPanels.complete,true,initial.design+system);
+   assert.equal(m.rails.validation.invalid+m.rails.validation.clashes,0,initial.design+system);
+   assert.ok(m.joints.every(j=>j.passageClearance.ok));
+  }
+ }
+});

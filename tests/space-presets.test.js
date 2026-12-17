@@ -12,7 +12,7 @@ import {spaceStudy} from '../src/space-windows.js';
 import {activityCapacity,householdCapacity,withCapacity} from '../src/space-capacity.js';
 import {activities,rect} from '../src/space-activities.js';
 import {moduleSheet} from '../src/space-sheet.js';
-import {nearestExamples,projectResults,projectCards} from '../src/project-catalogue.js';
+import {nearestExamples,projectResults,projectCards,placementProblem} from '../src/project-catalogue.js';
 import {activityDiagram} from '../src/space-activity-diagram.js';
 import {assemblyCSV,deckMeasure} from '../src/space-kit.js';
 import {area} from '../src/space-contours.js';
@@ -20,8 +20,8 @@ import {podiumStock,podiumLayout} from '../src/space-podium-layout.js';
 import {packStudy,restoreStudy} from '../src/space-transfer.js';
 
 function example(n,more={}){
- const {id,settings}=projectExample(String(n));
- const design=catalogDesign(id),m=buildFrame(design),opts=normalizeAccessories(design.accessories);
+ const {id,system,settings}=projectExample(String(n));
+ const design=catalogDesign(id,system),m=buildFrame(design),opts=normalizeAccessories(design.accessories);
  const mat=new T.MeshBasicMaterial(),materials=Object.fromEntries(
   ['trim','glass','steel','beam','boards','lining','skin'].map(k=>[k,mat]));
  const e=buildEntry(deckPlan(m,opts.deck),opts,materials,m.faces,m);
@@ -124,4 +124,13 @@ test('plunge pool appears once and shows the occupied geometry, not an arbitrary
  assert.ok(svg.includes('data-purpose="pool"')&&svg.includes('Купель'));
  assert.doesNotMatch(svg,/NaN|undefined/);
  assert.equal((svg.match(/data-purpose="pool"/g)??[]).length,1);
+});
+
+test('the featured TRIA and ZOME rooms accommodate their whole programme on the linked shell',()=>{
+ for(const id of [24,25,26,27,28]){
+  const p=example(id);
+  assert.equal(placementProblem(p,p.settings),null,String(id));
+  assert.equal(p.best.places,projectExample(String(id)).settings.places,String(id));
+  assert.ok(p.presets.places.includes(p.settings.places),id+' : '+p.presets.places);
+ }
 });

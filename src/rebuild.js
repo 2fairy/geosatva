@@ -98,11 +98,11 @@ export function seatTower(config){
 }
 
 // Fit once per change of the host. Moving the summit retains the shared ring.
-export function autoTower(c){
+export function autoTower(c,onValidated){
  if(c.system&&c.system!=='hexa')return c;
  if(c.freePlacement&&c.strictPanels&&([4,6].includes(c.nodes.length)||c.nodes[0]?.separateCrowns)&&compoundLayout(layout(c))){
   if(c.nodes.every(n=>!n.parent||(n.dir==='top'?n.fitSeat:n.compoundAligned)))return c;
-  return fitCompound(c)??c
+  return fitCompound(c,onValidated)??c
  }
  const top=c.nodes[1];
  if(c.nodes.length!==2||top.dir!=='top'||top.parentFace!=null)return c;
@@ -119,7 +119,7 @@ export function autoTower(c){
  return c
 }
 
-function fitCompound(config){
+function fitCompound(config,onValidated){
  const c=structuredClone(config);
  c.stock={width:95,depth:45,compensate:false,...c.stock};
  alignCompound(c,layout(c));
@@ -138,7 +138,10 @@ function fitCompound(config){
  for(const compensate of new Set([!!top || !!c.stock.compensate,true])){
   c.stock.compensate=compensate;
   const m=buildFrame(c),v=m.rails.validation;
-  if(m.strictPanels.complete&&m.strictPanels.unified.length&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.problemFaces)return c;
+  if(m.strictPanels.complete&&m.strictPanels.unified.length&&!v.invalid&&!v.clashes&&!v.noContact&&!v.unsupportedEnds&&!m.drainage.counts.problemFaces){
+   onValidated?.(m);
+   return c;
+  }
  }
  return null
 }

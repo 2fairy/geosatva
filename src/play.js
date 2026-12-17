@@ -24,7 +24,7 @@ import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
 import {inspectBoard} from './board-inspector.js';
 import {frameStudy} from './frame-study.js';
 import {tubeSizes,profileEstimate} from './profile-estimate.js';
-import {catalogDesign,collection,switchCollection,gridLimit,panelLimit,hd6Limits} from './house-catalog.js';
+import {catalogDesign,linkedShape,collection,switchCollection,gridLimit,panelLimit,hd6Limits} from './house-catalog.js';
 import {findDesign,makeDesign} from './gallery.js';
 import {layout,append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
@@ -54,7 +54,7 @@ const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joi
 const launch=new URLSearchParams(location.search);
 const exampleId=launch.get('example');
 const example=!sample&&projectExample(exampleId);
-const shape=!sample&&!example&&['tria','zome'].find(system=>collection(system).some(([id])=>id===launch.get('shape')));
+const shape=!sample&&!example&&linkedShape(launch.get('shape'));
 let opening, intent;
 try{intent=readIntent(sessionStorage,location.href)}catch{}
 if(!shape&&!sample&&!example){
@@ -67,11 +67,11 @@ let storageKey = shape?'gran-demo-shape-'+launch.get('shape'):example?'gran-demo
 
 let {c, active} = sample ? makeDemo(demo) : newProject();
 if(example){
- c={...catalogDesign(example.id,'hexa'),space:spaceSettings(example.settings)};
+ c={...catalogDesign(example.id,example.system),space:spaceSettings(example.settings)};
  active=c.nodes[0].id;
 }
 if(shape){
- c={...catalogDesign(launch.get('shape'),shape),space:spaceSettings(projectExample('16').settings)};
+ c={...shape,space:spaceSettings(projectExample('16').settings)};
  active=c.nodes[0].id;
 }
 if(experiment){c=scene(caseId);active=1}
@@ -353,7 +353,7 @@ const catalogue=setupCatalogue({
   navigation.cancel();stage?.exitInterior();
   spaceUI.startProject(project.camera,number);
   edit(()=>{
-   const design=catalogDesign(project.id,'hexa');
+   const design=catalogDesign(project.id,project.system);
    c={...design,space:spaceSettings(project.settings),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
    active=c.nodes[0].id;selectedRail=focusedLink=null;refitModel=true;editingGlass=false;
    $('#jointSettings').open=false;$('#gallery').open=false;

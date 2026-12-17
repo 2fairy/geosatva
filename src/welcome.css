@@ -79,17 +79,23 @@ h2{font-size:clamp(25px,2.08vw,36px);line-height:1.17;font-weight:590;letter-spa
 .section-head a{gap:9px;color:var(--muted)}
 .section-head svg{width:15px;height:15px}
 .stories{container-type:inline-size}
+.filters{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 22px}
+.filters button{
+ min-height:44px;min-width:44px;text-align:center;padding:0 17px;font-size:15px;letter-spacing:-.02em;
+ border-radius:99px;color:var(--muted);font-weight:610
+}
+.filters [aria-pressed=true]{color:var(--ink);background:#33352f;box-shadow:inset 0 0 0 1px #ffffff18}
+.filters .count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .spread{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:36px var(--space)}
 .spread button{grid-column:span 4;min-width:0;align-self:start;border-radius:20px}
-.spread button:first-child{grid-column:span 7}
-.spread button:nth-child(2){grid-column:span 5}
-#interiors .spread button:first-child{grid-column:span 5}
-#interiors .spread button:nth-child(2){grid-column:span 7}
+.spread [data-span="7"]{grid-column:span 7}
+.spread [data-span="5"]{grid-column:span 5}
+.spread [data-span="12"]{grid-column:1/-1}
 .frame{
  display:block;overflow:hidden;border-radius:clamp(15px,1.42vw,24px);
  background:#23251e;aspect-ratio:3/2;height:21cqi;width:100%
 }
-.spread button:nth-child(-n+2) .frame{height:31cqi}
+.spread button:not([data-span="4"]) .frame{height:31cqi}
 .frame img{display:block;width:100%;height:100%;object-fit:cover}
 .caption{display:flex;align-items:baseline;gap:12px;padding:14px 2px 0}
 .caption strong{font-size:clamp(17px,1.34vw,23px);line-height:1.28;letter-spacing:-.03em;font-weight:595}
@@ -132,6 +138,11 @@ dialog::backdrop{background:#050603cc}
 .round svg{width:22px;height:22px}
 .dismiss{right:var(--edge);top:var(--edge)}
 .previous,.next{top:calc(50% - 23px)}
+.other-view{
+ display:inline-flex;align-items:center;gap:10px;padding:0 16px;
+ min-height:44px;bottom:var(--edge);left:var(--edge);font-size:13px;font-weight:650
+}
+.other-view svg{width:17px;height:17px}
 .previous{left:var(--edge)}
 .previous svg{transform:rotate(180deg)}
 .next{right:var(--edge)}
@@ -153,8 +164,9 @@ dialog::backdrop{background:#050603cc}
 @media (hover:hover) {
  nav a:hover,.section-head a:hover,.spread button:hover .caption svg,summary:hover,
  .story-links a:not(.primary):hover{color:var(--accent)}
+ .filters [aria-pressed=false]:hover{color:var(--ink);background:#ffffff0b}
  .primary:hover{background:#d0d376}
- .lens button:hover,.round:hover,#language:hover{box-shadow:inset 0 0 0 28px #ffffff18}
+ .lens button:hover,.round:hover,.other-view:hover,#language:hover{box-shadow:inset 0 0 0 28px #ffffff18}
  .spread button:hover img{transform:scale(1.025)}
 }
 @media(prefers-reduced-motion:no-preference) {
@@ -171,9 +183,9 @@ dialog::backdrop{background:#050603cc}
  .lead{padding-left:0}
  .caption{gap:7px;flex-wrap:wrap}
  .caption svg{width:16px;height:16px}
- .spread button:nth-child(n+3) .caption{display:grid;grid-template-columns:1fr auto;gap:5px}
- .spread button:nth-child(n+3) .caption small{grid-column:1}
- .spread button:nth-child(n+3) .caption svg{grid-column:2;grid-row:1}
+ .spread button .caption{display:grid;grid-template-columns:1fr auto;gap:5px}
+ .spread button .caption small{grid-column:1}
+ .spread button .caption svg{grid-column:2;grid-row:1}
  .story-info{flex-wrap:wrap;gap:16px}
  .story-info p{max-width:63ch}
 }
@@ -212,15 +224,17 @@ dialog::backdrop{background:#050603cc}
  .section-head a{gap:6px}
  .section-head svg{width:14px;height:14px}
  .spread{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:22px}
- .spread button:nth-child(n),#interiors .spread button:nth-child(n){grid-column:span 1}
- .spread button:first-child,#interiors .spread button:first-child{grid-column:1/-1}
+ .filters{gap:2px;margin:0 0 13px}
+ .filters button{padding:0 clamp(8px,2.4vw,14px);font-size:13px}
+ .spread button:nth-child(n){grid-column:span 1}
+ .spread button:first-child,.spread button:last-child:nth-child(even){grid-column:1/-1}
  .spread button:nth-child(n) .frame{height:auto;aspect-ratio:1.07;border-radius:14px}
- .spread button:first-child .frame{aspect-ratio:1.55;border-radius:17px}
- .spread button:nth-child(n+2) .caption{display:grid;grid-template-columns:1fr;gap:4px;padding-top:10px}
- .spread button:nth-child(n+2) .caption svg{display:none}
+ .spread button:first-child .frame,.spread button:last-child:nth-child(even) .frame{aspect-ratio:1.55;border-radius:17px}
+ .spread button:nth-child(n+2):not(:last-child:nth-child(even)) .caption{grid-template-columns:1fr;gap:4px;padding-top:10px}
+ .spread button:nth-child(n+2):not(:last-child:nth-child(even)) .caption svg{display:none}
  .caption{padding:10px 0 0}
  .caption strong{font-size:16px}
- .spread button:first-child strong{font-size:18px}
+ .spread button:first-child strong,.spread button:last-child:nth-child(even) strong{font-size:18px}
  .caption small{font-size:12px}
  #interiors,#scope{margin-top:42px;padding-top:22px}
  #scope{margin-bottom:40px}
@@ -229,6 +243,7 @@ dialog::backdrop{background:#050603cc}
  dialog{width:calc(100% - 20px);border-radius:20px}
  .scene{--edge:10px;height:auto;aspect-ratio:1.22}
  .scene-switch{gap:0}
+ .other-view{font-size:12px;padding:0 13px}
  .scene-switch button{font-size:12px;padding-inline:11px}
  .story-info{padding:18px}
  .story-links{justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap}
@@ -251,6 +266,8 @@ dialog::backdrop{background:#050603cc}
  .mast-inner{gap:10px}
  nav a,#language,.section-head a{font-size:12px}
  .section-head h2{font-size:20px}
+ .filters{gap:1px}
+ .filters button{font-size:12px;padding:0 7px}
  .caption strong{font-size:15px}
  .story-info{padding:15px}
  .story-links a{font-size:13px}
@@ -270,7 +287,7 @@ dialog::backdrop{background:#050603cc}
 }
 @media(forced-colors:active){
  button,.primary{border:1px solid ButtonText}
- .scene-switch [aria-pressed=true]{border:2px solid Highlight}
+ .scene-switch [aria-pressed=true],.filters [aria-pressed=true]{border:2px solid Highlight}
  .lens,.mast{background:Canvas;color:CanvasText;backdrop-filter:none}
  .brand::before{background:CanvasText}
 }

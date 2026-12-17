@@ -38,6 +38,20 @@ export function catalogDesign(id,system='hexa'){
  return c;
 }
 
+// Compound layouts have their own fitted seam grids. The single-dome
+// production grid can insert short, unusable ribs at those junctions.
+const compoundLinks=new Map([['tria-wings',['wings','tria']],['zome-duet',['duet','zome']]]);
+export function linkedShape(key){
+ const compound=compoundLinks.get(key);
+ if(compound){
+  const c=makeDesign(...compound);
+  c.accessories=makeDesign('hd6').accessories;
+  return c;
+ }
+ const system=['tria','zome'].find(s=>collection(s).some(([id])=>id===key));
+ return system?catalogDesign(key,system):null;
+}
+
 export const gridLimit=c=>c.productionGrid&&c.maxCellArea==null?panelLimit:areaSetting(c.maxCellArea);
 export function switchCollection(c,system){
  const step=seriesStep(c);
@@ -57,7 +71,12 @@ export function switchCollection(c,system){
   }
   return c;
  }
- const next=collection(system).some(d=>d[0]===c.design)?catalogDesign(c.design,system):volumeDesign(system,4);
+ // A gallery project can be opened from the landing page even if it is
+ // not a stock size in the compact shape picker. Keep its actual plan.
+ let next;
+ if(c.design==='wings'||c.design==='duet')next=makeDesign(c.design,system);
+ else if(c.design==='gallery11'||collection(system).some(d=>d[0]===c.design))next=catalogDesign(c.design,system);
+ else next=volumeDesign(system,4);
  const accessories={...next.accessories,...c.accessories};
  if(c.accessories?.openingWidth===source.accessories?.openingWidth){
   if(next.accessories?.openingWidth==null)delete accessories.openingWidth;

@@ -112,3 +112,16 @@ test('a real worker handler still builds positions and distinguishes invalid fra
  self.onmessage({data:{task:'preview',config}});
  assert.equal(reply,null);
 });
+
+test('a joined dome uses the complete frame already validated while fitting its seams',async()=>{
+ const {makeDesign}=await import('../src/gallery.js');
+ const {autoTower}=await import('../src/rebuild.js');
+ const input=makeDesign('duet','hexa');
+ const result=previewFrame({config:input,tower:true},()=>assert.fail('second build after fit'),autoTower);
+ assert.equal(result.preview,false);
+ assert.equal(result.adjusted.nodes.length,2);
+ assert.equal(result.frame.strictPanels.complete,true);
+ assert.equal(result.frame.rails.validation.clashes,0);
+ assert.ok(result.frame.joints.every(j=>j.passageClearance.ok));
+ assert.ok(!input.nodes[1].compoundAligned);
+});

@@ -9,7 +9,7 @@ test('URL examples use the numbered CLI templates and keep a fresh copy of the i
  for(const [i,[id,,,sample]] of exampleProjects.entries()){
   const entry=projectExample(String(i+1));
   assert.equal(entry.id,id);
-  assert.equal(catalogDesign(id,'hexa').design,id);
+  assert.equal(catalogDesign(id,entry.system).design,id);
   assert.deepEqual(spaceSettings(entry.settings),spaceSettings(sample));
   if(entry.settings.mix)entry.settings.mix.length=0;
   assert.deepEqual(projectExample(String(i+1)).settings,sample);
@@ -96,4 +96,19 @@ test('finishes in adjoining rooms follow one project without overwriting separat
  assert.equal(plan.settings.style,'capsule');assert.equal(next.settings.style,'timber');
  assert.equal(next.annex.settings.purpose,'garden');assert.equal(next.annex.settings.planting,'fibre');
  assert.equal(next.annex.settings.style,'timber');
+});
+
+test('studio and gallery links resolve complete projects, including the faceting and camera',()=>{
+ for(const [number,id,system,purpose,camera] of [
+  ['24','td7','tria','music','use-music'],['25','td5','tria','work','entry'],
+  ['26','zd8','zome','library','entry'],['27','gallery11','tria','yoga','entry'],
+  ['28','td7','tria','garden','entry']
+ ]){
+  const item=projectExample(number);
+  assert.equal(item?.id,id);
+  assert.equal(item.system,system);
+  assert.equal(item.camera,camera);
+  assert.equal(item.settings.purpose,purpose);
+  assert.equal(catalogDesign(id,item.system).system,system);
+ }
 });

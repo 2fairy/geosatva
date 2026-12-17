@@ -20,7 +20,7 @@ import {pitchModel} from '../src/space-pitch.js';
 import {studyFloor,annexPart} from '../src/space-shell.js';
 import {spaceStudy} from '../src/space-windows.js';
 import {spaceEntry} from '../src/space-plan.js';
-import {catalogDesign} from '../src/house-catalog.js';
+import {catalogDesign,linkedShape} from '../src/house-catalog.js';
 import {makeDesign,designs} from '../src/gallery.js';
 import {buildFrame} from '../src/model.js';
 import {ExteriorStage} from '../src/exterior-stage.js';
@@ -244,7 +244,7 @@ export function studyOptions(argv){
  if(settings.fittings!==fittings)throw Error('Invalid --fittings');
  const finishSuffix=(style==='timber'||style!==(sample.style??'capsule')?'-'+style:'')+
   (fittings!=='original'||sample.fittings&&fittings!==sample.fittings?'-'+fittings:'');
- return {study,details,seed,exampleId:Number(id??0),settings,gardenSuffix,finishSuffix};
+ return {study,details,seed,exampleId:Number(id??0),exampleSystem:example?.system,settings,gardenSuffix,finishSuffix};
 }
 
 // A study GLB contains the interior layers only. Do not copy the full
@@ -314,15 +314,17 @@ export function studyReport(plan,layers){
 
 if(process.argv[1]===fileURLToPath(import.meta.url))await bakeHouses();
 async function bakeHouses(){
-const {study,details,seed,exampleId,settings,gardenSuffix,finishSuffix}=studyOptions(process.argv.slice(2));
+const {study,details,seed,exampleId,exampleSystem,settings,gardenSuffix,finishSuffix}=studyOptions(process.argv.slice(2));
+const linked=!study&&linkedShape(process.argv[2]);
 const {purpose:use,cover,mix,places,screens}=settings;
 const engine=await loadSculta();
 await mkdir('outputs/sculta',{recursive:true});
 for(const system of ['hexa','tria','zome'])for(const preset of process.argv[2]==='all'?designs.map(d=>d[0]):[process.argv[2]??(system==='hexa'?'hd6':'vaulted')]){
 
  if(!/^[a-zA-Z0-9_-]+$/.test(preset))throw Error('Invalid preset name');
- if(study&&system!==(['twins','gallery11','duet'].includes(preset)?'hexa':({h:'hexa',t:'tria',z:'zome'})[preset[0]]))continue;
- const config=study?catalogDesign(preset,system):makeDesign(preset,system);
+ if(linked&&system!==linked.system)continue;
+ if(study&&system!==(exampleSystem??(['twins','gallery11','duet'].includes(preset)?'hexa':({h:'hexa',t:'tria',z:'zome'})[preset[0]])))continue;
+ const config=study?catalogDesign(preset,system):linked||makeDesign(preset,system);
  const belt=process.argv.indexOf('--belt');
  if(study&&belt>0){
   const next=Number(process.argv[belt+1]);

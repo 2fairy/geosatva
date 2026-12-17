@@ -54,14 +54,16 @@
         <h2 id="houses-title" data-en="Homes and domes">Дома и купола</h2>
         <a href="./editor.html?catalogue=project#group-form"><span data-en="All projects">Все проекты</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
-      <div class="spread"></div>
+      <div class="filters" role="group" aria-label="Тип конструкции" data-label="Type of structure"></div>
+      <div class="spread" id="house-cards"></div>
     </section>
     <section class="stories" id="interiors" aria-labelledby="interiors-title">
       <div class="section-head">
         <h2 id="interiors-title" data-en="Interiors">Интерьеры</h2>
         <a href="./editor.html?catalogue=interior#group-space"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
-      <div class="spread"></div>
+      <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use"></div>
+      <div class="spread" id="room-cards"></div>
     </section>
     <section id="scope" aria-labelledby="scope-title">
       <div>
@@ -97,6 +99,7 @@
         <button type="button" data-plate="model" aria-pressed="false" data-en="3D view">Кадр 3D</button>
       </div>
       <button type="button" aria-label="Закрыть" data-label="Close" class="lens round dismiss" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <button type="button" class="lens other-view" hidden><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V4h12v3M16 17v3H4m5-8h12m-4-4 4 4-4 4"/></svg></button>
       <button type="button" aria-label="Предыдущий" data-label="Previous" class="lens round previous"><svg aria-hidden="true"><use href="#next"/></svg></button>
       <button type="button" aria-label="Следующий" data-label="Next" class="lens round next"><svg aria-hidden="true"><use href="#next"/></svg></button>
     </div>

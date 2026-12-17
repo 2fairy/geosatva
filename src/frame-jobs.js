@@ -2,7 +2,12 @@
 // seat and the same preview. Keep the original node objects for snap()
 // unless the solver actually changed the configuration.
 export function previewFrame({config,tower},buildFrame,autoTower){
- const fitted=tower?autoTower(config):config;
+ // Fitting a compound roof already builds and validates the whole frame.
+ // Use it on this job only, without retaining a second model or rebuilding
+ // the partial preview and then solving the same seams again.
+ let validated;
+ const fitted=tower?autoTower(config,frame=>{validated=frame}):config;
+ if(validated)return {frame:validated,preview:false,adjusted:fitted};
  const preview=fitted.freePlacement&&fitted.nodes.length>=2&&fitted.nodes.filter(n=>n.dir!=='top').length>=2;
  const frame=buildFrame(fitted,{preview});
  return fitted===config?{frame,preview}:{frame,preview,adjusted:fitted};

@@ -39,24 +39,30 @@ export const exampleProjects=[
  ['hd7','Семейная дача','Family cottage',{people:3,guests:1,days:5,bath:'tub',screens:'private'}],
  ['hd8','Дом с библиотекой','Home library',{people:4,guests:1,days:7,mix:['library'],screens:'private'}],
  ['twins','Дом и мастерская','Home & atelier',{people:2,guests:1,days:5,places:2,mix:['art','work']}],
- ['hd6','Зал с видом','Forest yoga',{purpose:'yoga',mix:['garden'],places:4,seed:3,windows:'wide'}],
+ ['hd6','Зал с видом','Forest yoga',{purpose:'yoga',mix:['garden'],places:4,seed:3,windows:'wide'},{camera:'entry'}],
  ['hd7','Зимний сад','Winter garden',{purpose:'garden',mix:['tea'],places:4,windows:'wide'}],
- ['hd8','Творческая студия','Creative studio',{purpose:'art',mix:['music','work'],places:4,screens:'private'}],
+ ['hd8','Творческая студия','Creative studio',{purpose:'art',mix:['music','work'],places:4,screens:'private'},{camera:'use-art'}],
  ['hd5','Тент на грунте','Ground tent',{purpose:'empty',cover:'canvas'}],
  ['hd6','Оранжерея под плёнкой','Film greenhouse',{purpose:'garden',cover:'film',places:4}],
- ['twins','Дом с детской','Home with kids’ room',{people:4,guests:1,days:5,second:'kids',windows:'wide'}],
+ ['twins','Дом с детской','Home with kids’ room',{people:4,guests:1,days:5,second:'kids',windows:'wide'},{camera:'annex'}],
  ['twins','Гостиная в саду','Garden lounge',{people:2,guests:1,days:3,second:'living',seed:4,windows:'wide',cinema:true}],
  ['twins','Две спальни','Two bedrooms',{people:4,guests:1,days:7,second:'sleep',seed:2,bath:'tub'}],
- ['hd8','Семейный дом с ярусом','Family loft',{people:4,guests:1,days:7,bath:'shower',style:'capsule'}],
+ ['hd8','Семейный дом с ярусом','Family loft',{people:4,guests:1,days:7,bath:'shower',style:'capsule'},{camera:'kitchen'}],
  ['hd6','Соты · стол из стены','Honeycomb · folding table',{people:2,guests:1,days:3,style:'honeycomb',boiler:'electric'}],
  ['hd6','Капсула · синий диван','Capsule · blue sofa',{people:2,guests:1,days:3,style:'capsule',sofaTone:'blue',windows:'wide'}],
  ['hd6','Дерево · диван с ящиками','Timber · storage sofa',{people:2,guests:1,days:3,style:'timber',windows:'day',storageMode:'full'}],
  ['hd7','Соты · купель','Honeycomb · plunge pool',{purpose:'pool',poolMode:'plunge',style:'honeycomb',places:2,windows:'day'}],
  ['hd7','Соты · лаунж','Honeycomb · lounge',{purpose:'tea',places:4,style:'honeycomb',windows:'wide',seed:2}],
- ['hd8','Соты · семейный ярус','Honeycomb · family loft',{people:4,guests:1,days:7,bath:'shower',style:'honeycomb'}],
+ ['hd8','Соты · семейный ярус','Honeycomb · family loft',{people:4,guests:1,days:7,bath:'shower',style:'honeycomb'},{camera:'sleep'}],
  ['hd6','Дерево · двухместный диван','Timber · love seat',{people:2,guests:1,days:3,style:'timber',loungeMode:'classic',windows:'day'}],
  ['hd8','Соты · бассейн и баня','Honeycomb · pool and sauna',{purpose:'pool',style:'honeycomb',poolMode:'sauna',places:2,windows:'day'}],
- ['hd8','Соты · большой бассейн','Honeycomb · large pool',{purpose:'pool',style:'honeycomb',poolMode:'basin',places:2,windows:'wide',seed:2}]
+ ['hd8','Соты · большой бассейн','Honeycomb · large pool',{purpose:'pool',style:'honeycomb',poolMode:'basin',places:2,windows:'wide',seed:2}],
+ // Append only. The numeric URLs are also used by Sculta and saved links.
+ ['td7','Звуковая студия','Sound studio',{purpose:'music',places:3,style:'timber',seed:2,windows:'wide'},{system:'tria',camera:'use-music'}],
+ ['td5','Кабинет на двоих','Shared office',{purpose:'work',places:2,windows:'wide'},{system:'tria',camera:'entry'}],
+ ['zd8','Читальня под сводом','Vaulted reading room',{purpose:'library',places:4,style:'timber',seed:3,windows:'wide'},{system:'zome',camera:'entry'}],
+ ['gallery11','Длинный зал для йоги','Long yoga hall',{purpose:'yoga',places:6,seed:4,windows:'wide',screens:'open'},{system:'tria',camera:'entry'}],
+ ['td7','Подвесной сад','Hanging garden',{purpose:'garden',places:3,windows:'wide',planting:'tropical',seed:3},{system:'tria',camera:'entry'}]
 ];
 // Match the one-based Sculta example selector. A preview must not share
 // the mutable settings of either a previous template or a saved house.
@@ -64,8 +70,9 @@ export function projectExample(number){
  if(typeof number!=='string'||!/^\d+$/.test(number))return null;
  const item=exampleProjects[Number(number)-1];
  if(!item)return null;
- const [id,,,sample]=item;
- return {id,settings:structuredClone(sample),camera:sample.purpose==='pool'?'use-pool':sample.purpose==='tea'?'use-tea':sample.purpose==='garden'?'entry':sample.cover?'outside':id==='hd6'&&Number(number)>=15?'living':'orbit'};
+ const [id,,,sample,{system='hexa',camera}={}]=item;
+ const start=sample.purpose==='pool'?'use-pool':sample.purpose==='tea'?'use-tea':sample.purpose==='garden'?'entry':sample.cover?'outside':id==='hd6'&&Number(number)>=15?'living':'orbit';
+ return {id,system,settings:structuredClone(sample),camera:camera??start};
 }
 // A fitted home requires panels. Switching temporarily to a membrane
 // suspends just the fields that the unfurnished layout would discard.

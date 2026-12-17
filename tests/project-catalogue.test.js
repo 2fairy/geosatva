@@ -31,6 +31,8 @@ test('the same project chooser works before a layout exists, keeping share IDs a
 });
 test('bilingual multiword search handles HD number, category, accents and empty results',()=>{
  assert.deepEqual(ids(choose('   HD8  БАНЯ  ')),[22]);
+ assert.deepEqual(ids(choose('TRIA TD 7 звук')), [24]);
+ assert.deepEqual(ids(choose('ZOME читальня')), [26]);
  assert.deepEqual(ids(choose('сауна')),[22]);
  assert.deepEqual(ids(choose('sauna')),[22]);
  assert.deepEqual(ids(choose('№ 22')),[22]);
@@ -53,8 +55,8 @@ test('placement filters by the actual shell, never by the nominal example diamet
  assert.ok([5,9,10,11,12,13].every(n=>!one.includes(n)));
  assert.deepEqual(ids(projectResults({...actual,parts:2},'','twins')).sort((a,b)=>a-b),[5,11,12,13]);
  const film={...actual,opt:spaceSettings({cover:'film'})};
- assert.deepEqual(ids(projectResults(film)).sort((a,b)=>a-b),[6,7,8,10,19]);
- assert.equal(projectResults({...film,fit:false}).length,23);
+ assert.deepEqual(ids(projectResults(film)).sort((a,b)=>a-b),[6,7,8,10,19,24,25,26,27,28]);
+ assert.equal(projectResults({...film,fit:false}).length,exampleProjects.length);
  assert.equal(projectResults({...actual,parts:3}).length,0);
  const html=projectCards(projectResults(actual,'blue sofa'),ru=>ru,true);
  assert.match(html,/Синий диван/);
@@ -100,4 +102,23 @@ test('a solver result with missing facilities is never a successful placement',(
  assert.equal(placementProblem({best:{places:3,unplaced:1}},day),'places');
  assert.equal(placementProblem({best:{places:4},annex:{best:{unplaced:1}}},day),'places');
  assert.equal(placementProblem({best:{places:4,absent:['work']}},day),'zones');
+});
+
+test('a garden transfers its plants and overhead supports only when a garden is requested',()=>{
+ const original=spaceSettings({trellis:'off',planting:'reed'});
+ const garden=interiorSettings(original,projectExample('28').settings);
+ assert.equal(garden.planting,'tropical');
+ assert.equal(garden.trellis,'auto');
+ const studio=interiorSettings(original,projectExample('24').settings);
+ assert.equal(studio.planting,'reed');
+ assert.equal(studio.trellis,'off');
+});
+
+test('the landing page only offers to fit rooms also available for that shell in the editor',async()=>{
+ const {interiors,canOfferFit}=await import('../src/showcase.js');
+ for(const parts of [1,2,3])for(const cover of ['panels','canvas','film']){
+  const eligible=ids(projectResults({...current,parts,opt:spaceSettings({cover}),fit:true}));
+  for(const entry of interiors)
+   assert.equal(canOfferFit(entry,parts,cover),eligible.includes(entry.example),[entry.id,parts,cover].join(' '));
+ }
 });

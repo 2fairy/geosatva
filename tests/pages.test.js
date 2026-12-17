@@ -5,8 +5,8 @@ import {tmpdir} from 'node:os';
 import {basename,join} from 'node:path';
 import {assemblePages} from '../scripts/assemble-pages.mjs';
 import {exampleProjects,projectExample} from '../src/space-use.js';
-import {houses,interiors,exampleLink,fitLink} from '../src/showcase.js';
-import {collection} from '../src/house-catalog.js';
+import {houses,interiors,exampleLink,fitLink,filtersFor,spreadColumns,otherView} from '../src/showcase.js';
+import {linkedShape} from '../src/house-catalog.js';
 
 test('published runtime includes the interior, worker graph, preview images and exports',async t=>{
  const tmp=await mkdtemp(join(tmpdir(),'geosatva-pages-'));
@@ -40,7 +40,7 @@ test('published runtime includes the interior, worker graph, preview images and 
    assert.equal(image.readUInt16BE(),0xffd8);
   }
   const link=exampleLink(item,interiors.includes(item));
-  if(item.shape)assert.ok(['tria','zome'].some(k=>collection(k).some(([v])=>v===item.shape)));
+  if(item.shape)assert.ok(linkedShape(item.shape),item.shape);
   else assert.ok(projectExample(String(item.example)));
   assert.equal(link.split('#')[1],interiors.includes(item)?'group-space':'group-house');
   if(interiors.includes(item))assert.equal(fitLink(item),'./editor.html?fit='+item.example+'#group-space');
@@ -82,4 +82,42 @@ test('published runtime includes the interior, worker graph, preview images and 
   await assert.rejects(access(join(root,name)),{code:'ENOENT'});
  }
  await assert.rejects(assemblePages(root,'123456abcdef7890'),{code:'EEXIST'});
+});
+
+test('the bilingual catalogue has balanced rows, real room categories and matching views',()=>{
+ const stories=[...houses,...interiors];
+ assert.equal(new Set(stories.map(s=>s.id)).size,stories.length);
+ assert.ok(houses.length>=9&&interiors.length>=18);
+ assert.ok(houses.some(s=>s.shape&&linkedShape(s.shape).nodes.length===3));
+ assert.deepEqual(new Set(interiors.map(s=>projectExample(String(s.example)).system)),new Set(['hexa','tria','zome']));
+ for(const group of [houses,interiors]){
+  const choices=filtersFor(group);
+  for(const key of Object.keys(choices)){
+   const selection=group.filter(s=>key==='all'||s.kind===key);
+   assert.ok(selection.length>=2,key);
+   assert.ok(choices[key][0]&&choices[key][1]);
+  }
+  for(const item of group){
+   assert.ok(choices[item.kind]&&item.kind!=='all');
+   assert.ok([...item.title,...item.caption].every(s=>s.trim()));
+   const counterpart=otherView(item);
+   if(counterpart){
+    assert.equal(otherView(counterpart),item);
+    assert.ok(item.example&&item.example===counterpart.example);
+    assert.ok(!group.includes(counterpart));
+   }
+  }
+ }
+ assert.ok(houses.filter(otherView).length>=4);
+ for(let count=1;count<40;count++){
+  const spans=spreadColumns(count);
+  assert.equal(spans.length,count);
+  let row=0;
+  for(const n of spans){
+   row+=n;
+   assert.ok(row<=12);
+   if(row===12)row=0;
+  }
+  assert.equal(row,0,count);
+ }
 });

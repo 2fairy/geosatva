@@ -10,9 +10,10 @@ import {podiumStock} from '../src/space-podium-layout.js';
 
 test('Sculta uses the same editions, fittings and capacity as the gallery',()=>{
  for(let n=1;n<=exampleProjects.length;n++){
-  const {id,settings}=projectExample(String(n));
+  const {id,system,settings}=projectExample(String(n));
   const argv=[id,'--spaces',String(settings.seed??0),'--details','--example='+n];
   assert.deepEqual(cli.studyOptions(argv).settings,spaceSettings(settings));
+  assert.equal(cli.studyOptions(argv).exampleSystem,system);
   assert.deepEqual(cli.studyOptions([id,'--spaces','--details','--example='+n]).settings,spaceSettings(settings));
   const {settings:changed}=cli.studyOptions([...argv,'--fittings=graphite','--places=6']);
   assert.equal(changed.fittings,'graphite');
