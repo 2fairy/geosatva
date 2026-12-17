@@ -104,19 +104,58 @@ export function shellWindows(model,settings,entry,skip){
 // The shared threshold is in the valley between the two shells. Its door
 // can be rotated relative to both, so use the chord joining their centres
 // to align the two front bays, in each room's own coordinates.
-export function duoBay(options,room,other,yaw,wide){
- const {available,groups}=options;
+function bayFrame(options,other,yaw){
+ const {room,available}=options;
  const [x,z]=room.shell.world(0,0),[a,b]=other.shell.world(0,0);
  const ux=a-x,uz=b-z,sign=ux*Math.cos(yaw)-uz*Math.sin(yaw)<0?-1:1;
  const [s,c]=room.shell.local(x-uz*sign,z+ux*sign);
  const angle=Math.atan2(s,c),sin=Math.sin(angle),cos=Math.cos(angle);
  const span=Math.sqrt(room.shell.area/Math.PI);
- const depth=v=>v.x*sin+v.z*cos,across=v=>Math.abs(v.x*cos-v.z*sin);
- const front=available.filter(v=>depth(v)>.47*span&&across(v)<.37*span);
- const group=bay('entrance',front,angle,room.bands.profile.peak*.59);
- extend(group,options,room.shell.area*(wide?.205:.135));
- if(group.items.length)groups.push(group);
- // Keep a solid return between the pair of entry bays and the private
- // side openings, even when the passage splits a regular ring of panels.
- return v=>depth(v)>.53*span;
+ const depth=v=>v.x*sin+v.z*cos,across=v=>v.x*cos-v.z*sin;
+ const core=v=>Math.abs(across(v))<.37*span;
+ // Allow one adjacent shoulder panel if the loft blocks an inner pane.
+ // Never reach round the corner to a private side window.
+ const front=available.filter(v=>depth(v)>.47*span&&Math.abs(across(v))<.5*span);
+ const entrance=items=>bay('entrance',items,angle,room.bands.profile.peak*.59);
+ return {options,depth,across,core,front,entrance,reserved:v=>depth(v)>.53*span};
+}
+
+// Solve both sides after checking each room's actual equipment, stair,
+// landing and glazing bands. Sideways coordinates point in the same world
+// direction in both rooms, so a reflection negates only that coordinate.
+export function duoBays(first,second,yaw,wide){
+ const a=bayFrame(first,second.room,yaw),b=bayFrame(second,first.room,yaw);
+ const limit=o=>o.room.shell.area*(wide?.205:.135);
+ const pairs=new Map();
+ for(const v of a.front){
+  const w=b.front.find(q=>Math.hypot(a.across(v)+b.across(q),a.depth(v)-b.depth(q),v.y-q.y)<1e-5);
+  if(w)pairs.set(v,w);
+ }
+ if(pairs.size){
+  const group=a.entrance(pairs.keys()),opposite={goal:group.goal,items:[]};
+  // Keep the original centre band whenever it can supply the area.
+  for(const [v,cost] of group.rank)if(!a.core(v))group.rank.set(v,cost+first.room.bands.profile.peak);
+  extend(group,{
+   canTake(v){
+    const w=pairs.get(v);
+    return first.canTake(v)&&second.canTake(w)&&
+     (!group.items.length||group.items.some(p=>v.neighbors.has(p)&&w.neighbors.has(pairs.get(p))));
+   },
+   take(v){
+    const w=pairs.get(v);
+    first.take(v);second.take(w);opposite.items.push(w);
+   }
+  },Math.min(limit(first),limit(second)));
+  if(group.items.length){
+   first.groups.push(group);second.groups.push(opposite);
+  }
+ }else{
+  // Unequal shells can have entirely different subdivisions.
+  for(const {options,entrance,front,core} of [a,b]){
+   const group=entrance(front.filter(core));
+   extend(group,options,limit(options));
+   if(group.items.length)options.groups.push(group);
+  }
+ }
+ for(const frame of [a,b])frame.options.reserve(frame.reserved);
 }

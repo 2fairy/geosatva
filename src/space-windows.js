@@ -14,7 +14,7 @@ import {area,cutBox,pointInside} from './space-contours.js';
 import {mid,overlaps,glazingBands,deckTop,soffit,upperZone} from './space-zones.js';
 import {spacePlan,spaceSettings} from './space-plan.js';
 import {referenceGlazing} from './reference-glazing.js';
-import {faceArea,fullPanel,connectPanels,facadeWindows,shellWindows,duoBay} from './space-daylight.js';
+import {faceArea,fullPanel,connectPanels,facadeWindows,shellWindows,duoBays} from './space-daylight.js';
 
 // The facade remains a set of original face keys. No new hole, broken
 // panel or fictitious straight strip is added to the construction model.
@@ -358,7 +358,7 @@ function poolWindows(room,available,canTake,take,groups,settings){
  if(sky.length)groups.push({goal:{kind:'skylight'},items:sky});
 }
 
-function groupsFor(model,room,settings,skip,duo){
+function glazingOptions(model,room,skip){
  const faces=new Map(model.faces.map(f=>[f.faceKey,f])),byKey=new Map();
  // Keep complete face keys. The fitted sauna can borrow clerestory
  // light only when its entire clipped patch is above the door facade.
@@ -412,11 +412,16 @@ function groupsFor(model,room,settings,skip,duo){
    outline:faces.get(id).p.map(([u,,v])=>room.shell.local(u,v))}));
   return {panels,groups:groups.map(g=>({kind:g.goal.kind,keys:g.items.map(v=>v.id)}))};
  }
+ return {room,available,groups,canTake,take,selected,pool,pair,goals,fitsPair,allowed,placed,
+  reserve:predicate=>{reserved=predicate}};
+}
+
+function groupsFor(model,settings,options){
+ const {room,available,groups,canTake,take,selected,pool,pair,goals,fitsPair,allowed,placed}=options;
  if(pool){
   poolWindows(room,available,canTake,take,groups,settings);
   return selected();
  }
- const options={available,groups,canTake,take};
  if(model.system==='tria'||model.system==='zome'){
   if(pair&&pair.items.every(v=>allowed.has(v))&&fitsPair(pair.items)){
    for(const v of pair.items)take(v);
@@ -427,7 +432,6 @@ function groupsFor(model,room,settings,skip,duo){
   chooseSkylights(room,available,canTake,take,groups,settings,model.system==='tria');
   return selected();
  }
- if(duo)reserved=duoBay(options,room,duo.other,duo.yaw,settings.windows==='wide');
  const distance=(v,g)=>Math.hypot(v.x-g.x,v.z-g.z,(v.y-g.y)*(g.kind==='living'||g.kind==='sofa'?1.65:1.24));
  for(const goal of goals){
   if(pair&&goal.kind==='living'&&fitsPair(pair.items)){
@@ -496,9 +500,10 @@ export function spaceStudy(model,input={},entry={}){
  const cells=new Set(glass),groups=[],panels=[];
  if(!plan.best.activity)assignFlue(model,plan,skip);
  const rooms=plan.annex?[plan,plan.annex]:[plan];
- for(const room of rooms){
-  const duo=plan.annex?.mode==='kids'?{other:room===plan?plan.annex:plan,yaw:entry.yaw??0}:null;
-  const study=auto?groupsFor(model,room,settings,skip,duo):{groups:[],panels:[]};
+ const joint=auto&&!faceted&&plan.annex?.mode==='kids'?rooms.map(r=>glazingOptions(model,r,skip)):null;
+ if(joint)duoBays(joint[0],joint[1],entry.yaw??0,settings.windows==='wide');
+ for(const [index,room] of rooms.entries()){
+  const study=auto?groupsFor(model,settings,joint?.[index]??glazingOptions(model,room,skip)):{groups:[],panels:[]};
   if(auto){
    room.glass=new Set(study.panels.map(f=>f.id));
    room.bands.windows=glazingBands(room.shell,room.glass);

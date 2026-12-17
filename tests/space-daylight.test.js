@@ -86,6 +86,28 @@ test('kids and main room have matching linked groups around the Duo entrance',()
  for(const [x,y,z] of front)assert.ok(front.some(p=>dist(p,[a.x+b.x-x,y,z])<1e-4),[x,y,z].join(','));
  assert.ok(plan.annex.windowPanels.some(q=>q.z<-.5));
 });
+test('Duo mirrors a blocked entrance pane around the loft and keeps explicit services clear',()=>{
+ const {model,entry,solve}=fixture(11);
+ const [left,right]=model.parts;
+ const positions=new Map(model.faces.map(f=>[f.faceKey,mean(f.p)]));
+ const original=solve();
+ const groups=plan=>plan.windows.groups.filter(g=>g.kind==='entrance');
+ const [main,kids]=groups(original);
+ assert.ok(original.best.loft.extension);
+ for(const settings of [{supply:main.keys.at(-1)},{heat:kids.keys.at(-1)},{seed:1},{seed:6}]){
+  const plan=solve(settings),[a,b]=groups(plan);
+  checkGroups(model,entry,plan);
+  assert.ok(a.keys.length>=4);
+  assert.equal(a.keys.length,b.keys.length);
+  assert.ok(plan.best.hammock.area>2);
+  assert.ok(!plan.windows.cells.has(settings.heat)&&!plan.windows.cells.has(settings.supply));
+  for(const [i,key] of a.keys.entries()){
+   const [x,y,z]=positions.get(key);
+   assert.ok(dist(positions.get(b.keys[i]),[left.x+right.x-x,y,z])<1e-4);
+  }
+  if(settings.heat||settings.supply)assert.equal(plan.best.hammock.area,original.best.hammock.area);
+ }
+});
 test('office cabinets flank the approach, leaving the central rear bay clear',()=>{
  const {model,entry,solve}=fixture(25),plan=solve();
  checkGroups(model,entry,plan);
