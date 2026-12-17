@@ -61,12 +61,17 @@ function make(data,w,h,color=false){
 export function veneer(){
  const w=512,h=512,data=new Uint8Array(w*h*4);
  const tau=Math.PI*2;
+ let seed=812;
+ const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5;
+ const fibers=Float32Array.from({length:h},noise);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const u=tau*x/w,v=tau*y/h;
-  const grain=v+.018*Math.sin(u+2*Math.sin(v))+.007*Math.sin(3*u+v);
-  const tone=4*Math.sin(grain*6)+3*Math.sin(grain*21+Math.sin(grain*7))
-   +2*Math.sin(grain*69)-7*(.5+.5*Math.cos(grain*34+Math.sin(2*u)))**8;
-  data.set([220+tone,191+tone,151+tone,255],4*(y*w+x));
+  const grain=v+.035*Math.sin(u+2*Math.sin(v))+.014*Math.sin(3*u+v);
+  const a=grain*h/tau,i=Math.floor(a),t=a-i;
+  const fiber=fibers[i&511]*(1-t)+fibers[(i+1)&511]*t;
+  const tone=2.7*Math.sin(grain*5+Math.sin(3*v))+2*Math.sin(grain*17+2*Math.sin(grain*7))
+   +fiber*14+noise()*5-8*(.5+.5*Math.cos(grain*38+3*Math.sin(2*u+v)))**9;
+  data.set([213+tone,184+tone,147+tone,255],4*(y*w+x));
  }
- return make(data,w,h,true);
+ const map=make(data,w,h,true);map.anisotropy=4;return map;
 }

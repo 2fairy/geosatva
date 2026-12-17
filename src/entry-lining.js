@@ -82,20 +82,28 @@ export function cassetteProfile(panels,material){
  return facadeProfile(faces,new Set(),material,new Set(),[],true);
 }
 
+// The texture runs along U. Project gravity onto the plane, using the
+// same east-west reference for flat ceilings and horizontal returns.
+export function veneerAxes(normal){
+ const n=new Vector3().copy(normal).normalize();
+ const u=Math.abs(n.y)>.985?new Vector3(1,0,0):new Vector3(0,1,0);
+ u.addScaledVector(n,-n.dot(u)).normalize();
+ const v=new Vector3().crossVectors(n,u).normalize();
+ return [u.multiplyScalar(.8),v.multiplyScalar(.8)];
+}
+
 // Stable grain axes across all the triangles of a cut panel. The scale
 // matches the plywood on the main shell, including horizontal soffits.
 export function liningGeometry(points){
  const g=new BufferGeometry(),uv=[];
  const position=new Float32BufferAttribute(points,3);
  g.setAttribute('position',position);g.computeVertexNormals();
- const p=new Vector3(),u=new Vector3(),v=new Vector3(),n=new Vector3();
+ const p=new Vector3(),n=new Vector3();
  for(let i=0;i<position.count;i+=3){
   n.fromBufferAttribute(g.attributes.normal,i);
-  if(Math.abs(n.y)>.98)u.set(1,0,0);
-  else u.set(n.z,0,-n.x).normalize();
-  v.crossVectors(n,u).normalize();
+  const [u,v]=veneerAxes(n);
   for(let j=0;j<3;j++){
-   p.fromBufferAttribute(position,i+j);uv.push(.8*p.dot(u),.8*p.dot(v));
+   p.fromBufferAttribute(position,i+j);uv.push(p.dot(u),p.dot(v));
   }
  }
  return g.setAttribute('uv',new Float32BufferAttribute(uv,2));

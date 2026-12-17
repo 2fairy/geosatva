@@ -1,5 +1,5 @@
 import {windowSection} from './window-section.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 
 // These strips follow the actual outer edges, never the fan triangles
 // used to draw a polygon. All widths are in metres.

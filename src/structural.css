@@ -8,3 +8,10 @@
 #structuralStage [data-metrics] .row span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums }
 #structuralStage details summary { color:var(--muted); font-size:12px }
 #structuralStage [data-apply] { color:#b5d7cf }
+#structuralStage .load-map:not([hidden]){display:grid;min-width:0;gap:10px;font-size:12px;padding-block:12px;border-block:1px solid var(--line)}
+#structuralStage .load-map canvas{width:100%;height:auto;display:block;cursor:grab;touch-action:pan-y;background:#121412;border-radius:14px}
+#structuralStage .load-map canvas:active{cursor:grabbing}
+#structuralStage .load-map canvas:focus-visible{outline:2px solid var(--accent)}
+#structuralStage .load-map select{width:100%;max-width:100%}
+#structuralStage .load-map .row{display:flex;justify-content:space-between;gap:6px;line-height:1.75;font-variant-numeric:tabular-nums}
+#structuralStage .load-map [data-key]{line-height:1.5;color:var(--muted)}

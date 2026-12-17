@@ -1,6 +1,6 @@
 import {terraceLayout} from './terrace-layout.js';
 import {relief} from "./terrain.js";
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {singleLoop} from './panel-outline.js';
 
 // Display geometry only. The frame stays at y=0, with the ground below it.

@@ -147,3 +147,27 @@ test('one planar portal has two jambs and one header, regardless of fan origin',
   assert.ok(Math.abs(volume-(area(outer)-area(inner))*.045)<1e-10);
  }
 });
+test('clipped HD6 facade retains panel IDs and UVs without zero-width fan triangles',()=>{
+ const c=makeDesign('hd6','hexa'),model=buildFrame(c);
+ const e=buildEntry(deckPlan(model),c.accessories,{},model.faces,model);
+ const g=new T.BufferGeometry(),positions=[],ids=[];
+ for(const face of model.faces)for(let i=2;i<face.p.length;i++){
+  positions.push(...face.p[0],...face.p[i-1],...face.p[i]);ids.push(face.faceKey);
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(positions.filter((x,i)=>i%3!==1),2));
+ const obj=new T.Mesh(g);
+ obj.userData.cells=ids;
+ cutMesh(obj,e.userData.cut);
+ const {position:p,uv}=obj.geometry.attributes;
+ assert.equal(obj.userData.cells.length,p.count/3);assert.equal(uv.count,p.count);
+ const pts=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
+ const tri=new T.Triangle(...pts),bad=[];
+ for(let i=0;i<p.count;i+=3){
+  pts.forEach((v,j)=>v.fromBufferAttribute(p,i+j));
+  if(tri.getArea()*2<=1e-6*Math.max(...pts.map((v,k)=>v.distanceTo(pts.at(k-1)))))bad.push(obj.userData.cells[i/3]);
+ }
+ assert.deepEqual(bad,[]);
+ cutMesh(obj,null);
+ assert.equal(obj.geometry,g);assert.deepEqual(obj.userData.cells,ids);
+});

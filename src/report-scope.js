@@ -9,9 +9,20 @@ export function reportSpace(model){
  return {...standingVolume(envelope.faces),total:envelope.volume};
 }
 
+// A fabrication cut intentionally invalidates the closed volume. The
+// drawing may still quote the same complete, pre-cut shell as the editor
+// with an explicit label. Never reuse this for an unfinished composition.
+export function drawingSpace(model){
+ const current=reportSpace(model);
+ if(current||!model.opening?.cut||model.strictPanels?.complete!==true||
+    model.source?.strictPanels?.complete!==true)return current;
+ const original=reportSpace(model.source);
+ return original?{...original,beforeOpening:true}:null;
+}
+
 export function reportScope(model,settings,api,engineering=null){
  const {head,text,line,fmt,muted,green}=api;
- const material={...materialDefaults,...settings},timber=timberStudy(model,material),space=reportSpace(model);
+ const material={...materialDefaults,...settings},timber=timberStudy(model,material),space=drawingSpace(model);
  head('Как читать этот документ','НАЗНАЧЕНИЕ И ИСХОДНЫЕ ДАННЫЕ');
  text('Для обсуждения формы и передачи геометрии конструктору',14,45,14,green);
  text('Предварительная схема. Не рабочий проект и не разрешение на изготовление.',14,54,10,muted);
@@ -19,7 +30,8 @@ export function reportScope(model,settings,api,engineering=null){
   ['01  Геометрия',[
    'Контуры, габариты, длины и углы относятся к текущей цифровой модели.',
    space?'Зона высотой от 2,20 м: '+fmt(space.area,2)+' м²; её полный объём: '+fmt(space.volume,2)+' м³.':'Оболочка не замкнута или объём неизвестен. Показатели внутреннего пространства не определены.',
-   'Площадь оболочки не равна площади пола. Отделка и каркас не вычтены из внутреннего пространства.'
+   space?.beforeOpening?'Объёмы приведены до выреза входа. Объём после выреза не определён. Каркас и отделка не вычтены.':
+    'Площадь оболочки не равна площади пола. Отделка и каркас не вычтены из внутреннего пространства.'
   ]],
   ['02  Ведомость древесины',[
    'Построенные тела: '+fmt(timber.volume,4)+' м³; оценка массы при сборке: '+fmt(timber.mass,1)+' кг.',

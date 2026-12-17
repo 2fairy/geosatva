@@ -60,3 +60,24 @@ test('cantilever local deflection uses internal stationary point, not nine sampl
  const oldSample=Math.max(...Array.from({length:9},(_,i)=>exact(i/8)));
  assert.ok(r.maxLocalDeflection>=oldSample);
 });
+test('load diagrams balance support forces and recover the deflected cantilever',()=>{
+ const r=analyseStructure(beam(),{dead:1,snow:2,wind:.5,density:500});
+ const load=name=>r.loadsSummary.find(c=>c.name===name);
+ for(const c of r.loadsSummary)for(let k=0;k<3;k++)near(c.total[k]+c.reactions.reduce((s,p)=>s+p.force[k],0),0);
+ near(load('dead').total[1],-2196.2);
+ near(load('gravity').total[1],-6196.2);
+ near(load('half-minus').total[1],load('dead').total[1]);
+ const row=load('gravity').members[0];
+ near(row.moment,6196.2);
+ near(row.curve[0][1],0);
+ near(row.curve.at(-1)[1],-r.maxDisplacement);
+ assert.ok(load('uplift').reactions[0].force[1]<0);
+});
+test('opposite half snow cases partition the full snow force across a crossing member',()=>{
+ const m=beam();m.nodes=[[-.5,0,0],[1.5,0,0]];
+ const cases=analyseStructure(m,{snow:2,wind:0}).loadsSummary;
+ const load=id=>cases.find(c=>c.name===id).total[1];
+ near(load('half-snow')-load('dead'),-3000);
+ near(load('half-minus')-load('dead'),-1000);
+ near(load('half-snow')+load('half-minus'),load('gravity')+load('dead'));
+});

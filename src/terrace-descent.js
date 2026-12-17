@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {deckTop,deckGround} from './deck.js';
 
 export const deckDrop=deckTop-deckGround;

@@ -99,3 +99,15 @@ test('the canopy and both panel palettes follow the finish without tinting windo
   assert.equal(stage.fills[3].metalness,0);
  }
 });
+
+test('a moving tray uses the live sky or the previous reflection without a six-face capture',async()=>{
+ const {QualityMode}=await import('../src/quality-mode.js');
+ const reflection=new Texture(),stage={gardenMotion:true,clearing:{reflection},filled:true};
+ const mode=Object.assign(Object.create(QualityMode.prototype),{stage,forest:{complete:true}});
+ mode.updateEnvironment();
+ assert.equal(mode.houseMap,reflection);
+ const previous=mode.houseMap=new Texture();
+ mode.source={};
+ mode.updateEnvironment();
+ assert.equal(mode.houseMap,previous);
+});

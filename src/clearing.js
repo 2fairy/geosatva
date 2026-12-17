@@ -101,31 +101,46 @@ export async function makeClearing(key){
 
  const trees=new Map();
  function clearTrees(){for(const mat of trees.values())mat.dispose();trees.clear()}
- let layout,cover,batches,previous,previousEntry,signature,kind,setting,model,glass;
+ let layout,cover,batches,previous,previousEntry,signature,kind,setting,model,previousTent;
  const last=new T.Vector3(Infinity,0,0);
  function refresh(plans,entry,cam,enhanced=false,stage){
   dome.position.copy(cam.position).sub(sky.position);
   backdrop.offset.y=Math.atan(Math.max(0,cam.position.y-2)/88)/Math.PI;
-  const depth=stage?.controls&&!stage.walk&&!stage.enteringWalk?cam.position.distanceTo(stage.controls.target):0;
+  const depth=cam.isOrthographicCamera?cam.position.distanceTo(stage?.surveyTarget??sky.position):
+   stage?.controls&&!stage.walk&&!stage.enteringWalk&&!stage.previewingSite?cam.position.distanceTo(stage.controls.target):0;
   fog.near=Math.max(15,depth+3);fog.far=fog.near+49;
   const nextKind=stage?.settingKind??'forest';
-  const rebuild=previous!==plans||previousEntry!==entry||kind!==nextKind||model!==stage?.model||
-   (kind==='camp'&&glass!==stage.glassCells);
+  const tent=!stage?.referenceRoom?stage?.generatedHome?.canopy:null;
+  const pool=stage?.generatedHome?.poolFloor;
+  const rebuild=previous!==plans||previousEntry!==entry||kind!==nextKind||model!==stage?.model;
+  // Only a switch between a deck and a ground pitch changes the grass
+  // exclusion. Keep the entire tree layout and its GPU batches in place.
+  const groundChanged=rebuild||!!previousTent!==!!tent;
+  if(groundChanged)setting=settingPlan(nextKind,stage?.model,plans,entry);
   if(rebuild){
-   model=stage?.model;kind=nextKind;glass=stage?.glassCells;
-   setting=settingPlan(kind,model,plans,entry);
-   previousEntry=entry;
+   model=stage?.model;kind=nextKind;previousEntry=entry;
    clearTrees();previous=plans;layout=forestLayout(plans,entry,setting);
-   if(cover){cover.removeFromParent();cover.traverse(release)}
-   cover=createCover(plans,entry,night,ground,layout,setting,stage);sky.add(cover);
    signature=null;
   }
-  setting?.paint?.(stage.finish);
+  if(groundChanged){
+   // Grade the source field before the room borrows its display geometry.
+   pool?.soil(null);
+   if(cover){cover.removeFromParent();cover.traverse(release)}
+   cover=createCover(plans,entry,night,ground,layout,setting,stage);sky.add(cover);
+  }
+  if(tent&&(previousTent!==tent||groundChanged))stage.generatedHome.grade(ground.geometry,true);
+  previousTent=tent;
+  pool?.soil(ground);
+  const changed=setting?.paint?.(stage.finish);
+  // The reflection probe keys a capture by setting identity. Supersede
+  // stale cube faces after a batch swap, without rebuilding the site.
+  if(changed)setting={...setting};
+  const refreshShadows=groundChanged||changed;
   if(enhanced){
    if(batches){batches.dispose();batches=null;clearTrees();signature=null}
-   return rebuild;
+   return !!refreshShadows;
   }
-  if(signature&&last.distanceToSquared(cam.position)<.64)return false;
+  if(signature&&last.distanceToSquared(cam.position)<.64)return !!refreshShadows;
   last.copy(cam.position);
   const visible=[];
   for(const d of layout){
@@ -134,7 +149,7 @@ export async function makeClearing(key){
    d.lod=chooseLod(distance,d.lod);visible.push(d);
   }
   const next=visible.map(d=>d.id+':'+d.lod).join(',');
-  if(signature===next)return false;
+  if(signature===next)return !!refreshShadows;
   signature=next;batches?.dispose();batches=createBatches(visible,night,plans,trees);sky.add(batches);
   return true;
  }

@@ -1,5 +1,6 @@
 import {exportMesh} from 'sculta-3d';
 import {readFile,writeFile} from 'node:fs/promises';
+import {triangulateFace} from './component-faces.mjs';
 const source=await readFile(new URL('../models/components.sculta',import.meta.url),'utf8');
 const parts={};
 for(const line of source.split('\n')){
@@ -10,8 +11,7 @@ for(const line of source.split('\n')){
   const [type,...args]=row.trim().split(/\s+/);
   const a=args.map(Number);
   if(type==='v')points.push(a[0],a[2],-a[1]);
-  // The bevelled primitives in this catalogue have convex faces only.
-  if(type==='f')for(let i=2;i<a.length;i++)indices.push(a[0]-1,a[i-1]-1,a[i]-1);
+  if(type==='f')indices.push(...triangulateFace(points,a.map(i=>i-1)));
  }
  if(!indices.length||points.some(x=>!Number.isFinite(x))||indices.some(i=>!Number.isInteger(i)||i<0||3*i>=points.length))throw Error(name);
  parts[name]={points,indices};

@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {aperture,fitApertureDepth,portalGeometry,reveals} from './entry-cut.js';
 import {buildCanopy} from './entry-canopy.js';
 

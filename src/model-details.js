@@ -1,4 +1,6 @@
-import * as T from 'three';
+import * as T from './three-runtime.js';
+import {attachTrim} from './entry-trim.js';
+import {attachEave} from './canopy-soffit.js';
 import catalogue from './sculta-parts.js';
 
 // Sculta emits Z-up solids. The build script has already rotated them to Y-up.
@@ -30,6 +32,8 @@ export function component(name,w=1,h=1,d=1,edge){
 export function detailEntrance(entry,steel){
  if(!entry)return;
  const {swing,fillings}=entry.userData;
+ attachEave(entry.userData.canopyMesh,component,steel);
+ attachTrim(entry,component,steel);
  if(swing?.pivot.parent)return;
  if(swing)entry.add(swing.pivot);
  for(const {node,material} of fillings){

@@ -1,4 +1,4 @@
-import {Vector2} from 'three';
+import {Vector2} from './three-runtime.js';
 const eps=1e-7;
 const next=(p,i)=>p[(i+1)%p.length];
 const point=(p,t)=>p.origin.clone().addScaledVector(p.speed,t);

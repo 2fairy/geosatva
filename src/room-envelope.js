@@ -3,7 +3,7 @@ import {standingVolume} from './volume-fit.js';
 
 // Use the same triangle fan as the displayed lining. Clip each triangle to
 // a furniture footprint before taking its lowest Y, including facet crossings.
-function clip(poly,k,bound,sign){
+export function clip(poly,k,bound,sign){
  const out=[];
  for(let i=0;i<poly.length;i++){
   const a=poly[i],b=poly[(i+1)%poly.length];
@@ -15,19 +15,28 @@ function clip(poly,k,bound,sign){
 }
 
 export function envelope(model,yaw=0){
- const c=Math.cos(yaw),s=Math.sin(yaw);
- const world=(x,z)=>[x*c+z*s,z*c-x*s],local=(x,z)=>[x*c-z*s,z*c+x*s];
- const faces=liningFaces(model.faces.filter(f=>!f.bottom)),triangles=[],floor=[];
+ const faces=model.liningFaces??liningFaces(model.faces.filter(f=>!f.bottom)),triangles=[],floor=[];
+ const shell={triangles,floor,basis:[Math.cos(yaw),Math.sin(yaw)]};
+ const queries=envelopeQueries(shell),{local}=queries;
  for(const face of faces){
   const vertices=face.p.map(([x,y,z])=>{const [u,v]=local(x,z);return [u,y,v]});
   for(let i=1;i<vertices.length-1;i++){
    const p=[vertices[0],vertices[i],vertices[i+1]];
    const x=p.map(v=>v[0]),z=p.map(v=>v[2]);
-   triangles.push({p,l:Math.min(...x),r:Math.max(...x),a:Math.min(...z),b:Math.max(...z)});
+   triangles.push({p,key:face.faceKey,virtual:!!face.virtual,fragment:!!face.fragment,
+    l:Math.min(...x),r:Math.max(...x),a:Math.min(...z),b:Math.max(...z)});
   }
   for(const [x,y,z] of vertices)if(Math.abs(y)<1e-6&&!floor.some(([a,b])=>Math.hypot(a-x,b-z)<1e-6))floor.push([x,z]);
  }
  floor.sort(([x,z],[u,v])=>Math.atan2(z,x)-Math.atan2(v,u));
+ const base=standingVolume(faces,0);
+ return {...shell,...queries,area:base.area,volume:base.volume};
+}
+
+// The original basis avoids cancellation when a translated dome in a
+// pair is restored after crossing the worker boundary.
+export function envelopeQueries({triangles,floor,basis:[c,s]}){
+ const world=(x,z)=>[x*c+z*s,z*c-x*s],local=(x,z)=>[x*c-z*s,z*c+x*s];
  function inside(x,z){
   let on=false;
   for(let i=0;i<floor.length;i++){
@@ -46,8 +55,7 @@ export function envelope(model,yaw=0){
   }
   return Number.isFinite(low)?low:0;
  }
- const base=standingVolume(faces,0);
- return {triangles,world,local,ceiling,floor,inside,area:base.area,volume:base.volume};
+ return {world,local,ceiling,inside};
 }
 
 // Cross section in the local frame of a convex single dome. Keep the

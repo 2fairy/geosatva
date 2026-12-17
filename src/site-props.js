@@ -1,4 +1,4 @@
-import {Color,Euler,Group,InstancedMesh,Matrix4,MeshStandardMaterial} from 'three';
+import {Color,Euler,Group,InstancedMesh,Matrix4,MeshStandardMaterial} from './three-runtime.js';
 import {component} from './model-details.js';
 
 // Sculta stock, upholstered pads and turned parts. Each finish/profile pair

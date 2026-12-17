@@ -1,7 +1,9 @@
 import {flatRings} from './entry-sheets.js';
+import {retainTrim} from './entry-trim.js';
+import {retainEave} from './canopy-soffit.js';
 import {canopyBearings} from './canopy-bearings.js';
 import {flatUnit,paneDepth} from './window-section.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {hd6Reference} from './hd6-reference.js';
 import {panelSet} from './entry-panels.js';
 import {entryDimensions} from './accessory-state.js';
@@ -195,6 +197,7 @@ export function hd6Canopy(reference,materials,member,options,stock){
  const roof=new T.Mesh(geometry,materials.skin??materials.lining??materials.steel);
  roof.castShadow=roof.receiveShadow=true;
  const schedule=parts.finish(roof,contacts);
+ retainEave(roof,facets,reference.wall,stock,materials);
  return {roof,schedule,cells:reference.cells,width:half*2,projection};
 }
 
@@ -262,6 +265,7 @@ export function hd6Windows(ref,mesh,materials){
    return q.clone().add(inset(1)).add(inset(3));
   });
   add(inner,'glass',name);
+  retainTrim(parts.at(-1).node,ref,outer,normal,materials);
   for(let i=0;i<4;i++){
    const j=(i+1)%4;
    add([outer[i],outer[j],inner[j],inner[i]],'wood',name+' · рама '+(i+1));

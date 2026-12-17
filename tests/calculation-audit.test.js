@@ -30,3 +30,17 @@ test('report withholds an obsolete source volume when the current shell is open'
  assert.equal(reportSpace({volume:null,source}),null);
  assert.equal(reportSpace({volume:2,faces:[]}).total,2);
 });
+
+test('a portal can be labelled with its uncut reference only when that shell is complete',async()=>{
+ const {drawingSpace}=await import('../src/report-scope.js');
+ const source={volume:24,faces:[{p:[[0,1,0],[0,1,2],[4,5,2],[4,5,0]]}],strictPanels:{complete:true}};
+ const m={...source,volume:null,source,opening:{cut:{}}};
+ assert.equal(reportSpace(m),null);
+ const nominal=drawingSpace(m);
+ assert.equal(nominal.beforeOpening,true);
+ near(nominal.volume,20.16);near(nominal.total,24);
+ assert.equal(drawingSpace({...m,opening:null}),null);
+ assert.equal(drawingSpace({...m,strictPanels:{complete:false}}),null);
+ assert.equal(drawingSpace({...m,source:{...source,strictPanels:{complete:false}}}),null);
+ assert.equal(drawingSpace(source).beforeOpening,undefined);
+});

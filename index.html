@@ -7,6 +7,7 @@
   <title>Грань — редактор куполов</title>
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./src/project-catalogue.css">
   <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
 </head>
 <body>
@@ -14,12 +15,17 @@
     <section class="viewer" aria-label="Модель">
       <div id="calculation" role="status" aria-live="polite">Рассчитываем каркас…</div>
       <canvas id="canvas" aria-label="Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать."></canvas>
+      <div id="spaceView" hidden></div>
+      <div id="viewGhost" hidden aria-hidden="true"></div>
+      <div id="viewLoading" hidden role="status" aria-live="polite" aria-atomic="true"><i aria-hidden="true"></i><span></span></div>
       <div id="worldProgress" hidden><span>Окружение</span><progress aria-label="Окружение" max="100" value="0"></progress></div>
       <div class="scene-bar">
+      <div class="scene-modes">
       <div class="view-switch" role="group" aria-label="Вид модели">
         <button id="frameView" type="button" aria-pressed="true" data-icon="frame">Каркас</button>
-        <button id="surfaceView" type="button" aria-pressed="false" data-icon="house">Дом</button>
-        <button id="insideView" hidden type="button" aria-pressed="false" data-icon="inside">Прогулка</button>
+        <button id="surfaceView" type="button" aria-pressed="false" data-icon="house">Купол</button>
+      </div>
+        <button id="insideView" hidden type="button" aria-pressed="false" data-icon="inside"><span>Прогулка</span></button>
       </div>
       <label id="lightPicker" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -34,7 +40,7 @@
         </select>
       </label>
       <div class="scene-tools">
-      <button id="hd6Room" type="button" data-icon="chair" aria-pressed="false" hidden>Интерьер HD6</button>
+      <button id="hd6Room" type="button" data-icon="chair" aria-pressed="false" hidden>Эталон HD6</button>
       <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
       </div>
       </div>
@@ -72,14 +78,22 @@
       <header class="panel-head">
         <div id="panelTabs" role="tablist" aria-label="Настройки">
           <button type="button" id="tab-form" data-view="frameView" data-icon="dome" role="tab" aria-selected="true" aria-controls="group-form" tabindex="0"><span>Форма</span></button>
-          <button type="button" id="tab-house" data-view="surfaceView" data-icon="house" role="tab" aria-selected="false" aria-controls="group-house" tabindex="-1"><span>Дом</span></button>
-          <button type="button" id="tab-frame" data-view="frameView" data-icon="analysis" role="tab" aria-selected="false" aria-controls="group-frame" tabindex="-1"><span>Расчёты</span></button>
+          <button type="button" id="tab-frame" data-view="frameView" data-icon="frame" role="tab" aria-selected="false" aria-controls="group-frame" tabindex="-1"><span>Каркас</span></button>
+          <button type="button" id="tab-house" data-view="surfaceView" data-icon="house" role="tab" aria-selected="false" aria-controls="group-house" tabindex="-1"><span>Купол</span></button>
+          <button type="button" id="tab-space" data-icon="chair" role="tab" aria-selected="false" aria-controls="group-space" tabindex="-1"><span>Интерьер</span></button>
         </div>
         <input id="projectFile" type="file" accept=".json,application/json" hidden>
         <button id="moreActions" type="button" class="iconbtn" aria-label="Ещё" aria-controls="panelActions" aria-expanded="false" data-icon="more"></button>
         <div id="panelActions" hidden>
           <button id="saveProject" type="button" data-icon="save" disabled>Сохранить проект</button>
           <button id="loadProject" type="button" data-icon="folder" disabled>Загрузить проект</button>
+          <label class="graphics-row"><span>Графика</span>
+            <select id="graphicsQuality">
+              <option value="auto">Авто</option>
+              <option value="smooth">Плавно</option>
+              <option value="detail">Детально</option>
+            </select>
+          </label>
           <div class="language-row">
             <span id="languageLabel">Язык</span>
             <div class="language" role="group" aria-labelledby="languageLabel">
@@ -94,6 +108,7 @@
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
+        <button id="openProjects" type="button" aria-haspopup="dialog" aria-controls="projectGallery"></button>
         <div id="group-form" role="tabpanel" aria-labelledby="tab-form">
         <details class="stage" id="compositionStage" open>
           <summary><span data-icon="dome" aria-hidden="true"></span>Купола</summary>
@@ -212,15 +227,31 @@
         <p id="strictResult" role="status" hidden></p>
         </div>
         <div id="group-house" role="tabpanel" aria-labelledby="tab-house" hidden>
+          <div class="tent-summary" data-tent-summary hidden></div>
           <details class="stage" id="appearanceStage" open>
             <summary><span data-icon="glass" aria-hidden="true"></span>Фасад и окружение</summary>
             <div class="stage-content">
+              <label class="site-choice" for="coverChoice">Оболочка
+              <select id="coverChoice">
+              <option value="panels">Панели</option>
+              <option value="canvas">Тент · ткань</option>
+              <option value="film">Тент · плёнка</option>
+              </select>
+              </label>
               <div id="facadeFinishes" role="group" aria-label="Фасад">
               <span>Фасад</span><output id="finishName"></output>
               <button type="button" data-finish="silver" aria-label="Серебро" title="Серебро"></button>
               <button type="button" data-finish="gray" aria-label="Графит" title="Графит"></button>
               <button type="button" data-finish="gold" aria-label="Золото" title="Золото"></button>
               </div>
+              <label class="site-choice" for="windowChoice"><span>Окна <output id="windowCount"></output></span>
+              <select id="windowChoice">
+              <option value="day">По зонам</option>
+              <option value="wide">Панорама</option>
+              <option value="reference">Исходные</option>
+              <option value="manual">Мои окна</option>
+              </select>
+              </label>
               <label class="site-choice" for="siteChoice">Окружение
               <select id="siteChoice">
               <option value="forest">Лесная поляна</option>
@@ -258,7 +289,7 @@
             </div>
           </details>
           <details class="stage" id="furnitureStage">
-            <summary><span data-icon="chair" aria-hidden="true"></span>Мебель</summary>
+            <summary><span data-icon="chair" aria-hidden="true"></span>Мебель террасы</summary>
             <div class="stage-content">
               <label class="check"><input type="checkbox" id="accessoryFurniture"><span></span></label>
               <label class="inline-field"><span></span><select id="furnitureSide"></select></label>
@@ -268,15 +299,9 @@
           </details>
           </div>
         </div>
+        <div id="group-space" role="tabpanel" aria-labelledby="tab-space" hidden></div>
         <div id="group-frame" role="tabpanel" aria-labelledby="tab-frame" hidden>
-          <details class="stage" id="structuralStage" open>
-            <summary><span aria-hidden="true" data-icon="analysis"></span><span data-title></span><span class="stage-value" data-status></span></summary>
-            <div class="stage-content"><label class="check"><input type="checkbox" data-auto><span data-auto-label></span></label>
-            <p data-result role="status" aria-live="polite"></p><small data-scope></small><div data-metrics></div>
-            <button class="linkbtn" type="button" data-apply hidden></button>
-            <details><summary data-input-title></summary><div class="structural-inputs"></div><small data-input-note></small></details>
-            <details><summary data-limit-title></summary><small data-limits></small></details></div>
-          </details>
+          <div class="tent-summary" data-tent-summary hidden></div>
           <details class="stage" id="railsStage">
             <summary><span data-icon="rail" aria-hidden="true"></span>Рейки <span class="stage-value" id="stockValue"></span></summary>
             <div class="stage-content">
@@ -326,6 +351,14 @@
               <small>Расчёт для свободной рейки. Крепления проверьте отдельно.</small>
             </div>
           </details>
+          <details class="stage" id="structuralStage" open>
+            <summary><span aria-hidden="true" data-icon="analysis"></span><span data-title></span><span class="stage-value" data-status></span></summary>
+            <div class="stage-content"><label class="check"><input type="checkbox" data-auto><span data-auto-label></span></label>
+            <p data-result role="status" aria-live="polite"></p><small data-scope></small><div data-metrics></div>
+            <button class="linkbtn" type="button" data-apply hidden></button>
+            <details><summary data-input-title></summary><div class="structural-inputs"></div><small data-input-note></small></details>
+            <details><summary data-limit-title></summary><small data-limits></small></details></div>
+          </details>
           <details class="stage" id="measurements">
             <summary><span data-icon="ruler" aria-hidden="true"></span>Замеры</summary>
             <div class="stage-content">
@@ -356,6 +389,25 @@
         <small id="pdfStatus" role="status"></small>
       </footer>
     </aside>
+    <dialog id="projectGallery" aria-labelledby="galleryTitle" aria-describedby="galleryNote">
+      <div class="project-browser">
+        <header>
+          <div class="project-heading"><h2 id="galleryTitle"></h2><span role="status" aria-atomic="true"></span></div>
+          <label class="project-search" data-icon="search"><input type="search" autocomplete="off"></label>
+          <button type="button" data-dismiss data-icon="close" autofocus></button>
+          <select class="project-category"></select>
+          <div class="project-filters" role="group"></div>
+        </header>
+        <div class="project-results">
+          <div class="project-grid"></div>
+          <div class="project-empty" hidden><strong></strong><button type="button"></button></div>
+        </div>
+        <footer>
+          <span data-icon="undo"></span><p id="galleryNote"></p>
+          <button type="button" id="openProjectFile" data-icon="folder" disabled><span></span></button>
+        </footer>
+      </div>
+    </dialog>
     <dialog id="boardDialog" aria-labelledby="boardTitle">
       <header><strong id="boardTitle"></strong><form method="dialog"><button>Закрыть</button></form></header>
       <div id="boardParts"></div>

@@ -24,6 +24,16 @@ function tuft(first=0,blades=7){
  geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 
+// Keep both roots and the tip of every blade, omitting only the bend beyond
+// the distance at which it is legible. Share positions, normals and tints.
+export function distantTuft(source){
+ const g=new T.BufferGeometry(),indices=[];
+ for(const [name,attribute] of Object.entries(source.attributes))g.setAttribute(name,attribute);
+ for(let i=0;i<source.attributes.position.count;i+=4)indices.push(i,i+1,i+3);
+ g.setIndex(indices);
+ return g;
+}
+
 // Each layer owns its random sequence, independent of how many frames it
 // takes to grow. Draw a prefix of the cache when loading or reducing detail.
 function layer(mesh,attemptLimit,scatter){

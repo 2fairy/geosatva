@@ -1,4 +1,7 @@
 import {acceptsInterior} from './hd6-layout.js';
+import {projectExample} from './space-use.js';
+import {setupCatalogue} from './project-catalogue.js';
+import {spaceSettings,shapeConfig} from './space-settings.js';
 import {applyFinish,finishes} from './facade-finish.js';
 import './tool-labels.js';
 import {initStructural} from './structural-controls.js';
@@ -46,14 +49,21 @@ let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect'
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
 const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','twins','unequal','shifted','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
-const storageKey = sample ? 'gran-demo-' + demo : 'gran-composition-v1';
+const exampleId=new URLSearchParams(location.search).get('example');
+const example=!sample&&projectExample(exampleId);
+const storageKey = example?'gran-demo-space-'+Number(exampleId):sample ? 'gran-demo-' + demo : 'gran-composition-v1';
 
 let {c, active} = sample ? makeDemo(demo) : newProject();
+if(example){
+ c={...catalogDesign(example.id,'hexa'),space:spaceSettings(example.settings)};
+ active=c.nodes[0].id;
+}
 if(experiment){c=scene(caseId);active=1}
 if(trial){c=trialConfig(trial);active=c.nodes.find(n=>n.parent)?.id??1}
 c.strictPanels=true;
 let material = {...materialDefaults};
-let exporting=false;
+let exporting=false,exportMessage;
+const tentActive=()=>!!c.space?.cover&&c.space.cover!=='panels';
 let m, stage, frame = 0, selectedRail = null;
 let structuralUI;
 let waterView=['rain','catchment'].includes(demo);
@@ -71,7 +81,7 @@ if(experiment&&new URLSearchParams(location.search).get('after')==='1'){
 const defaultState = JSON.stringify({c, active, material});
 
 try {
-  if(!sample)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
+  if(!sample&&!example)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
 } catch {}
 
 const node = () => c.nodes.find(n => n.id === active);
@@ -85,25 +95,32 @@ function glassLayout(model){
   return JSON.stringify([model.parts.map(p=>[p.id,p.local.meshInfo?.template]),model.faces.length,
     model.strictPanels?.unified?.map(u=>[u.kind,u.template,u.panels])]);
 }
-function manualGlass(){
-  return m&&Array.isArray(c.glazing?.cells)&&c.glazing.layout===glassLayout(m)?new Set(c.glazing.cells):null;
+function manualGlass(includeSaved=false){
+  return (includeSaved||!c.glazing?.paused)&&m&&Array.isArray(c.glazing?.cells)&&c.glazing.layout===glassLayout(m)?new Set(c.glazing.cells):null;
 }
 function glassControls(){
   showService();
-  const visible=!!stage?.filled&&!stage.walk;
+  const visible=!!stage?.filled&&!stage.walk&&!tentActive();
+  const cover=$('#coverChoice'),windows=$('#windowChoice');
+  cover.value=c.space?.cover??'panels';
+  cover.parentElement.hidden=!tentActive()&&m?.parts.length!==1;
+  windows.parentElement.hidden=tentActive()||m?.system!=='hexa'||m?.parts.length>2||m?.strictPanels?.complete===false;
+  windows.querySelector('[value=manual]').hidden=!manualGlass(true);
+  windows.value=manualGlass()?'manual':c.space?.windows??'day';
+  $('#windowCount').textContent=spaceUI.busy?'…':'· '+(stage?.glassCells?.size??0);
   if(!visible)editingGlass=false;
   $('#glassTools').hidden=!visible;
   $('#canvas').classList.toggle('glass-edit',editingGlass);
   $('#editGlass').setAttribute('aria-pressed',String(editingGlass));
   $('#editGlass span').textContent=editingGlass?tr('Готово','Done')+' · '+(stage?.glassCells?.size??0):tr('Выбрать стёкла','Choose glass');
   $('#clearGlass').hidden=$('#autoGlass').hidden=!editingGlass;
-  $('#autoGlass').title=tr('Вернуть исходное остекление','Restore default glazing');
+  $('#autoGlass').title=tr('Вернуть автоматический подбор окон','Restore automatic glazing');
   $('#canvas').setAttribute('aria-label',stage?.walk?tr('Тяните для обзора · WASD для ходьбы · Esc для выхода'):editingGlass?
     tr('Нажмите ячейку, чтобы сменить стекло на графит или обратно.','Tap a cell to switch between glass and graphite.'):
     tr('Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать.'));
 }
 function changeGlass(cells){
-  if(!editingGlass||pendingFrame())return;
+  if(!editingGlass||pendingFrame()||pendingLayout())return;
   remember();
   if(cells)c.glazing={layout:glassLayout(m),cells:[...cells]};
   else delete c.glazing;
@@ -147,12 +164,22 @@ $('#undo').onclick = () => {
     $('#undo').disabled=!history.length;
     return;
   }
-  if(!pendingFrame()&&stage&&JSON.stringify({...previous.c,glazing:undefined})===JSON.stringify({...c,glazing:undefined})
+  if(!pendingFrame()&&stage&&JSON.stringify({...previous.c,glazing:undefined,space:undefined})===JSON.stringify({...c,glazing:undefined,space:undefined})
       &&previous.active===active&&JSON.stringify(previous.material)===JSON.stringify(material)){
+    // Undoing a planting, seed or household edit cannot alter the timber
+    // construction. Keep its identity so the fitted solutions stay valid.
+    navigation.cancel();stage.exitInterior();
+    const before=c,wasTent=tentActive();
     c=previous.c;
-    stage.setGlazing(manualGlass());
-    valid=stamp();store();glassControls();
     $('#undo').disabled=!history.length;
+    if(wasTent!==tentActive())showStudy();
+    stage.homeDirty=true;
+    if(!tentActive()&&(wasTent||before.space?.windows!==c.space?.windows||
+      JSON.stringify(before.glazing)!==JSON.stringify(c.glazing)))stage.setGlazing(manualGlass());
+    valid=stamp();store();glassControls();
+    spaceUI.restore(before.space);
+    if(!spaceUI.active&&tentActive())showTentSummary();
+    exportState();
     return;
   }
   ({c, active, material} = previous);
@@ -191,13 +218,16 @@ document.addEventListener('keydown',e=>{
 });
 $('#restoreReset').onclick=()=>{$('#undo').click();more.focus()};
 
+let restoreInspector=false;
 function panel(open, focus = false) {
+  // A deliberate panel choice during a walk takes precedence on exit.
+  if(focus)restoreInspector=false;
   showActions(false);
   $('#panel').hidden = !open;
   $('#workspace').classList.toggle('folded', !open);
   $('#showPanel').hidden = open;
   $('#showPanel').setAttribute('aria-expanded', String(open));
-  if (focus) $('#' + (open ? 'hidePanel' : 'showPanel')).focus({preventScroll: true});
+  if(focus)(!open&&$('#spaceView:not([hidden]) [data-sidebar]')||$('#'+(open?'hidePanel':'showPanel'))).focus({preventScroll:true});
 }
 const mobile = matchMedia('(max-width:650px)');
 panel(!mobile.matches);
@@ -205,18 +235,92 @@ if (['depth','bridge','blend','lantern','rain','catchment','side','twins','unequ
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
-mobile.addEventListener('change', () => panel(!mobile.matches));
+mobile.addEventListener('change', () => {restoreInspector=false;panel(!mobile.matches)});
 $('#showPanel').onclick = () => panel(true, true);
 $('#hidePanel').onclick = () => panel(false, true);
 const stages=[...document.querySelectorAll('details.stage')];
 const tabs=[...$('#panelTabs').children],scrollPanel=$('#scrollPanel');
 const groups=tabs.map(t=>document.getElementById(t.getAttribute('aria-controls')));
 const positions=tabs.map(()=>0);
+import {initSpace,prepareInterior,prepareShelter} from './space-ui.js';
+import {workspaceVisit,viewTasks} from './editor-flow.js';
+import {editorMotion} from './editor-motion.js';
+const motion=editorMotion({label:$('#viewLoading'),ghost:$('#viewGhost'),canvas:$('#canvas'),
+  read:()=>({config:c,active,model:m}),t:tr});
+const displayLoading=motion.update;
+const navigation=viewTasks(text=>displayLoading(text,'walk'));
+scrollPanel.addEventListener('toggle',event=>{
+  if(event.target.matches('details.stage'))motion.section(event.target);
+},true);
+let setModelView;
+const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:example?.camera,initialProject:example&&Number(exampleId),
+ manualGlass,
+ visit:()=>visit('interior'),
+ notify:displayLoading,motion,
+ onBusy:value=>{
+  if(!m)return;
+  exportState();
+  if(!value){
+   if(tentActive()&&!spaceUI.active)showTentSummary();
+   glassControls();
+   if(spaceUI.failed&&!spaceUI.active)calculationNotice(()=>tr('Откройте интерьер и повторите расчёт.','Open Interior and retry.'));
+  }
+ },
+ save:(value,windows)=>{
+  const wasTent=tentActive();
+  remember();c.space=value;
+  if(windows&&manualGlass(true))c.glazing.paused=windows!=='manual';
+  valid=stamp();store();glassControls();
+  if(wasTent!==tentActive())showStudy();
+  exportState();
+ },
+ reshape:(value,skirt)=>edit(()=>{
+  c=shapeConfig(c,skirt);c.space=value;selectedRail=null;refitModel=true;
+ })
+});
+for(const [id,key] of [['coverChoice','cover'],['windowChoice','windows']]){
+ const field=$('#'+id);
+ field.onchange=()=>{
+  if(pendingFrame()){glassControls();return}
+  navigation.cancel();
+  stage?.exitInterior();
+  spaceUI.setShell(key,field.value);
+  glassControls();
+ };
+}
 let activeTab=0;
+const openProjects=$('#openProjects');
+const catalogue=setupCatalogue({
+ dialog:$('#projectGallery'),trigger:openProjects,t:tr,
+ read:()=>({design:c.design,plan:spaceUI.currentPlan,opt:spaceSettings(c.space)}),
+ choose(number){
+  const project=projectExample(String(number));
+  if(!project)return;
+  navigation.cancel();stage?.exitInterior();
+  spaceUI.startProject(project.camera,number);
+  edit(()=>{
+   const design=catalogDesign(project.id,'hexa');
+   c={...design,space:spaceSettings(project.settings),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
+   active=c.nodes[0].id;selectedRail=focusedLink=null;refitModel=true;editingGlass=false;
+   $('#jointSettings').open=false;$('#gallery').open=false;
+  });
+  positions.fill(0);
+  scrollPanel.scrollTop=0;
+  const spaceTab=$('#tab-space');
+  switchTab(tabs.indexOf(spaceTab),true);
+  spaceTab.focus({preventScroll:true});
+ }
+});
 function switchTab(index, chooseView=false){
   if(index<0||index===activeTab)return;
+  navigation.cancel();
+  if(stage?.walk)stage.exitInterior();
+  const leavingLayout=spaceUI.active;
   positions[activeTab]=scrollPanel.scrollTop;
+  const direction=index-activeTab;
   activeTab=index;
+  openProjects.hidden=!['tab-form','tab-space'].includes(tabs[index].id);
+  $('#panelTabs').style.setProperty('--tab',index);
   tabs.forEach((t,i)=>{
     t.tabIndex=i===index?0:-1;
     t.setAttribute('aria-selected',String(i===index));
@@ -225,7 +329,15 @@ function switchTab(index, chooseView=false){
   scrollPanel.scrollTop=positions[index];
   // Only a deliberate tab change chooses a view. Revealing a selected part
   // or expanding a section must preserve the user's camera.
-  if(chooseView)document.getElementById(tabs[index].dataset.view).click();
+  const planning=tabs[index].id==='tab-space';
+  spaceUI.setActive(planning);
+  if(tentActive()&&!planning)showTentSummary();
+  if(!planning&&stage){
+    if(chooseView)setModelView?.(tabs[index].dataset.view==='surfaceView');
+    else if(leavingLayout){stage.syncLandscape();stage.draw()}
+  }
+  motion.panel(groups[index],direction);
+  if(!pendingFrame()&&!spaceUI.busy)motion.reveal();
   refreshHelp();
 }
 function showSection(section){
@@ -241,6 +353,12 @@ tabs.forEach((t,i)=>{
   };
 });
 function revealAnchor(){
+ const group=groups.findIndex(g=>'#'+g.id===location.hash);
+ if(group>=0){
+  panel(true);switchTab(group,true);
+  if(['#group-form','#group-space'].includes(location.hash))scrollPanel.scrollTop=0;
+  if(location.hash!=='#group-frame')return;
+ }
  const target=location.hash==='#group-frame'?$('#structuralStage'):stages.find(d=>'#'+d.id===location.hash);if(target){panel(true);showSection(target);
   requestAnimationFrame(()=>target.scrollIntoView({block:'start'}))}}
 window.addEventListener('hashchange',revealAnchor);revealAnchor();
@@ -804,7 +922,7 @@ for(const button of $('#systems').children){
       const previous=c.system??'hexa';
       c.glassBySystem={...c.glassBySystem,[previous]:c.glazing};
       const step=seriesStep(c);
-      c=step?selectVolumeDesign(system,step):switchCollection(c,system);
+      c=step?selectVolumeDesign(system,step):{...switchCollection(c,system),...householdForShape()};
       if(!c.nodes.some(n=>n.id===active))active=c.nodes[0].id;
 
       c.glazing=c.glassBySystem[system];
@@ -1073,9 +1191,14 @@ function rails(part) {
     + (validation.affectedSeams ? tr('<small class="notice">Проверьте рёбра стыка · ', '<small class="notice">Joint edges to check · ') + validation.affectedSeams + '</small>' : '');
   renderRailDetails();
 }
+// The site and household follow a resize. Face IDs and the position
+// of a ranked option belong to the old subdivision.
+function householdForShape(){
+ return c.space?{space:{...c.space,variant:0,supply:'',heat:''}}:{};
+}
 function selectVolumeDesign(system,step){
  const next=volumeDesign(system,step);
- return {...next,accessories:c.accessories??next.accessories,stock:c.stock,glassBySystem:c.glassBySystem,
+ return {...next,...householdForShape(),accessories:c.accessories??next.accessories,stock:c.stock,glassBySystem:c.glassBySystem,
   serviceHeight:c.serviceHeight,autoSkirt:c.autoSkirt,...(c.firstFloor?{firstFloor:true,skirtHeight:c.skirtHeight,savedSkirtHeight:c.savedSkirtHeight,savedFloorHeight:c.savedFloorHeight}:{})};
 }
 function setVolumeStep(step){
@@ -1361,9 +1484,37 @@ function missingOpening(){
  const data=stage?.entryPreview?.userData;
  return c.accessories?.entry&&c.accessories.entry!=='none'&&(!data?.portal||(c.accessories.canopy&&!data.roof));
 }
+function showTentSummary(){
+  const p=spaceUI.canopyStudy(),a=p?.canopy;
+  if(!p&&spaceUI.busy){
+   for(const node of document.querySelectorAll('[data-tent-summary]')){
+    node.hidden=false;node.textContent=tr('Готовлю тент','Preparing shelter');
+   }
+   return;
+  }
+  const title=c.space.cover==='film'?tr('Тент из плёнки','Film shelter'):tr('Тканевый тент','Canvas shelter');
+  for(const node of document.querySelectorAll('[data-tent-summary]')){
+   node.hidden=false;
+   const calc=node.parentNode.id==='group-frame';
+   const measure=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
+   const dim=n=>n.toFixed(2).replace('.',tr(',','.'));
+   node.innerHTML='<h3>'+title+'</h3>'+(a?
+    (calc?measure(tr('Рёбра и проём','Ribs and portal'),a.bars.length+' · '+dim(a.length)+tr(' м',' m'))+
+     measure(tr('Покрытие с дверью','Skin incl. door'),dim(a.area)+tr(' м²',' m²'))+
+     measure(tr('Молния','Zip length'),dim(a.seal)+tr(' м',' m'))+
+     '<p>'+tr('Геометрия по осям. Устойчивость, крепления и ветровая нагрузка на тент не рассчитаны.','Centreline quantities. Stability, anchorage and wind loading of this tent have not been assessed.')+'</p>':
+     '<p>'+tr('Ровный грунт, рёбра и сворачиваемый вход. В прогулке используйте E.','Level ground, ribs and a roll-up flap. Press E during a walk.')+'</p>'):
+    '<p role="alert">'+tr('Нужен одиночный купол с достаточным проходом.','Choose a single dome with enough clearance.')+'</p>')+
+    '<button type="button" class="linkbtn">'+tr('Открыть план и материалы','Open layout and materials')+'</button>';
+   node.querySelector('button').onclick=()=>$('#tab-space').click();
+  }
+}
 function showStudy(redraw=true){
   const info=$('#studyInfo');
   if(!m)return;
+  if(tentActive()){
+   structuralUI?.invalidate();stage?.showStudy(null);info.hidden=true;showTentSummary();return;
+  }
   structuralUI?.update(m);
   const visible=$('#studyView').checked;
   info.hidden=false;
@@ -1417,6 +1568,7 @@ function showFrame(current,keepView=false){
   summary.prepend(liveThumbnail(m));
   stage?.show(m,active,refitModel,keepView,manualGlass());refitModel=false;
   syncAccessories();
+  spaceUI.refresh();
   rails(m.parts.find(p=>p.id===active));
   glassControls();
   showStudy();
@@ -1478,37 +1630,39 @@ function remapRail(old, current, index){
   const matches=current.edges.filter(e=>e.signature===before.signature);
   return matches.length===1?current.edges.indexOf(matches[0]):null;
 }
+import {frameJobs,previewFrame} from './frame-jobs.js';
+const frameQueue=frameJobs();
 function update() {
   structuralUI?.invalidate();
-  c.strictPanels=true;cancelDock();
-
+  c.strictPanels=true;
+  const settled=frame?.settled??valid;
+  frame=frameQueue.request(()=>({
+    config:c,tower:!!(c.design||(!experiment&&!trial)||c.nodes[1]?.autoTop)
+  }),calculateFrame);
+  frame.settled=settled;
+  cancelDock();
   stage?.endPortPick();
   sync();
-  if (frame) cancelAnimationFrame(frame);
   seamWorker?.terminate();seamWorker=null;
-  // Give the overlay a paint before synchronous geometry work starts.
-  frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(calculateFrame);
-  });
   busySeam();
 }
-function calculateFrame() {
+function calculateFrame(job,input,reply) {
+    if(frame!==job)return;
     let failure;
     try {
-      if(c.design||(!experiment&&!trial)||c.nodes[1]?.autoTop){
-        const fitted=autoTower(c);
-        if(fitted!==c){c=fitted;sync();store()}
-      }
-      const preview=c.freePlacement && c.nodes.length>=2 && c.nodes.filter(n=>n.dir!=='top').length>=2;
-      const current=buildFrame(c,{preview});
+      if(reply?.range!=null)throw new RangeError(reply.range);
+      if(reply?.error)throw new Error(reply.error);
+      const {frame:current,preview,adjusted}=reply??previewFrame(input,buildFrame,autoTower);
+      if(adjusted){c=adjusted;sync();store()}
       busySeam();
       const refining=preview && !current.strictPanels?.complete;
       // Keep the last assembled frame during edits to the same set of domes.
-      const prior=refining&&m?.strictPanels?.complete&&!sample?JSON.parse(valid).c:null;
+      const prior=refining&&m?.strictPanels?.complete&&!sample?JSON.parse(job.settled).c:null;
       const previous=prior&&prior.nodes.length===c.nodes.length&&
         prior.nodes.every((n,i)=>n.id===c.nodes[i].id&&n.parent===c.nodes[i].parent&&n.dir===c.nodes[i].dir)
         &&prior.design===c.design?prior:null;
       if(!refining)showFrame(current);
+      if(frame!==job)return;
       if(refining&&!previous){
         $('#sizeHud').hidden=true;
         $('#strictResult').hidden=true;
@@ -1523,6 +1677,7 @@ function calculateFrame() {
       if (!(error instanceof RangeError)) {console.error(error);return}
       $('#sizeError').dataset.reason=error.message;
       failure=()=>tr(error.message)+tr('. Сохранён предыдущий размер.');
+      cancelDock();valid=job.settled;
       ({c, active, material} = JSON.parse(valid));
       if (!m) m = buildFrame(c);
       sync();
@@ -1532,10 +1687,12 @@ function calculateFrame() {
       $('#sizeError').hidden = false;
       busySeam();showFrame(m);
     } finally {
-      frame=0;
-      exportState();
-      if(failure)calculationNotice(failure);
-      else if(!seamWorker)checkResult();
+      if(frame===job){
+        frame=0;
+        exportState();
+        if(failure)calculationNotice(failure);
+        else if(!seamWorker)checkResult();
+      }
     }
 }
 function select(id, edge = null, link = null) {
@@ -1631,6 +1788,38 @@ function syncCatalog(){
   referenceHint();
 }
 $('#gallery').addEventListener('toggle',syncCatalog);
+const shapeMenus=[...document.querySelectorAll('.shape-picker')];
+for(const menu of shapeMenus){
+  const summary=menu.querySelector('summary'),grid=menu.querySelector('.presets');
+  menu.addEventListener('toggle',()=>{
+    if(!menu.open)return;
+    for(const other of shapeMenus)if(other!==menu)other.open=false;
+    const active=grid.querySelector('[aria-pressed=true]');
+    if(active)grid.scrollTop=active.offsetTop-grid.offsetTop-(grid.clientHeight-active.clientHeight)/2;
+  });
+  menu.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='Escape'&&menu.open){
+      e.preventDefault();e.stopPropagation();menu.open=false;summary.focus({preventScroll:true});return;
+    }
+    const items=[...grid.querySelectorAll('button:enabled')];
+    if(!items.length)return;
+    const i=items.indexOf(e.target.closest('button'));
+    if(i<0){
+      if(e.key!=='ArrowDown')return;
+      e.preventDefault();menu.open=true;
+      requestAnimationFrame(()=>{if(menu.open)(grid.querySelector('[aria-pressed=true]')??items[0]).focus()});
+      return;
+    }
+    const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const next={Home:0,End:items.length-1,ArrowDown:i+columns,ArrowUp:i-columns,ArrowLeft:i-1,ArrowRight:i+1}[e.key];
+    if(next===undefined)return;
+    e.preventDefault();items[Math.max(0,Math.min(items.length-1,next))].focus();
+  });
+}
+document.addEventListener('click',e=>{
+  for(const menu of shapeMenus)if(menu.open&&!menu.contains(e.target))menu.open=false;
+});
 function catalogButton(id){
   const button=document.createElement('button');
   button.type='button';
@@ -1639,7 +1828,7 @@ function catalogButton(id){
   button.onclick=()=>{
     edit(()=>{
       const design=catalogDesign(id,c.system);
-      c={...design,stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
+      c={...design,...householdForShape(),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
       active=c.nodes[0].id;
       selectedRail=focusedLink=null;
       refitModel=true;
@@ -1664,25 +1853,33 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 // A finished frame can have missing panels or failed cuts. Only transient
 // previews are excluded, so all three files describe the same settled frame.
 function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
+function pendingLayout(){return spaceUI.busy||spaceUI.failed}
 function exportState(){
   const pending=pendingFrame();
-  for(const button of document.querySelectorAll('#glassTools button,[data-finish]'))button.disabled=pending;
-  $('#insideView').disabled=!m;
-  $('#hd6Room').hidden=!stage||!acceptsInterior(c,m);
+  spaceUI.setFramePending(pending);
+  for(const button of document.querySelectorAll('#glassTools button'))button.disabled=pending||pendingLayout();
+  $('#coverChoice').disabled=$('#windowChoice').disabled=pending;
+  for(const button of document.querySelectorAll('[data-finish]'))button.disabled=pending;
+  $('#insideView').disabled=pending&&!stage?.walk;
+  $('#hd6Room').hidden=tentActive()||!stage||!acceptsInterior(c,m);
+  $('#panel').classList.toggle('has-tent',tentActive());
+  if(!tentActive())for(const item of document.querySelectorAll('[data-tent-summary]'))item.hidden=true;
+  renderExport();
   $('#hd6Room').disabled=pending;
-  $('#saveProject').disabled=$('#loadProject').disabled=pending;
+  $('#openProjectFile').disabled=$('#saveProject').disabled=$('#loadProject').disabled=pending;
   $('#rebuild').disabled=pending;
   for(const field of document.querySelectorAll('#accessoryControls input,#accessoryControls select,#profileComparison select'))field.disabled=pending;
-  $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending;
+  $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending||pendingLayout();
   $('#saveEdges').disabled=pending;
   const indicator=$('#calculation');
   const label=positionWorker?.loading?tr('Открываем проект…','Opening project…'):positionWorker?tr('Подбираем стык…','Finding a joint…'):dockWorker?tr('Подбираем положение…'):seamWorker?tr('Соединяем купола…'):tr('Рассчитываем каркас…');
   const running=!!(positionWorker||frame||seamWorker||dockWorker);
   $('#canvas').setAttribute('aria-busy',String(running));
+  displayLoading(running?label:null,'model');
   if(!running && indicator.classList.contains('notice'))return;
   clearTimeout(noticeTimer);
   indicator.classList.remove('notice');
-  indicator.hidden=!running;
+  indicator.hidden=true;
   if(indicator.textContent!==label)indicator.textContent=label;
 }
 function download(blob, name) {
@@ -1699,6 +1896,11 @@ $('#saveProject').onclick=()=>{
 };
 const fileInput=$('#projectFile');
 $('#loadProject').onclick=()=>fileInput.click();
+$('#openProjectFile').onclick=()=>{
+  if(pendingFrame())return;
+  $('#projectGallery').close();
+  fileInput.click();
+};
 fileInput.onchange=async()=>{
   const file=fileInput.files[0];
   fileInput.value='';
@@ -1723,7 +1925,9 @@ fileInput.onchange=async()=>{
       if(!data.frame?.strictPanels)return fail();
       cancelPosition();
       remember();
+      navigation.cancel();stage?.exitInterior();
       ({c,active,material}=saved);
+      spaceUI.startProject(tentActive()?'outside':'orbit');
       selectedRail=focusedLink=null;
       stage?.endPortPick();
       refitModel=true;
@@ -1746,23 +1950,52 @@ $('#saveEdges').onclick = () => {
   const csv = tr('\uFEFF№;Купола;Тип;Длина по контуру, мм\r\n', '\uFEFFNo.;Domes;Type;Edge length, mm\r\n') + lines.join('\r\n');
   download(new Blob([csv], {type:'text/csv;charset=utf-8'}), 'gran-contours.csv');
 };
-let exportMessage;
 function renderExport(){
-  $('#pdfStatus').textContent=exportMessage?.()??'';
+  $('#pdfStatus').textContent=exportMessage?.()??(tentActive()?tr('Тент · рёбра, покрытие и вход','Tent · ribs, skin and entry'):'');
+}
+async function exportTent(kind){
+  const plan=spaceUI.canopyStudy();
+  if(!plan?.canopy){
+   exportMessage=()=>tr('Не удалось построить тент. Проверьте проект во вкладке «Интерьер».','No tent could be fitted. Check the Interior tab.');
+   renderExport();return;
+  }
+  const pdf=kind==='pdf',en=document.documentElement.lang==='en';
+  exporting=true;
+  exportMessage=()=>pdf?tr('Готовим PDF тента…','Preparing tent PDF…'):tr('Готовим модель тента…','Preparing tent model…');
+  exportState();
+  try{
+   if(pdf){
+    const {canopyReport}=await import('./space-canopy-report.js');
+    download(await canopyReport(plan,{en}),'GeoSatva-'+plan.canopy.cover+'.pdf');
+   }else{
+    const [{canopySKP},writer]=await Promise.all([import('./space-canopy-skp.js'),import('openskp')]);
+    const data=await canopySKP(plan,writer);
+    download(data instanceof Blob?data:new Blob([data],{type:'application/vnd.sketchup.skp'}),'GeoSatva-'+plan.canopy.cover+'.skp');
+   }
+   exportMessage=null;
+  }catch(error){
+   console.error(error);
+   exportMessage=()=>tr('Не удалось выгрузить тент. Повторите скачивание.','Tent export failed. Try again.');
+  }finally{exporting=false;exportState()}
 }
 async function exportFrame(kind){
-  if(pendingFrame()||exporting)return;
+  if(pendingFrame()||pendingLayout()||exporting)return;
+  if(tentActive())return exportTent(kind);
   // Capture before the first await. Camera, selection and frame may change while fonts load.
   if(missingOpening()){
     exportMessage=()=>tr('Не удалось построить вход или козырёк. Измените размеры или положение.','Entrance or canopy unavailable. Adjust dimensions or position.');renderExport();return;
   }
   const snapshot={...openingModel(),facadeFinish:material.finish,glassCells:new Set(stage?.glassCells??manualGlass()??[])},edgeIndex=selectedRail,pdf=kind!=='skp',detailOnly=kind==='detail',wood={...material};
-  const accessories=normalizeAccessories(c.accessories),engineering=structuralUI?.snapshot();
+  const accessories=normalizeAccessories(c.accessories),analysis=pdf&&!detailOnly?structuralUI?.report():null;
   exporting=true;exportState();exportMessage=()=>pdf?tr('Готовим PDF…'):tr('Готовим модель…');renderExport();
   try{
     if(pdf){
       let sceneImage=null;try{if(!detailOnly)sceneImage=stage?.capture(snapshot.source??m)}catch{}
-      const {makeReport}=await import('./report.js');
+      if(analysis instanceof Promise){
+        exportMessage=()=>tr('PDF · ждём расчёт каркаса…','PDF · waiting for frame analysis…');renderExport();
+      }
+      const [{makeReport},engineering]=await Promise.all([import('./report.js'),analysis]);
+      exportMessage=()=>tr('Готовим PDF…');renderExport();
       download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly,accessories,engineering}),
         detailOnly?(edgeIndex<0?tr('Деталь ','Part ')+frameMembers(snapshot).get(edgeIndex).mark:tr('Ребро № ','Rail ')+(edgeIndex+1))+'.pdf':tr('Грань — чертежи.pdf'));
     }else{
@@ -1807,10 +2040,25 @@ try {
 }
 const lightPicker=$('#lightPicker'),sceneLight=$('#sceneLight');
 if(stage){
+  const graphics=$('#graphicsQuality');
+  graphics.value=stage.graphics.mode;
+  graphics.onchange=()=>stage.setGraphics(graphics.value);
+  stage.fillForRoom=()=>setModelView?.(true,false);
+  stage.planning=spaceUI.active;
+  stage.spaceGlazing=()=>spaceUI.glazing(stage);
+  stage.syncGenerated=()=>spaceUI.syncHome(stage);
   const loader=$('#worldProgress'),bar=loader.querySelector('progress');
   stage.onWorldProgress=value=>{
-    loader.hidden=value>=1||!stage.filled;
-    bar.value=Math.round(value*100);
+    const probe=stage.qualityMode?.reflectionProgress();
+    const reflecting=value>=1&&probe!=null&&probe<1;
+    loader.hidden=!stage.filled||stage.planning&&!stage.previewingSite||value>=1&&!reflecting;
+    if(loader.hidden)return;
+    const label=reflecting?tr('Отражения','Reflections'):tr('Окружение','Environment');
+    if(loader.firstElementChild.textContent!==label){
+      loader.firstElementChild.textContent=label;bar.setAttribute('aria-label',label);
+    }
+    const next=Math.round(reflecting?92+7*probe:value*100);
+    if(bar.value!==next)bar.value=next;
   };
   stage.onLighting=(state,key)=>{
     if(state==='loading')stage.onWorldProgress(.04);
@@ -1843,37 +2091,79 @@ if(stage){
   sceneLight.onchange=()=>stage.setTime(sceneLight.value);
 }
 const inside=$('#insideView'),pad=$('#walkControls');
-if(stage){
-  stage.onInterior=active=>{
-    $('.viewer').classList.toggle('walking',active);
-    const furnished=!!stage.walk?.furnished;
-    $('#hd6Room').setAttribute('aria-pressed',String(furnished));
-    inside.setAttribute('aria-pressed',String(active&&!furnished));
-    $('#surfaceView').setAttribute('aria-pressed',String(!active&&stage.filled));
-    pad.hidden=!active;
-    $('#fit').title=active?tr('Вернуться в начало','Reset position'):tr('Уместить в кадр','Fit to view');
-    $('#fit').setAttribute('aria-label',$('#fit').title);
-    glassControls();
-  };
-  inside.onclick=()=>visit(false);
-  $('#hd6Room').onclick=()=>visit(true);
-  function visit(furnished){
-    if(furnished&&!acceptsInterior(c,stage.model))return;
-    if(stage.walk){
-     const same=stage.walk.furnished===furnished;
-     stage.exitInterior();
-     if(same)return;
+function walkLabels(){
+  const kind=stage?.walk?.kind,viewer=$('.viewer');
+  viewer.classList.toggle('walking',!!kind);
+  viewer.dataset.walk=kind??'';
+  const names={frame:tr('Каркас'),dome:tr('Купол'),interior:tr('Интерьер'),reference:tr('Эталон HD6')};
+  inside.querySelector('span').textContent=kind?
+    (kind==='interior'?tr('К интерьеру','Back to interior'):tr('Выйти','Exit')):tr('Прогулка');
+  inside.setAttribute('aria-label',kind?tr('Выйти','Exit')+' · '+names[kind]:
+    tr('Прогулка')+' · '+names[workspaceVisit(stage?.filled,spaceUI.active)]);
+  $('#hd6Room').setAttribute('aria-pressed',String(kind==='reference'));
+  inside.setAttribute('aria-pressed',String(!!kind));
+  pad.hidden=!kind;
+  $('#fit').title=kind?tr('Вернуться в начало','Reset position'):tr('Уместить в кадр','Fit to view');
+  $('#fit').setAttribute('aria-label',$('#fit').title);
+}
+function finishWalk(){
+  if(restoreInspector&&mobile.matches)panel(true);
+  restoreInspector=false;
+}
+async function visit(kind){
+  if(!stage?.model||pendingFrame()||kind==='reference'&&!acceptsInterior(c,stage.model))return;
+  if(stage.walk){stage.exitInterior();return}
+  const interior=kind==='interior',model=stage.model;
+  const task=navigation.start(kind==='reference'?tr('Подгружаю эталон HD6','Loading HD6 reference'):tr('Готовлю прогулку','Preparing walk'));
+  try{
+    const room=kind==='reference'?(await Promise.all([import('./hd6-actions.js'),
+      import('./hd6-surfaces.js').then(module=>module.prepareTile())]))[0]:null;
+    if(interior)await prepareInterior();
+    else if(tentActive())await prepareShelter();
+    if(kind!=='frame'||tentActive())await spaceUI.ready();
+    if(!await task.paint()||model!==stage.model||pendingFrame()||((kind!=='frame'||tentActive())&&pendingLayout()))return;
+    if(kind!=='frame'&&stage.clearingKey!==stage.timeOfDay){
+      if(!await task.paint(tr('Готовлю окружение','Preparing site')))return;
+      await stage.prepareSite();
+      if(!task.current()||model!==stage.model||pendingFrame()||pendingLayout())return;
     }
-    if(!stage.model)return;
-    if(!stage.filled)$('#surfaceView').click();
+    if(interior){
+      if(!spaceUI.suspend())return;
+      // Build the hidden shell before releasing the planning canvas. A walk
+      // must not render an intermediate unfurnished exterior at orbit scale.
+      if(!stage.filled)setModelView(true,false);
+      stage.planning=false;
+    }
     if(stage.placeEntry)$('#placeEntry').click();
-    if(mobile.matches)panel(false);
-    stage.startInterior(pad,furnished);
+    restoreInspector=mobile.matches&&!$('#panel').hidden;
+    if(restoreInspector)panel(false);
+    if(kind!=='frame'&&!stage.filled)setModelView(true,false);
+    else if(kind!=='frame')stage.syncLandscape();
+    stage.startInterior(pad,kind,room?.roomWalk);
+    if(!stage.walk)finishWalk();
+    motion.reveal();
+  }catch(error){
+    if(!task.current())return;
+    console.error(error);
+    stage.exitInterior();
+    finishWalk();
+    if(interior)spaceUI.resume(stage);
+    calculationNotice(()=>tr('Не удалось начать прогулку','Walk unavailable'));
+  }finally{task.done()}
+}
+if(stage){
+  stage.onInterior=(active,kind)=>{
+    if(!active)finishWalk();
+    if(!active&&kind==='interior')spaceUI.resume(stage);
+    walkLabels();glassControls();
+    if(!active&&kind==='interior')$('#spaceView [data-visit]')?.focus({preventScroll:true});
   };
+  inside.onclick=()=>stage.walk?stage.exitInterior():visit(workspaceVisit(stage.filled,spaceUI.active));
+  $('#hd6Room').onclick=()=>visit('reference');
 }
 let refreshScale;
 for (const [id, key, method, initial=false] of [
-  ['surfaceView', 'gran-play-faces', 'setFilled', true],
+  ['surfaceView', 'gran-play-faces', 'setFilled', sample],
   ['cutawayView', 'gran-play-cutaway', 'setCutaway'],
   ['scaleView', 'gran-play-scale', 'setScaleVisible', false]
 ]) {
@@ -1885,6 +2175,7 @@ for (const [id, key, method, initial=false] of [
     try { const saved=localStorage.getItem(preference()); if(saved!==null)on=saved==='1'; } catch {}
   }
   restore();
+  if(id==='surfaceView'&&location.hash==='#group-'+tabs[activeTab].id.slice(4))on=tabs[activeTab].id==='tab-house';
   if(id==='scaleView')refreshScale=()=>{restore();apply()};
   function apply() {
     stage?.[method](on);
@@ -1892,17 +2183,25 @@ for (const [id, key, method, initial=false] of [
       inside.hidden=!stage;
       lightPicker.hidden=!on||!stage;
       $('#frameView').setAttribute('aria-pressed',String(!on));
-      glassControls();syncAccessories();refreshScale?.();
+      if(!on)$('#worldProgress').hidden=true;
+      walkLabels();glassControls();syncAccessories();refreshScale?.();
     }
     button.setAttribute('aria-pressed', String(on));
   }
   apply();
-  if(id==='surfaceView')$('#frameView').onclick=()=>{if(on)change(false)};
-  button.onclick=()=>{if(id==='surfaceView'&&on)stage?.exitInterior();else change(!on)};
-  function change(next){
+  if(id==='surfaceView'){
+    setModelView=(next,persist=true)=>{
+      if(on!==next)change(next,persist);
+      else if(stage?.walk)stage.exitInterior();
+      else if(stage?.model){stage.syncLandscape();stage.draw()}
+    };
+    $('#frameView').onclick=()=>{navigation.cancel();setModelView(false)};
+    button.onclick=()=>{navigation.cancel();setModelView(true)};
+  }else button.onclick=()=>change(!on);
+  function change(next,persist=true){
     on=next;
     apply();
-    try { localStorage.setItem(preference(), on ? '1' : '0'); } catch {}
+    if(persist)try { localStorage.setItem(preference(), on ? '1' : '0'); } catch {}
   };
 }
 $('#fit').onclick = () => stage?.fit(true);
@@ -1911,6 +2210,8 @@ function renderPortHint(){
   if(portTarget!=null)$('#portHint').textContent=tr('Нажмите грань купола ')+portTarget+tr(' в сцене. Esc отменяет выбор.');
 }
 function localizePanel(){
+  catalogue.label();
+  walkLabels();
   structuralUI?.localize();
   $('#panelTabs').setAttribute('aria-label',tr('Настройки','Settings'));
   glassControls();
@@ -1924,6 +2225,7 @@ function localizePanel(){
   refreshHelp();
   render();
   showStudy(false);
+  spaceUI.refresh();
   renderPortHint();
   renderExport();
   busySeam(seamMessage);

@@ -1,5 +1,5 @@
 import {structuralSheet} from './structural-report.js';
-import {reportSpace,reportScope} from './report-scope.js';
+import {drawingSpace,reportScope} from './report-scope.js';
 import {standingVolume} from './volume-fit.js';
 import {dist,sub,dot,cross,unit,mean,mag} from './geometry.js';
 import {frameAudit} from './frame-audit.js';
@@ -198,8 +198,8 @@ export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,deta
   if(q.unified?.length)text('Общая раскладка меняет наружную форму соединённых куполов.',15,185,9,muted);
  }
  const dimensions=d=>[d?.w,d?.l,d?.h].every(Number.isFinite)?[d.w,d.l,d.h].map(x=>fmt(x,3)).join(' × ')+' м':'—';
- const space=reportSpace(m);
- const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь оболочки',fmt(m.area,2)+' м²'],['Полезный / общий объём',space?fmt(space.volume,1)+' / '+fmt(space.total,1)+' м³':'Не замкнут'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
+ const space=drawingSpace(m);
+ const stats=[['Купола',m.parts.length],['Модули оболочки',cat.items.length+' шт.'],['Типы контуров',cat.groups.length],['Габариты по контуру · Ш × Д × В',dimensions(m.dim)],['Габариты древесины · Ш × Д × В',dimensions(m.stockDimensions)],['Основание на земле',Number.isFinite(m.footprint)?fmt(m.footprint,2)+' м²':'Не замкнуто'],['Площадь оболочки',fmt(m.area,2)+' м²'],[space?.beforeOpening?'Полезный / общий объём до выреза':'Полезный / общий объём',space?fmt(space.volume,1)+' / '+fmt(space.total,1)+' м³':'Не определён'],['Сумма длин рёбер',fmt(m.length,2)+' м']];
  stats.forEach(([k,v],i)=>{const y=43+i*15.6;text(k,200,y,8,muted);doc.setFontSize(13);text(v,200,y+7,Math.min(13,13*81/doc.getTextWidth(String(v))));line([200,y+10],[282,y+10])});
  reportScope(m,material,api,engineering);
  structuralSheet(engineering,api);

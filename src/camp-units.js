@@ -1,6 +1,8 @@
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,InstancedMesh,Matrix4,MeshStandardMaterial,ShapeUtils,Vector3} from 'three';
 import {deckGround,deckPlan,deckTop} from './deck.js';
 import {finishes} from './facade-finish.js';
+import {component} from './model-details.js';
+import {distantMembrane} from './space-tent.js';
 
 export function paintCamp(group,finish){
  const material=group.getObjectByName('campShell')?.material;
@@ -12,12 +14,74 @@ export function paintCamp(group,finish){
  material.envMapIntensity=coat.reflection;
 }
 
+// Project the outward face of the same Sculta hexagonal rod used on the
+// full tent. Only the zip needs both shoulders at this viewing distance.
+function bindings(c,cloth){
+ const rod=component('floret'),{position:p,normal:n}=rod.attributes,profile=[];
+ for(let i=0;i<p.count;i++)if(n.getZ(i)>.1)
+  profile.push({x:p.getX(i),end:p.getY(i)>0,z:p.getZ(i),centre:n.getZ(i)>.99});
+ rod.dispose();
+ const pos=[],colors=[],tint=new Color(),along=new Vector3(),across=new Vector3(),front=new Vector3(),point=new Vector3();
+ for(const {a,b,edge} of c.bars){
+  const foot=a[1]<.001&&b[1]<.001;
+  along.fromArray(b).sub(point.fromArray(a)).normalize();
+  front.fromArray(cloth.normalAt(a)).add(point.fromArray(cloth.normalAt(b)));
+  across.crossVectors(along,front).normalize();
+  front.crossVectors(across,along);
+  const width=edge?.027:foot?.033:.022;
+  for(const {x,end,z,centre} of profile){
+   if(!edge&&!centre)continue;
+   point.fromArray(end?b:a);
+   if(foot)point.y=.017;
+   point.addScaledVector(across,x*width).addScaledVector(front,z*(edge?.018:.007));
+   pos.push(point.x,Math.max(0,point.y),point.z);
+   tint.setHex(edge?(centre?cloth.zip:cloth.metal):foot?cloth.binding:c.cover==='film'?cloth.metal:0xbba888);
+   colors.push(tint.r,tint.g,tint.b);
+  }
+ }
+ const geometry=new BufferGeometry();
+ geometry.name='Sculta · floret';
+ geometry.setAttribute('position',new Float32BufferAttribute(pos,3));
+ geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+ geometry.computeVertexNormals();
+ return geometry;
+}
+
+function tents(group,{canopy:c,shell},placements,night){
+ const film=c.cover==='film',cloth=distantMembrane(c);
+ const material=new MeshStandardMaterial({
+  color:cloth.color,vertexColors:true,side:DoubleSide,roughness:film?.125:.88,
+  transparent:film,opacity:film?.32:1,depthWrite:!film,envMapIntensity:film?1.45:1,
+  emissive:night?0xffab5d:0,emissiveIntensity:film?.43:.19
+ });
+ material.forceSinglePass=true;
+ const skin=new InstancedMesh(cloth.geometry,material,placements.length);
+ const seams=new InstancedMesh(bindings(c,cloth),new MeshStandardMaterial({
+  vertexColors:true,side:DoubleSide,roughness:.79
+ }),placements.length);
+ skin.name='campTent';skin.castShadow=skin.receiveShadow=!film;
+ seams.name='campSeams';seams.receiveShadow=true;
+ // Match pavilion's local entrance basis. The land below each plot is
+ // already flattened to y, in the same parent as these instances.
+ const [ox,oz]=shell.world(0,0),[u,v]=shell.world(1,0);
+ const local=new Matrix4().makeRotationY(Math.atan2(oz-v,u-ox)).setPosition(ox,0,oz);
+ const pose=new Matrix4();
+ placements.forEach(({x,y,z,yaw=0},i)=>{
+  pose.makeRotationY(yaw).setPosition(x,y,z).multiply(local);
+  skin.setMatrixAt(i,pose);seams.setMatrixAt(i,pose);
+ });
+ group.add(skin,seams);
+ return group;
+}
+
 // A single outer skin per composition. All rows reuse the same buffers.
 // The frame, inner cladding, hinges, furniture and fasteners are omitted.
 export function campUnits(model,placements,finish='silver',night=false){
  const group=new Group();
  group.name='Кемпинг';
- if(!placements.length||!model?.faces?.length)return group;
+ if(!placements.length)return group;
+ if(model?.canopy)return tents(group,model,placements,night);
+ if(!model?.faces?.length)return group;
  const buffers={campShell:[],campGlass:[],campDeck:[]};
  const shellColors=[],colors=[],tint=new Color(),a=new Vector3(),b=new Vector3(),c=new Vector3();
  function triangle(target,u,v,w,color){

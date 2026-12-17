@@ -21,18 +21,36 @@ export function shapeSetting(g,setting){
 }
 export function populate(cover,setting,stage,night){
  if(setting.kind==='camp'){
-  const group=campUnits({...stage.drawnFrame??stage.model,glassCells:stage.glassCells,
-   entryPreview:stage.entryPreview,plans:stage.plans},setting.placements,stage.finish,night);
-  cover.add(group,campPicnic(setting));
-  campLights(cover,setting,night);
+  let group,current,shape,finishType,environment=null;
   setting.reflect=map=>{
-   for(const mesh of group.children)if(mesh.name!=='campDeck'){
-    mesh.material.envMap=map;
-    mesh.material.needsUpdate=true;
+   environment=map;
+   for(const {name,material} of group.children)if(name!=='campDeck'&&name!=='campSeams'){
+    if(!!map!==!!material.envMap)material.needsUpdate=true;
+    material.envMap=map;
    }
   };
-  let current=stage.finish;
-  setting.paint=finish=>{if(finish!==current){paintCamp(group,finish);current=finish}};
+  setting.paint=finish=>{
+   const home=stage.referenceRoom?null:stage.generatedHome;
+   const canopy=home?.canopy,key=canopy??stage.glassCells;
+   if(group&&key===shape&&finishType===canopy?.cover){
+    if(current!==finish){paintCamp(group,finish);current=finish}
+    return false;
+   }
+   const model=canopy?{canopy,shell:home.study.shell}:
+    {...stage.drawnFrame??stage.model,glassCells:stage.glassCells,plans:stage.plans};
+   const next=campUnits(model,setting.placements,finish,night);
+   if(group){
+    group.removeFromParent();
+    for(const mesh of group.children){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose()}
+   }
+   group=next;current=finish;shape=key;finishType=canopy?.cover;
+   cover.add(group);
+   if(environment)setting.reflect(environment);
+   return true;
+  };
+  setting.paint(stage.finish);
+  cover.add(campPicnic(setting));
+  campLights(cover,setting,night);
  }else{
   const {house,pond}=setting;
   const home=estateHouse(night),lake=estatePond(night);

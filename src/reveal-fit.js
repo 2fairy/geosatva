@@ -48,6 +48,17 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip,insid
   };
  });
  let changed=false;
+ // A clipping plane on a jamb can meet the same point twice, once from
+ // each side of the panel. Keep those sub-micrometre remnants out of both
+ // the skin and its seam generator. Otherwise a collapsed edge grows two
+ // whole profile strips when the coordinates are rounded to Float32.
+ function emit(kind,tri){
+  const [a,b,c]=tri,ab=sub(b,a),ac=sub(c,a);
+  const heightLimit=1e-6*Math.max(mag(ab),mag(ac),mag(sub(c,b)));
+  if(mag(cross(ab,ac))<=heightLimit)return;
+  facets.add(kind,...tri.map(p=>new Vector3(...p)));
+  positions.push(...tri.flat());
+ }
  // The cladding over a rail follows the exposed front and back faces of the
  // finished stock. Limit each patch to the panel footprint lost at this rail.
  function clad(part,polygon,kind){
@@ -68,8 +79,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip,insid
      const outward=dot(normal,toward)>=0?normal:normal.map(v=>-v);
      const interior=Math.min(outward[0]*Math.sign(centre[0]),outward[2])<-.5*mag(outward);
      if((dot(normal,toward)<0)!==interior)tri.reverse();
-     facets.add(part.part.name+' · облицовка',...tri.map(p=>new Vector3(...p)));
-     positions.push(...tri.flat());
+     emit(part.part.name+' · облицовка',tri);
     }
    }
    return;
@@ -91,8 +101,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip,insid
     const sillTop=data.dimensions?.porchDepth&&Math.abs(normal[1])>.999*mag(normal)&&
      patch.every(p=>Math.abs(p[1]-part.bounds[1][1])<1e-6)&&part.bounds[1][0]<1e-5;
     if(sillTop?normal[1]>0:dot(normal,n)<0)tri.reverse();
-    facets.add(kind,...tri.map(p=>new Vector3(...p)));
-    positions.push(...tri.flat());
+    emit(kind,tri);
    }
   }
  }
@@ -119,8 +128,7 @@ export function fitRevealPanels(entry,members,rails,fillings,subtract,clip,insid
   }
   for(const face of faces)for(let i=2;i<face.length;i++){
    const tri=[face[0],face[i-1],face[i]];
-   facets.add(panel.kind,...tri.map(p=>new Vector3(...p)));
-   positions.push(...tri.flat());
+   emit(panel.kind,tri);
   }
  }
  }

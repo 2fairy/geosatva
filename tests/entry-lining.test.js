@@ -59,3 +59,38 @@ for(const lift of [.403,.7])test('HD6 inner cassettes share every cut vertex wit
  }
  assert.equal(missing.size,0,'unmatched cut nodes');
 });
+
+test('veneer runs up both sides of vertical panels and keeps the same scale on returns',()=>{
+ for(const tri of [[0,0,0, 1,0,0, 0,1,0],[0,0,0, 0,0,1, 0,1,0]]){
+  const g=liningGeometry(tri),uv=g.attributes.uv;
+  assert.ok(Math.abs(uv.getX(2)-uv.getX(0)-.8)<1e-6);
+  assert.ok(Math.abs(uv.getY(2)-uv.getY(0))<1e-6);
+  assert.ok(Math.abs(Math.abs(uv.getY(1)-uv.getY(0))-.8)<1e-6);
+  g.dispose();
+ }
+});
+
+// Sub-micrometre clipping scraps used to produce 28 flat or needle-like
+// triangles on the two reveals and their decorative seams after baking.
+test('fitted HD6 reveals do not emit sub-micrometre clipping remnants',async()=>{
+ const {withOpening}=await import('../src/opening-model.js');
+ const {MeshStandardMaterial,Vector3,Triangle}=await import('three');
+ const c=makeDesign('hd6','hexa'),m=buildFrame(c),mat=new MeshStandardMaterial();
+ const e=buildEntry(deckPlan(m),c.accessories,{trim:mat,innerTrim:mat,skin:mat,steel:mat,entryProfile:mat},m.faces,m);
+ const o=withOpening(m,e).opening;
+ assert.ok(o?.reference);
+ const view=e.userData.shellMeshes.find(node=>node!==e.userData.canopyMesh);
+ assert.ok(view.children.length>=2);
+ const pts=[new Vector3(),new Vector3(),new Vector3()],tri=new Triangle(...pts);
+ const small=[];
+ view.traverse(node=>{
+  const p=node.geometry.attributes.position;
+  for(let i=0;i<p.count;i+=3){
+   pts.forEach((v,j)=>v.fromBufferAttribute(p,i+j));
+   const span=Math.max(...pts.map((v,k)=>v.distanceTo(pts.at(k-1))));
+   if(!span||2*tri.getArea()/span<1e-6)small.push(i/3);
+  }
+ });
+ mat.dispose();
+ assert.deepEqual(small,[]);
+});

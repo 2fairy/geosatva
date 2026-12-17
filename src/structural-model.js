@@ -1,9 +1,50 @@
 import {dist,sub,dot,cross,mag,unit} from './geometry.js';
 // Node merging is by Euclidean distance in metres, not rounded bucket identity.
 const eps=1e-6;
+
+// Index the first end of each member once. Either direction and any
+// subsegment of a polygon edge can carry load, so vertex IDs alone cannot
+// determine the match. Always confirm both ends with the original test.
+function boundaryLookup(nodes,members){
+ const sorted=members.map((r,i)=>({i,a:nodes[r.a],b:nodes[r.b]})).sort((r,s)=>r.a[0]-s.a[0]);
+ return polygon=>{
+  const found=new Set();
+  for(let i=0;i<polygon.length;i++){
+   const p=polygon[i],q=polygon[(i+1)%polygon.length],d=sub(q,p),l=mag(d);
+   if(l<eps)continue;
+   const u=unit(d);
+   // Allow both axial overrun and perpendicular offset in the broad phase.
+   const lo=p.map((v,k)=>Math.min(v,q[k])-2*eps),hi=p.map((v,k)=>Math.max(v,q[k])+2*eps);
+   let start=0,end=sorted.length;
+   while(start<end){
+    const mid=(start+end)>>>1;
+    if(sorted[mid].a[0]<lo[0])start=mid+1;else end=mid;
+   }
+   const onEdge=v=>{
+    if(v[0]<lo[0]||v[0]>hi[0]||v[1]<lo[1]||v[1]>hi[1]||v[2]<lo[2]||v[2]>hi[2])return false;
+    const delta=sub(v,p),t=dot(delta,u);
+    return t>=-eps&&t<=l+eps&&mag(cross(delta,u))<=eps;
+   };
+   for(let j=start;j<sorted.length&&sorted[j].a[0]<=hi[0];j++){
+    const r=sorted[j];
+    if(onEdge(r.a)&&onEdge(r.b))found.add(r.i);
+   }
+  }
+  // Preserve the original filter order for every floating-point sum.
+  return [...found].sort((a,b)=>a-b).map(i=>members[i]);
+ };
+}
+
 export function structuralModel(m,config={}){
  const nodes=[],members=[],issues=[];
- const node=p=>{let i=nodes.findIndex(q=>dist(p,q)<=eps);if(i<0){i=nodes.length;nodes.push([...p])}return i};
+ const node=p=>{
+  for(let i=0;i<nodes.length;i++){
+   const q=nodes[i];
+   if(Math.abs(p[0]-q[0])>eps||Math.abs(p[1]-q[1])>eps||Math.abs(p[2]-q[2])>eps)continue;
+   if(dist(p,q)<=eps)return i;
+  }
+  nodes.push([...p]);return nodes.length-1;
+ };
  if(m.strictPanels?.complete===false)issues.push('open-shell');
  const rails=m.rails?.rails??[];
  if(!rails.length)issues.push('no-members');
@@ -22,15 +63,11 @@ export function structuralModel(m,config={}){
  }
  // Face loads go to boundary members by length. This is a declared tributary
  // approximation, not an FE shell or an assumed structural diaphragm.
+ const findBoundary=boundaryLookup(nodes,members);
  for(const f of m.faces){
   if(f.bottom)continue;
   let area=0;for(let i=2;i<f.p.length;i++)area+=mag(cross(sub(f.p[i-1],f.p[0]),sub(f.p[i],f.p[0])))/2;
-  const boundary=members.filter(r=>{
-   const a=nodes[r.a],b=nodes[r.b];
-   return f.p.some((p,i)=>{const q=f.p[(i+1)%f.p.length],d=sub(q,p),l=mag(d);if(l<eps)return false;const u=unit(d);
-    return [a,b].every(v=>{const t=dot(sub(v,p),u);return t>=-eps&&t<=l+eps&&mag(cross(sub(v,p),u))<=eps});
-   });
-  });
+  const boundary=findBoundary(f.p);
   const length=boundary.reduce((s,r)=>s+dist(nodes[r.a],nodes[r.b]),0);
   if(!(length>eps)){issues.push('load-path');continue}
   for(const r of boundary){const fraction=dist(nodes[r.a],nodes[r.b])/length;

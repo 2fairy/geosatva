@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {add,sub,dot,cross,unit} from './geometry.js';
 
 const labels=['левая стойка','правая стойка',null,'перемычка','правый скос','левый скос'];

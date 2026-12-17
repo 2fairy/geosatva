@@ -1,5 +1,5 @@
 import {portalStrips} from './portal-rails.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 
 // Walk the real base polygon clockwise, starting on its front facade.
 export function perimeter(plan){
@@ -131,6 +131,13 @@ export function reveals(faces,cut){
  return segments;
 }
 
+// The shortest altitude of a rendered triangle must exceed one micron.
+// Use the positions rounded for the preview, never the nominal stock.
+export function previewTriangle(triangle){
+ const {a,b,c}=triangle;
+ return 2*triangle.getArea()>1e-6*Math.max(a.distanceTo(b),b.distanceTo(c),c.distanceTo(a));
+}
+
 // Keep the original buffers for moving or removing the entrance. Carry UVs, colours and pick IDs through every split.
 export function cutMesh(obj,cut){
  const data=obj.userData;
@@ -147,8 +154,18 @@ export function cutMesh(obj,cut){
  const out=attrs.map(()=>[]),picked=[],affected=new Set();
  const {local,planes}=cut;
  const vertex=i=>local([pos.getX(i),pos.getY(i),pos.getZ(i)]);
+ // Splits can leave two numerically different points on the same panel edge.
+ // Test the actual Float32 positions before emitting either a triangle or its pick ID.
+ const offsetXYZ=attrs.slice(0,attrs.findIndex(([name])=>name==='position'))
+  .reduce((offset,[,a])=>offset+a.itemSize,3);
+ const tri=new T.Triangle();
+ const rounded=(point,v)=>point.set(Math.fround(v[offsetXYZ]),Math.fround(v[offsetXYZ+1]),Math.fround(v[offsetXYZ+2]));
  const polyOut=(poly,i)=>{
+  rounded(tri.a,poly[0]);
   for(let k=1;k+1<poly.length;k++){
+   rounded(tri.b,poly[k]);
+   rounded(tri.c,poly[k+1]);
+   if(!previewTriangle(tri))continue;
    for(const v of [poly[0],poly[k],poly[k+1]]){
     let offset=3;
     for(let n=0;n<attrs.length;n++){

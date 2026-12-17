@@ -16,8 +16,8 @@ function solid(b){
 }
 export class Stage{
  constructor(canvas,select,move,textureFactory=timber){
- this.select=select;this.move=move;this.c=canvas;this.r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});this.r.setPixelRatio(Math.min(devicePixelRatio,2));this.r.shadowMap.enabled=true;this.r.shadowMap.type=T.PCFSoftShadowMap;
- this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(36,1,.04,180);this.controls=new OrbitControls(this.cam,canvas);this.controls.enablePan=false;this.controls.maxPolarAngle=Math.PI*.495;this.controls.minDistance=.5;this.controls.maxDistance=60;this.controls.addEventListener('change',()=>this.draw());this.mode='frame';
+ this.select=select;this.move=move;this.c=canvas;this.r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});this.r.setPixelRatio(Math.min(devicePixelRatio,this.orbitChanged?1:2));this.r.shadowMap.enabled=true;this.r.shadowMap.type=T.PCFSoftShadowMap;
+ this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(36,1,.04,180);this.controls=new OrbitControls(this.cam,canvas);this.controls.enablePan=false;this.controls.maxPolarAngle=Math.PI*.495;this.controls.minDistance=.5;this.controls.maxDistance=60;this.controls.addEventListener('change',()=>this.orbitChanged?this.orbitChanged():this.draw());this.mode='frame';
  this.sky=new T.HemisphereLight(0xfff6e1,0xa0b9ac,2.0);this.scene.add(this.sky);const sun=this.sun=new T.DirectionalLight(0xffe6c6,2.4);sun.position.set(-5,12,8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,far:45});sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;this.scene.add(sun);
  const grid=this.grid=new T.GridHelper(40,80,0x829589,0x829589);grid.position.y=-.018;grid.material.transparent=true;grid.material.opacity=.19;this.scene.add(grid);
  const sh=this.shadowGround=new T.Mesh(new T.PlaneGeometry(60,60),new T.ShadowMaterial({opacity:.22}));sh.rotation.x=-Math.PI/2;sh.position.y=-.021;sh.receiveShadow=true;this.scene.add(sh);

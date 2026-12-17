@@ -1,7 +1,7 @@
 import {paneDepth} from './window-section.js';
 import {hd6Canopy,hd6Portal,hd6Windows,referenceEntrance} from './entry-hd6.js';
 import {panelSet} from './entry-panels.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 import {deckDrop,stairProfile,addRamp} from './terrace-descent.js';
 export {deckDrop,stairProfile} from './terrace-descent.js';
 import {deckGround,deckTop} from './deck.js';

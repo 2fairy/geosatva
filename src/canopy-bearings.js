@@ -1,4 +1,4 @@
-import {Vector3,Triangle,Matrix3} from 'three';
+import {Vector3,Triangle,Matrix3} from './three-runtime.js';
 // A wall plate has to fit in the wedge bounded by the facade and soffit.
 // Find the shared offset point at each roof node before mitring adjacent stock.
 export function canopyBearings(roof,wall,thickness,stock){

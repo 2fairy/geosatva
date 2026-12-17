@@ -1,7 +1,7 @@
 import {canopyBearings} from './canopy-bearings.js';
 import {defaultCanopyWidth,entryDimensions} from './accessory-state.js';
 import {panelSet} from './entry-panels.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 
 // Trace a projected fold across the same triangle fans as the cladding.
 // Barycentric coordinates vary linearly along the fold, including at seams.

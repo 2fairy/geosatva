@@ -21,12 +21,23 @@ for(const [system,position,leaf] of [['hexa',0,'wood'],['tria',25,'round'],['zom
   assert.equal(!!data.swing,leaf!=='open');
   if(hd6)assert.ok(data.reference&&data.dimensions.sidelightWidth>0);
   const clear=walkBounds(model,1.62);
-  const can=walkPassage({model,drawnFrame,plans,entryPreview},1.62,clear,walkBounds);
+  const stage={model,drawnFrame,plans,entryPreview};
+  const can=walkPassage(stage,1.62,clear,walkBounds);
   function at(dx,dz,check=can){
    const p=entryPreview.localToWorld(new Vector3(x+dx,0,z+dz));
    return check(p.x,p.z);
   }
   assert.ok(Array.from({length:50},(_,i)=>at(0,-i*.05,clear)).includes(false));
+  // The cut belongs to the actual frame, even when the preview is hidden.
+  // Neither a closed door nor site objects may block this mode.
+  const frame={walkKind:'frame',drawnFrame,clearing:{setting:{blocked:()=>true}}};
+  for(const entry of [entryPreview,null]){
+   const open=walkPassage({...frame,entryPreview:entry},1.62,clear,walkBounds);
+   for(let i=-45;i<=100;i++)assert.ok(at(0,i*.05,open),'frame exit '+i*.05);
+   for(let i=100;i>=-45;i--)assert.ok(at(0,i*.05,open),'frame return '+i*.05);
+   assert.ok(Array.from({length:100},(_,i)=>at(1.6,-i*.05,open)).includes(false));
+   assert.ok(!at(0,120,open));
+  }
   if(data.swing){
    assert.ok(!at(0,0));
    data.swing.angle=Math.PI/4;
@@ -45,5 +56,9 @@ for(const [system,position,leaf] of [['hexa',0,'wood'],['tria',25,'round'],['zom
   if(data.dimensions.sidelightWidth)assert.ok(!at((data.dimensions.width+data.dimensions.sidelightWidth)/2,0));
   assert.ok(Array.from({length:100},(_,i)=>at(1.6,-i*.05)).includes(false));
   assert.ok(!at(0,120));
+  let probes=0;
+  stage.clearing={setting:{blocked(){probes++;return true}}};
+  assert.ok(!at(width/2,0));assert.equal(probes,0);
+  assert.ok(!at(0,4));assert.equal(probes,1);
  });
 }

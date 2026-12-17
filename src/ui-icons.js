@@ -1,4 +1,10 @@
 const paths = {
+  camera:'<rect x="2" y="6" width="20" height="15" rx="3"/><path d="m7 6 2-3h6l2 3"/><circle cx="12" cy="13" r="4"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
+  next:'<path d="m9 5 7 7-7 7"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',
+  shuffle:'<path d="M3 6h2c5 0 7 12 12 12h4m-3-3 3 3-3 3M3 18h2c2.4 0 3.8-2.2 4.7-3.5M14 9c1.2-2 2-3 4-3h3m-3-3 3 3-3 3"/>',
+  plan:'<path d="M10 21H3V3h18v18h-5M3 11h7V3m5 8h6"/>',
   door: '<path d="M3 21h18M6 21V3h12v18M6 3l8 3v15M11 13h.1"/>',
   chair:'<path d="M5 10V6q0-3 3-3h8q3 0 3 3v4M5 18v3m14-3v3M5 10a2 2 0 0 0-2 2v4q0 2 2 2h14q2 0 2-2v-4a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-2-2Z"/>',
   growLeft: '<path d="M20 12H4m7-7-7 7 7 7"/>',
@@ -41,6 +47,9 @@ const paths = {
   ruler: '<path d="M2 15 15 2l7 7L9 22ZM6 11l3 3m0-6 2 2m1-5 3 3"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M3 16v2q0 3 3 3h12q3 0 3-3v-2"/>',
 };
-for (const el of document.querySelectorAll('[data-icon]')) {
-  el.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + paths[el.dataset.icon] + '</svg>');
+export function icon(name){
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>';
+}
+if(typeof document!=='undefined')for (const el of document.querySelectorAll('[data-icon]')) {
+  el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
 }

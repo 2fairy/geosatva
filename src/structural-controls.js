@@ -1,3 +1,4 @@
+import {structuralDiagram} from './structural-diagram.js';
 import {structuralSettings,structuralRanges} from './structural-settings.js';
 import {structuralModel} from './structural-model.js';
 export function initStructural({host,getConfig,commit,applyDepth,tr}){
@@ -16,11 +17,25 @@ export function initStructural({host,getConfig,commit,applyDepth,tr}){
    commit(()=>{getConfig().engineering={...structuralSettings(getConfig().engineering),[key]:input.valueAsNumber}})};
   label.append(text,input);$('.structural-inputs').append(label);
  }
+ const diagram=structuralDiagram(host,tr);
+ let points;
  let worker=null,timer=null,timeout=null,lastModel=null,lastKey='',latest=null,version=0;
- function stop(){clearTimeout(timer);clearTimeout(timeout);worker?.terminate();worker=null;version++}
+ // Bind a PDF request to this calculation. A different frame must never
+ // supply its results to an export of the previous geometry.
+ let pending,settle;
+ function stop(){
+  settle?.(null);pending=settle=null;
+  diagram(null);points=null;clearTimeout(timer);clearTimeout(timeout);worker?.terminate();worker=null;version++;
+ }
+ function snapshot(){
+  return latest?{result:structuredClone(latest),settings:structuralSettings(getConfig().engineering)}:null;
+ }
+ function report(){
+  return pending?pending.then(value=>value&&structuredClone(value)):snapshot();
+ }
  function labels(){
   const settings=structuralSettings(getConfig().engineering);$('[data-auto]').checked=settings.auto;
-  $('[data-title]').textContent=t('Расчёт и подбор бруса','Analysis and timber sizing');
+  $('[data-title]').textContent=t('Физика каркаса','Frame mechanics');
   $('[data-auto-label]').textContent=t('Автоподбор бруса оболочки','Automatic shell timber sizing');
   $('[data-input-title]').textContent=t('Расчётный сценарий','Design scenario');
   $('[data-input-note]').textContent=t('Эскизные значения, не район строительства. Нагрузки уже расчётные; это не нормативные сочетания. По умолчанию: справочная C24, сопротивления × 0,6 / 1,3.','Concept values, not site data. Loads are design envelopes, not code combinations. Defaults: C24 reference resistances × 0.6 / 1.3.');
@@ -43,12 +58,13 @@ export function initStructural({host,getConfig,commit,applyDepth,tr}){
    next?t('Подбор оболочки: ','Shell sizing: ')+n(getConfig().stock.width,0)+' × '+n(next.depth,0)+t(' мм',' mm'):
     t('Сечение не подобрано. Нужны более широкие рейки, меньшие пролёты или связи.','No section found. Increase width, shorten spans or add bracing.');
   const extra=result.extras;
-  $('[data-scope]').textContent=t('Предварительно · идеальные жёсткие узлы.','Preliminary · ideal rigid joints.')+(extra?t(' Проём/козырёк не включены; автоматическое применение отключено.',' Opening/canopy excluded; automatic application disabled.'):'');
+  $('[data-scope]').textContent=t('Исходная оболочка с жёсткими узлами. Несущая способность дома не подтверждена.','Uncut shell with rigid joints. Building capacity is unverified.')+(extra?t(' Вход и козырёк исключены. Автоприменение отключено.',' Opening/canopy excluded; automatic application disabled.'):'');
   $('[data-metrics]').replaceChildren();
+  diagram(r,points);
   if(r.ok){
-   const labels=[['Текущее сечение','Current section',n(r.width,0)+' × '+n(r.depth,0)+' мм'],['Индекс проверки · порог 1','Screening index · limit 1',n(r.utilisation,2)],['Перемещение каркаса','Frame displacement',n(r.maxDisplacement*1000)+' мм'],['Отрыв на опоре','Support uplift',n(r.maxUplift/1000,2)+' кН'],['Момент в рейках, до','Member moment, up to',n(r.maxMoment/1000,2)+' кН·м']];
+   const labels=[['Узлы / рейки / опоры','Nodes / members / supports',[points.length,r.loadsSummary[0].members.length,r.loadsSummary[0].reactions.length].join(' / ')],['Текущее сечение','Current section',n(r.width,0)+' × '+n(r.depth,0)+' мм'],['Индекс проверки · порог 1','Screening index · limit 1',n(r.utilisation,2)],['Перемещение каркаса','Frame displacement',n(r.maxDisplacement*1000)+' мм'],['Отрыв на опоре','Support uplift',n(r.maxUplift/1000,2)+' кН'],['Момент в рейках, до','Member moment, up to',n(r.maxMoment/1000,2)+' кН·м']];
    for(const [ru,en,value] of labels){const row=document.createElement('div');row.className='row';const a=document.createElement('span'),b=document.createElement('span');a.textContent=t(ru,en);b.textContent=value;row.append(a,b);$('[data-metrics]').append(row)}
-   if(result.pinned?.mechanisms){const warning=document.createElement('small');warning.className='notice';warning.textContent=t('При шарнирных узлах схема подвижна. Нужны связи или подтверждённая жёсткость соединений.','With pinned joints the frame has mechanisms. Bracing or verified joint stiffness is needed.');$('[data-metrics]').append(warning)}
+   if(result.pinned?.mechanisms){const warning=document.createElement('small');warning.className='notice';warning.textContent=t('Шарнирная схема подвижна. Механизмов — '+result.pinned.mechanisms+'. Нужны связи или подтверждённая жёсткость соединений.','With pinned joints the frame has mechanisms. Bracing or verified joint stiffness is needed.');$('[data-metrics]').append(warning)}
    const kinds={stress:['напряжения','stress'],shear:['сдвиг/кручение','shear/torsion'],euler:['устойчивость рейки','member buckling'],deflection:['прогиб рейки','member deflection'],drift:['перемещение каркаса','frame displacement']};
    if(r.worst){const line=document.createElement('small');line.textContent=t('Ограничивает: ','Governing check: ')+t(...(kinds[r.worst.kind]??['расчёт','analysis']))+(r.worst.index!=null?' · № '+(r.worst.index+1):'');$('[data-metrics]').append(line)}
    if(next&&next.depth>getConfig().stock.depth+.1&&!extra){$('[data-apply]').hidden=false;$('[data-apply]').textContent=t('Применить ','Apply ')+n(next.depth,0)+t(' мм',' mm')}
@@ -61,17 +77,25 @@ export function initStructural({host,getConfig,commit,applyDepth,tr}){
   const config=getConfig(),key=JSON.stringify([config.engineering,config.stock,config.accessories]);
   if(model===lastModel&&key===lastKey){if(latest)show(latest);return}
   stop();lastModel=model;lastKey=key;latest=null;const token=version;
+  pending=new Promise(resolve=>{settle=resolve});
   $('[data-result]').textContent=t('Считаем нагрузки и подбираем сечение…','Calculating loads and sizing members…');$('[data-status]').textContent=t('Расчёт','Calculating');$('[data-apply]').hidden=true;$('[data-metrics]').replaceChildren();
   $('[data-scope]').textContent=t('Предварительный расчёт оболочки с жёсткими узлами.','Preliminary rigid-jointed shell analysis.');
   timer=setTimeout(()=>{
-   const snapshot=structuralModel(model,config),settings=structuralSettings(config.engineering);
+   const settings=structuralSettings(config.engineering);
+   let snapshot;
    const finish=result=>{
-    if(token!==version)return;clearTimeout(timeout);worker?.terminate();worker=null;
-    result.extras=snapshot.extras;show(result);
-    if(settings.auto&&!snapshot.extras&&result.recommended?.depth>config.stock.depth+.1){
+    if(token!==version||!settle)return;clearTimeout(timeout);worker?.terminate();worker=null;
+    if(snapshot)result.extras=snapshot.extras;
+    settle({result,settings});pending=settle=null;
+    show(result);
+    if(settings.auto&&snapshot&&!snapshot.extras&&result.recommended?.depth>config.stock.depth+.1){
      const depth=result.recommended.depth;queueMicrotask(()=>{if(token===version)applyDepth(depth)});
     }
    };
+   // A report may already be waiting before the worker and its timeout exist.
+   try{snapshot=structuralModel(model,config)}
+   catch{return finish({current:{ok:false,issues:['solver-error']},recommended:null})}
+   points=snapshot.nodes;
    if(snapshot.issues.length)return finish({current:{ok:false,issues:snapshot.issues},recommended:null});
    try{
     worker=new Worker(new URL('./structural-worker.js',import.meta.url),{type:'module'});
@@ -82,5 +106,5 @@ export function initStructural({host,getConfig,commit,applyDepth,tr}){
   },450);
  }
  window.addEventListener('pagehide',stop,{once:true});labels();
- return {update,stop,localize:labels,invalidate(){stop();lastModel=null;latest=null;$('[data-apply]').hidden=true;$('[data-result]').textContent=t('Ожидаем новую геометрию…','Waiting for updated geometry…');$('[data-metrics]').replaceChildren();},result:()=>latest,snapshot:()=>latest?{result:structuredClone(latest),settings:structuralSettings(getConfig().engineering)}:null};
+ return {update,stop,localize:()=>latest?show(latest):labels(),invalidate(){stop();lastModel=null;latest=null;$('[data-apply]').hidden=true;$('[data-result]').textContent=t('Ожидаем новую геометрию…','Waiting for updated geometry…');$('[data-metrics]').replaceChildren();},result:()=>latest,snapshot,report};
 }

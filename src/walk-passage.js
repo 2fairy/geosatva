@@ -1,11 +1,30 @@
+import {coverClear} from './space-canopy.js';
+
+const inBounds=(x,z)=>Math.abs(x)<=69&&Math.abs(z)<=69;
+
 // Use the same cut polygons as the built frame. Slicing the original envelope
 // leaves an invisible wall across the door, especially on inclined facades.
 export function walkPassage(stage,eye,clear,walkBounds){
  const {entryPreview,drawnFrame}=stage;
+ const frame=stage.walkKind==='frame';
+ if(frame&&stage.generatedHome?.canopy){
+  const plan=stage.generatedHome.study;
+  return (x,z)=>inBounds(x,z)&&coverClear(plan,x,z,true);
+ }
  const opening=drawnFrame?.opening,data=entryPreview?.userData;
- if(!opening||!data||(!data.swing&&data.leaf!=='open'))return clear;
+ if(!opening||!frame&&(!data||(!data.swing&&data.leaf!=='open'))){
+  const solid=clear??walkBounds(stage.model,eye);
+  return frame?(x,z)=>inBounds(x,z)&&solid(x,z):solid;
+ }
  const faces=drawnFrame.faces.slice();
  for(const skin of opening.skins)for(const p of skin)faces.push({p});
+ if(frame){
+  // Keep the portal timbers and the cut shell. No glazing or door leaf
+  // exists here, and the site is replaced by a level grid.
+  for(const part of opening.members)for(const p of part.surfaces)faces.push({p});
+  const fixed=walkBounds({faces,postStudy:drawnFrame.postStudy},eye);
+  return (x,z)=>inBounds(x,z)&&fixed(x,z);
+ }
  // Fixed fillings are in world coordinates. The moving leaf is handled
  // independently so that opening the door needs no rebuild of the house.
  const moving=new Set(data.swing?.parts);
@@ -17,7 +36,8 @@ export function walkPassage(stage,eye,clear,walkBounds){
  const {swing,cut}=data;
  return (x,z)=>{
   // The clearing plane is 140 metres across and centred on the origin.
-  if(Math.abs(x)>69||Math.abs(z)>69||stage.clearing?.setting?.blocked(x,z)||!fixed(x,z))return false;
+  // Reject the shell before querying every lamp and cabin on the site.
+  if(!inBounds(x,z)||!fixed(x,z)||stage.clearing?.setting?.blocked(x,z))return false;
   if(!swing)return true;
   const [u,,v]=cut.local([x,0,z]);
   const {pivot,width,angle}=swing;

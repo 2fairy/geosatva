@@ -1,4 +1,4 @@
-# Convex profiles in Sculta coordinates (Z up). Bake each part separately.
+# Profiles in Sculta coordinates (Z up). Bake each part separately.
 stock = box(1,1,1) | bevel(all,0.06,segs=2)
 upholstery = box(1,1,1) | bevel(all,0.155,segs=5)
 barrel = cyl(1,1,segs=32) | bevel(top_rim,0.06,segs=3) | bevel(bottom_rim,0.06,segs=3)
@@ -7,3 +7,27 @@ table = cyl(1,1,segs=64) | bevel(top_rim,0.035,segs=3) | bevel(bottom_rim,0.035,
 # Small instanced meadow details without bevels
 stem = box(1,1,1)
 floret = cyl(1,1,segs=6)
+# Five-sided blank for the two clipped outside plinth lids.
+cornerBlank = cyl(1,1,segs=5)
+# Triangular sheet blank for the five fitted slopes over the HD6 portal.
+canopyBlank = cyl(1,1,segs=3)
+
+# Six-sided sectional cushions and round-ended plywood trim. Plan changes
+# only the corner positions and lengths of their flat sections.
+seatPad = cyl(1,1,segs=6) | bevel(all,0.12,segs=5)
+capsuleRim = cyl(1,1,segs=48)
+
+# Small heads and clips on the moving nursery racks.
+rivet = cyl(1,1,segs=12)
+
+# Turned stoneware. The final ring closes the soil below the inner rim.
+planter = revolve([(0.712,-0.5),(0.762,-0.486),(0.76,-0.44),(0.82,-0.42),(0.947,0.365),(0.960,0.382),(0.98,0.387),(1,0.403),(1,0.488),(0.979,0.5),(0.875,0.5),(0.867,0.493),(0.867,0.4725)],segs=32)
+
+# Spun flask, knurled stopper and reusable camp cup. Recesses in
+# these profiles end at the contact plane, not in an open mesh.
+flask = revolve([(0.875,-0.5),(0.96,-0.49),(1,-0.466),(1,0.294),(0.982,0.312),(0.71,0.385),(0.65,0.399),(0.65,0.476),(0.67,0.492),(0.66,0.5),(0.56,0.5),(0.555,0.46)],segs=24)
+stopper = revolve([(0.95,-0.5),(1,-0.47),(1,-0.36),(0.975,-0.34),(0.975,-0.27),(1,-0.25),(1,0.35),(0.961,0.47),(0.90,0.5),(0.85,0.5),(0.84,0.466)],segs=24)
+tumbler = revolve([(0.761,-0.5),(0.79,-0.473),(0.808,-0.399),(0.978,0.45),(1,0.466),(1,0.492),(0.993,0.5),(0.941,0.5),(0.94,0.434),(0.915,0.364)],segs=24)
+
+# Small spun jug with a flared lip and recessed inside, at the rest alcove.
+bathPitcher = revolve([(0.49,-0.5),(0.54,-0.495),(0.55,-0.47),(0.72,-0.437),(0.868,-0.387),(0.977,-0.316),(1,-0.223),(0.953,-0.146),(0.799,-0.058),(0.54,0.036),(0.43,0.107),(0.396,0.17),(0.401,0.274),(0.464,0.364),(0.588,0.433),(0.749,0.481),(0.757,0.495),(0.709,0.5),(0.549,0.45),(0.431,0.381),(0.368,0.292),(0.362,0.164),(0.384,0.119)],segs=32)

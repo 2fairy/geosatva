@@ -27,6 +27,15 @@ test('progressive forest preserves all stems on a walk, swaps LOD and cancels pe
  const forest=new QualityForest(stage);
  stage.draw();
  assert.equal(forest.complete,false);
+ const before=forest.queue.length;
+ stage.gardenMotion=true;
+ for(let i=0;i<3;i++){
+  const [id,job]=jobs.entries().next().value;jobs.delete(id);job();
+  stage.draw();
+  assert.equal(forest.queue.length,before,'building trees blocked the travelling cassette');
+  assert.equal(jobs.size,1,'queued duplicate forest work');
+ }
+ stage.gardenMotion=false;
  for(let i=0;i<20&&jobs.size;i++){
   const [id,job]=jobs.entries().next().value;jobs.delete(id);job();
  }

@@ -1,5 +1,5 @@
 import {facadeProfile} from './facade-profile.js';
-import * as T from 'three';
+import * as T from './three-runtime.js';
 
 // All coordinates are in the door's local frame, in metres.
 export function panelSet(material,vertical=false){

@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './three-runtime.js';
 
 // Visual section in metres, measured along each panel's own normal.
 export const paneDepth=.024;

@@ -1,6 +1,6 @@
 import {detailEntrance} from './model-details.js';
 import {settingPlan} from './setting-plan.js';
-import {cassetteProfile,liningGeometry} from './entry-lining.js';
+import {cassetteProfile,liningGeometry,veneerAxes} from './entry-lining.js';
 import {liningFaces} from './panel-lining.js';
 import {windowSection,paneTriangles} from './window-section.js';
 import {zomeSkin} from './zome-skin.js';
@@ -14,12 +14,13 @@ import {railProblem} from './joint-focus.js';
 import {enterInterior} from './interior-view.js';
 import * as T from 'three';
 import {waterOverlay} from './water-view.js';
+import {RenderBudget,renderPreference,setRenderPreference,renderRatio} from './render-budget.js';
 import {makeClearing,lightScene} from './clearing.js';
 import {facadeProfile} from './facade-profile.js';
 import {softwood,cladding} from './exterior-materials.js';
 import {buildFurniture} from './furniture-preview.js';
 import {contains,deckPlan,deckMaterials,deckGround} from './deck.js';
-import {cutMesh,locateEntry} from './entry-cut.js';
+import {cutMesh,locateEntry,previewTriangle} from './entry-cut.js';
 import {buildEntry} from './entry-preview.js';
 import {Stage} from './scene.js';
 import {scaleBlocks} from './scale-blocks.js';
@@ -81,6 +82,31 @@ export function trackOverview({wide,home,distance},target,eye){
  eye.add(target);
 }
 export class ExteriorStage extends Stage{
+ orbitChanged(){
+  // Trackpad and pointer events can outnumber visible frames several times.
+  if(!this.orbitFrame)this.orbitFrame=requestAnimationFrame(()=>{this.orbitFrame=0;this.draw()});
+ }
+ setGraphics(value){
+  this.graphics.select(setRenderPreference(value));
+  this.renderTier=this.graphics.tier;
+  this.r.shadowMap.needsUpdate=true;
+  this.spaceScene?.invalidate();
+  this.draw();
+ }
+ viewport(kind,camera){
+  if(!this.graphics||this.snapshotActive||this.exportingFrame)return;
+  camera.updateMatrixWorld();
+  const g=this.graphics;
+  if(document.hidden)g.reset();
+  else if(g.kind!==kind||this.lastCamera!==camera||!this.lastPose.equals(camera.matrixWorld)||this.lastZoom!==camera.zoom){
+   this.renderTier=g.frame(kind,performance.now());
+   this.lastCamera=camera;this.lastZoom=camera.zoom;
+   this.lastPose.copy(camera.matrixWorld);
+  }
+  const size=this.r.getSize(this.bufferSize);
+  const ratio=renderRatio(size.x,size.y,devicePixelRatio,this.renderTier,kind);
+  if(this.r.getPixelRatio()!==ratio)this.r.setPixelRatio(ratio);
+ }
  async setRealistic(on){
   this.qualityDisabled=!on;
   if(!on){
@@ -90,6 +116,10 @@ export class ExteriorStage extends Stage{
   const {QualityMode}=await import('./quality-mode.js');
   if(this.qualityDisabled||this.qualityMode||(!this.filled&&!this.r.isWebGLRenderer))return;
   const mode=await QualityMode.create(this);
+  if(!mode){
+   if(!this.qualityDisabled&&!this.qualityMode)return this.setRealistic(true);
+   return;
+  }
   this.qualityMode=mode;
   try{this.draw()}catch(error){this.qualityMode=null;mode.dispose();this.draw();throw error}
  }
@@ -97,6 +127,8 @@ export class ExteriorStage extends Stage{
  this.wood.forEach((m,i)=>{m.roughness=.76;m.color.setHex([0xe6ded3,0xd6cbbd,0xebe0d5,0xddd1c4][i])});
  this.activeWood=this.wood.map((m,i)=>{const c=m.clone();c.color.setHex([0xffffff,0xf4e4d5,0xfff5e6,0xf9f0e8][i]);return c});
  this.timeOfDay='day';
+ this.graphics=new RenderBudget(renderPreference());this.renderTier=this.graphics.tier;
+ this.lastPose=new T.Matrix4();this.bufferSize=new T.Vector2();
  this.jointOutline=new T.LineBasicMaterial({color:0x533116});
  this.selectedAxis=new T.LineBasicMaterial({color:0xffe366,depthTest:false});
  this.contactMaterial=new T.MeshBasicMaterial({color:0x59deff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
@@ -144,20 +176,29 @@ export class ExteriorStage extends Stage{
  this.trim=new T.MeshStandardMaterial({color:0x24272a,roughness:.6});
  this.realism=new RealismLayer(this);
  }
- startInterior(pad,furnished=false){
-  if(!this.filled||!this.model||this.walk)return;
+ startInterior(pad,kind=this.filled?'dome':'frame',roomWalk){
+  if(!this.model||this.walk)return;
+  const furnished=kind==='reference';
+  if(furnished&&!roomWalk)return;
   this.endPortPick();
   this.r.localClippingEnabled=false;
   this.enteringWalk=true;
-  try{this.walk=enterInterior(this,pad,furnished)}finally{this.enteringWalk=false}
+  this.referenceRoom=furnished;
+  this.walkKind=kind;
+  try{
+   this.homeDirty=false;this.syncGenerated?.();
+   this.generatedHome?.display();
+   this.walk=enterInterior(this,pad,furnished,roomWalk);
+  }finally{this.enteringWalk=false}
   this.onInterior?.(true);
  }
  exitInterior(){
   if(!this.walk)return;
-  const walk=this.walk;this.walk=null;
+  const walk=this.walk;this.walk=null;this.referenceRoom=false;
   this.r.localClippingEnabled=!!this.cutaway;
   walk.dispose();
-  this.onInterior?.(false);this.draw();
+  this.walkKind=null;this.homeDirty=true;
+  this.onInterior?.(false,walk.kind);this.draw();
  }
  setCutaway(on){
  this.exitInterior();
@@ -204,6 +245,11 @@ export class ExteriorStage extends Stage{
   this.timeOfDay=['day','evening','night'].includes(key)?key:'day';
   this.syncLandscape();
  }
+ prepareSite(){
+  if(this.timeOfDay===this.clearingKey)return;
+  if(this.loading?.key!==this.timeOfDay)this.landscapeReady=this.loadLandscape(this.timeOfDay);
+  return this.landscapeReady;
+ }
  async loadLandscape(key){
   const request=this.loading={key};
   this.onLighting?.('loading',key);
@@ -234,8 +280,8 @@ export class ExteriorStage extends Stage{
  }
  syncLandscape(){
   if(!this.cam)return;
-  if(this.filled&&this.timeOfDay!==this.loading?.key){
-   if(this.timeOfDay!==this.clearingKey)this.loadLandscape(this.timeOfDay);
+  if(this.filled&&(!this.planning||this.previewingSite)&&this.timeOfDay!==this.loading?.key){
+   if(this.timeOfDay!==this.clearingKey)this.prepareSite();
    else if(this.loading){
     this.loading=null;
     this.onLighting?.('ready',this.clearingKey);
@@ -310,7 +356,7 @@ export class ExteriorStage extends Stage{
   const initialView=refit&&Math.abs(this.controls.getPolarAngle()-this.initialPolar)<.001&&
     Math.abs(this.controls.getAzimuthalAngle()-this.initialAzimuth)<.001;
   if(this.qualityMode&&this.filled!==on){this.qualityMode.dispose();this.qualityMode=null}
-  this.filled=on;
+  this.filled=on;this.homeDirty=true;
   this.syncDeck();
   this.applyEntry();
   for(const mat of this.fills){mat.colorWrite=on;mat.depthWrite=on&&!mat.transparent}
@@ -373,9 +419,19 @@ export class ExteriorStage extends Stage{
    if(o.userData.frameIndex==null)return;
    const q=m.opening.members[-1-o.userData.frameIndex];
    if(!q?.length||q.portalSide!=null)return;
-   const inv=o.matrixWorld.clone().invert(),b=buffer();
-   for(const face of q.surfaces)for(let i=2;i<face.length;i++)for(const p of [face[0],face[i-1],face[i]]){
-    const t=v(p).applyMatrix4(inv);b.positions.push(t.x,t.y,t.z);b.uv.push(t.z,t.x+t.y);
+   const inv=o.matrixWorld.clone().invert(),b=buffer(),tri=new T.Triangle();
+   // Intersecting cuts can leave sub-micron slivers in the polygon fan.
+   // Test the actual Float32 preview, keeping the timber surfaces and IDs intact.
+   for(const face of q.surfaces){
+    const points=face.map(p=>{
+     const t=v(p).applyMatrix4(inv);
+     return t.set(Math.fround(t.x),Math.fround(t.y),Math.fround(t.z));
+    });
+    for(let i=2;i<points.length;i++){
+     const a=points[0],u=points[i-1],w=points[i];
+     if(!previewTriangle(tri.set(a,u,w)))continue;
+     for(const t of [a,u,w]){b.positions.push(t.x,t.y,t.z);b.uv.push(t.z,t.x+t.y)}
+    }
    }
    const old=o.geometry;o.geometry=geometry(b);old.dispose();
   });
@@ -435,7 +491,7 @@ export class ExteriorStage extends Stage{
  this.buildPanels(glazing);
  }
  setGlazing(glazing){
-  this.exitInterior();
+  if(this.walkKind!=='frame')this.exitInterior();
  this.replacePanels(glazing);
  this.applyEntry();
  this.r.shadowMap.needsUpdate=true;
@@ -445,7 +501,10 @@ export class ExteriorStage extends Stage{
  const {model:m,group:g,selected}=this;
  this.panelEntry=this.entryPreview;
  this.entryCells=this.entryPreview?.userData.entryCells??new Set();
- this.requestedGlazing=glazing;
+ this.requestedGlazing=glazing;this.homeDirty=true;
+ // Keep hand-picked cells authoritative, including an empty selection.
+ // Resolve generated glass only after syncDeck has placed the real door.
+ if(!glazing&&this.spaceGlazing)glazing=this.spaceGlazing();
  this.requestedGlassCells=new Set();
  this.glassCells=new Set();
  const interior=this.interior=new T.Group();
@@ -510,10 +569,11 @@ export class ExteriorStage extends Stage{
   if(seams)interior.add(seams);
   const points=[],insideUV=[];
   for(const f of lining)if(!this.glassCells.has(f.faceKey)){
-   const origin=v(f.p[0]),along=v(f.p[1]).sub(origin).normalize(),across=v(f.n).cross(along);
+   // Use one basis for the whole panel, regardless of polygon ordering.
+   const [along,across]=veneerAxes(v(f.n));
    for(let i=2;i<f.p.length;i++)for(const p of [f.p[0],f.p[i-1],f.p[i]]){
     points.push(...p);
-    const q=v(p).sub(origin);insideUV.push(q.dot(along)*.8,q.dot(across)*.8);
+    const q=v(p);insideUV.push(q.dot(along),q.dot(across));
    }
   }
   if(points.length){
@@ -666,14 +726,23 @@ export class ExteriorStage extends Stage{
  }
  capture(model){
   if(this.model!==model||this.r.getContext().isContextLost()||!this.c.width||!this.c.height)return null;
-  // Copy immediately after drawing, before WebGL releases its drawing buffer.
-  const visible=this.scaleGuide.group.visible;
-  this.scaleGuide.group.visible=false;
-  try{this.draw()}finally{this.scaleGuide.group.visible=visible;requestAnimationFrame(()=>this.draw())}
-  const copy=document.createElement('canvas'),s=Math.min(1,1800/Math.max(this.c.width,this.c.height));
-  copy.width=Math.max(1,Math.round(this.c.width*s));copy.height=Math.max(1,Math.round(this.c.height*s));
-  const ctx=copy.getContext('2d');if(!ctx)return null;
-  ctx.fillStyle='#213f39';ctx.fillRect(0,0,copy.width,copy.height);ctx.drawImage(this.c,0,0,copy.width,copy.height);
+  // The cover has its own resolution. The logical viewport, framing and
+  // adaptive history are identical before and after the synchronous copy.
+  const r=this.r,visible=this.scaleGuide.group.visible,ratio=r.getPixelRatio();
+  const {x:w,y:h}=r.getSize(new T.Vector2()),copy=document.createElement('canvas');
+  this.scaleGuide.group.visible=false;this.exportingFrame=true;
+  try{
+   if(w>0&&h>0)r.setPixelRatio(1800/Math.max(w,h));
+   if(this.planning||this.spaceScene?.visible()){
+    if(!this.spaceScene?.capture())return null;
+   }else this.draw();
+   copy.width=this.c.width;copy.height=this.c.height;
+   const ctx=copy.getContext('2d');if(!ctx)return null;
+   ctx.fillStyle='#213f39';ctx.fillRect(0,0,copy.width,copy.height);ctx.drawImage(this.c,0,0);
+  }finally{
+   this.exportingFrame=false;this.scaleGuide.group.visible=visible;
+   r.setPixelRatio(ratio);this.spaceScene?.invalidate();this.draw();
+  }
   return {data:copy.toDataURL('image/jpeg',.91),width:copy.width,height:copy.height}
  }
  focusRail(index){
@@ -733,19 +802,45 @@ export class ExteriorStage extends Stage{
  return {id:r?(r.owners.includes(this.selected)?this.selected:r.owners[0]):d.id,edge:index??null,cell:d.cells?.[hit.faceIndex]}
  }
  draw(){
+  if(this.orbitFrame){cancelAnimationFrame(this.orbitFrame);this.orbitFrame=0}
+  if(this.planning||this.spaceScene?.visible())return this.spaceScene?.draw(false,true);
   if(!this.model)return;
+  if(this.homeDirty&&this.syncGenerated){
+   this.homeDirty=false;this.syncGenerated();
+  }
+  this.generatedHome?.display();
   if(this.siteOrbit&&!this.walk&&!this.enteringWalk&&this.controls.enabled)
    trackOverview(this.siteOrbit,this.controls.target,this.cam.position);
   this.updateSection();
   // Cutaway follows the camera. The complete house and its sun are static;
   // editing, glazing and lighting already invalidate their shadow map.
   this.r.shadowMap.autoUpdate=!this.filled||!!this.cutaway;
+  this.paintSite();
+ }
+ // Perspective cameras and walking share the very same scene. Borrow the
+ // camera only for this paint, leaving the editor orbit and its target intact.
+ roomView(camera,compile){
+  const cam=this.cam,r=this.r;
+  const {autoUpdate}=r.shadowMap,clip=r.localClippingEnabled;
+  const hidden=[this.scaleGuide?.group,this.highlight,this.contacts,this.waterGroup].filter(o=>o?.visible);
+  try{
+   this.cam=camera;r.localClippingEnabled=false;r.shadowMap.autoUpdate=false;
+   for(const node of hidden)node.visible=false;
+   return this.paintSite(compile);
+  }finally{
+   for(const node of hidden)node.visible=true;
+   this.cam=cam;r.localClippingEnabled=clip;r.shadowMap.autoUpdate=autoUpdate;
+  }
+ }
+ paintSite(compile=false){
   if(this.filled&&this.clearing?.refresh(this.plans,this.entryPreview,this.cam,!this.qualityDisabled,this))this.r.shadowMap.needsUpdate=true;
   if((this.filled?this.clearing:this.r.isWebGLRenderer)&&!this.qualityMode&&!this.qualityPending&&!this.qualityDisabled){
    this.qualityPending=this.setRealistic(true).catch(error=>{
     this.qualityDisabled=true;this.onWorldProgress?.(1);console.warn('Enhanced rendering unavailable',error);
    }).finally(()=>{this.qualityPending=null});
   }
+  if(compile)return this.r.compileAsync?.(this.scene,this.cam);
+  this.viewport(this.surveyTarget?'room':this.previewingSite?'inside':this.walk||this.enteringWalk?'walk':this.filled?'dome':'frame',this.cam);
   if(this.qualityMode)this.qualityMode.render();
   else this.r.render(this.scene,this.cam);
  }
