@@ -7,7 +7,7 @@ import {standingVolume} from '../src/volume-fit.js';
 import {engineeringSheets} from '../scripts/project-systems.mjs';
 import {projectPage} from '../scripts/project-page.mjs';
 import {projectKey} from '../scripts/project-models.mjs';
-import {planSvg} from '../scripts/project-plans.mjs';
+import {planSvg,planFacts} from '../scripts/project-plans.mjs';
 import {projectSource,projectFiles} from '../scripts/project-source.mjs';
 
 const items=[...houses,...interiors];
@@ -49,7 +49,8 @@ async function exported(source){
  const {item,stats,model}=source,key=projectKey(item),version='123456abcdea';
  const sheets=engineeringSheets(source);
  const entries=['brief-'+item.id+'.pdf','frame.pdf','systems.pdf','interior.pdf','frame.skp','geosatva-'+key+'.glb','project.json'];
- const page=projectPage({item,stats,model,plans:[planSvg(source),planSvg(source,true)],sheets,
+ const layout=planFacts(source);
+ const page=projectPage({item,stats,model,plans:[planSvg(source),planSvg(source,true)],sheets,layout,
   panelPages:files.panelPages,files:Object.fromEntries(entries.map(n=>[n,1024])),version});
  for(const name of entries)assert.ok(page.includes('../files/'+key+'/'+name+'?v='+version+'"'),name);
  assert.ok(!/undefined|Infinity|NaN/.test(page));
@@ -59,10 +60,25 @@ async function exported(source){
  assert.ok(page.includes('../files/'+key+'/shell.svg?v='+version+'"'));
  assert.ok(page.includes('href="#contact"'));
  assert.ok(page.includes('id="reset-rates" hidden'));
+ assert.ok(page.includes('id="freight-route"')&&page.includes('id="shipping-cost"'));
+ assert.ok(page.includes('id="subtotal"')&&page.includes('id="delivered"'));
+ const billGroups=[...page.matchAll(/data-inspect="([^"]+)" aria-controls="worksheet"/g)].map(m=>m[1]);
+ assert.ok(billGroups.includes('freight'));
+ const items=[...page.matchAll(/class="bill-row"[^>]+data-part="([^"]+)"/g)];
+ assert.ok(items.length>0&&items.every(([,part])=>billGroups.includes(part)));
+ assert.equal(items.some(([,part])=>part==='base'),!source.plan.canopy);
+ assert.equal(items.some(([,part])=>part==='deck'),stats.deckArea>0);
  assert.ok(page.indexOf('id="sheet"')<page.indexOf('id="reset-rates"'));
  assert.doesNotMatch(page,/Окна показаны чёрным|>Оболочка<|Вернуть ставки/);
  if(stats.daylight?.count)assert.ok(page.includes('Площадь стекла без рам'));
  assert.ok(page.includes('class="sheet-notes"'));
+ // Reusing a part name on a different plate must never activate that hidden plate.
+ for(const [id,facts] of [['plan-view',layout],...sheets.map(s=>['plate-'+s.kind,s.webFacts])]){
+  assert.ok(page.includes('id="'+id+'"'),id);
+  for(const [, ,key] of facts??[]){
+   assert.equal(page.split('data-inspect="'+key+'" aria-controls="'+id+'"').length-1,1,id+' '+key);
+  }
+ }
  assert.ok(page.includes('href="https://t.me/Bearlove_Gregory"'));
  assert.ok(page.includes('@Bearlove_Gregory</a>'));
  assert.ok(page.includes('../files/'+key+'/section.svg?v='+version+'"'));

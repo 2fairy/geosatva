@@ -1,5 +1,6 @@
 import {referenceLining,liningArea} from './entry-lining.js';
 import {liningFaces} from './panel-lining.js';
+import {faceArea} from './space-daylight.js';
 import {revealDepth} from './entry-cut.js';
 import {portalCells} from './frame-audit.js';
 import {fitRevealPanels} from './reveal-fit.js';
@@ -48,6 +49,22 @@ function subtract(body,planes,solid){
  return result;
 }
 const planes=cut=>cut.planes.map(f=>p=>f(cut.local(p)));
+// Match the room-facing triangles in ExteriorStage before they are clipped
+// for the entry. Offsetting already cut faces would change their mitres.
+export function linerArea(model,glassCells,opening){
+ const cut=opening?.cut&&planes(opening.cut);
+ let total=opening?.takeoff?.liningArea??0;
+ for(const {bottom,faceKey,p} of liningFaces(model.faces)){
+  if(bottom||glassCells.has(faceKey))continue;
+  if(!cut){total+=faceArea(p);continue}
+  for(let i=2;i<p.length;i++){
+   const triangle=[p[0],p[i-1],p[i]];
+   for(const body of subtract([triangle],cut,false))for(const poly of body)total+=faceArea(poly);
+  }
+ }
+ return total;
+}
+
 function triangles(mesh,matrix){
  const {index,attributes:{position}}=mesh.geometry,faces=[];
  for(let i=0;i<(index?.count??position.count);i+=3){

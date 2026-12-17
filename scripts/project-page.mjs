@@ -2,7 +2,8 @@
 // download the drawings works without initialising the 3D editor.
 import {interiors,exampleLink,fitLink} from '../src/showcase.js';
 import {houseStories,rooms,storyKey,storyPath,storyHome,currentPhotoOrder,roomPath,houseCover,separateCover} from '../src/house-stories.js';
-import {bill,amounts,checked,ruUnit} from '../src/project-budget.js';
+import {defaultTrip,delivery,minimumTrips,pricedLoad,routes,transportTotal,trucks} from '../src/project-shipping.js';
+import {bill,amounts,checked,ruUnit,costGroups} from '../src/project-budget.js';
 import {projectKey} from './project-models.mjs';
 import {technologySvg} from './project-systems.mjs';
 import {airDrawing} from './project-section.mjs';
@@ -12,7 +13,17 @@ const t=(ru,en)=>`<span data-en="${escape(en)}">${escape(ru)}</span>`;
 const measure=(n,d=1,unit='м²',other=unit.replace('м','m'))=>
  t(n.toFixed(d).replace('.',',')+' '+unit,n.toFixed(d)+' '+other);
 const roubles=n=>n===null?'—':n.toLocaleString('ru-RU')+' ₽';
-const fact=(ru,en,value)=>value==null?'':`<div><dt>${t(ru,en)}</dt><dd>${value}</dd></div>`;
+function readout(label,value,control){
+ const content=`<span>${t(...label)}</span><strong>${value}</strong>`;
+ return control?`<button type="button" class="dimension" ${control} aria-pressed="false">${content}</button>`:
+  `<div class="dimension">${content}</div>`;
+}
+function legend(facts,id){
+ if(!facts?.length)return '';
+ return '<div class="figure-facts">'+facts.map(([label,values,key])=>
+  readout(label,t(...values),key?`data-inspect="${escape(key)}" aria-controls="${id}"`:'')
+ ).join('')+'</div>';
+}
 function residents(s){
  if(s.purpose!=='home'||!s.places)return '';
  const people=s.places,guest=(s.capacity??people)-people;
@@ -118,24 +129,14 @@ function sheetChoices(sheets){
   </div>`;
 }
 
-function layoutFacts(s,item){
+function layoutNote(s,item){
  if(s.wcStatus==='no-fit'){
   const alternate=item.id==='basin'?'<a class="text-action" href="../'+roomPath('water')+'#plan">'+
    t('Бассейн с парной и санузлом','Pool with sauna and WC')+'</a>':'';
   return '<p class="note">'+(item.id==='basin'?t('Чтобы оставить вокруг чаши проход 85 см, санузел нужно разместить вне этого купола.','A separate WC building preserves an 85 cm path around the pool.'):t('В этой планировке нет отдельного санузла.','This layout has no private WC.'))+'</p>'+alternate;
  }
- if(s.publicWC){
-  const size=[s.publicWC.width,s.publicWC.depth].map(n=>Math.round(n*100)).join(' × ');
-  return `<dl class="layout-facts">${fact('Санузел с раковиной','WC with hand basin',t(size+' см',size+' cm'))}
-   ${s.publicWC.serviceArea?fact('Ниша вдоль стены','Fitted wall recess',measure(s.publicWC.serviceArea,2)):''}</dl>`;
- }
- if(!s.separateBath&&!s.netSize)return '';
- const size=s.netSize?.map(n=>n.toFixed(2)).join(' × ');
- return `<dl class="layout-facts">${s.separateBath?fact('Душ и туалет','Shower and WC',t('Два входа','Separate doors')):''}
-  ${s.upperArea?fact('Пол яруса','Usable loft floor',measure(s.upperArea,2)):''}
-  ${size?fact('Сетка для отдыха','Lounge net',t(size.replaceAll('.',',')+' м',size+' m')):''}</dl>`;
+ return '';
 }
-
 
 function summary(s,highlights){
  const dim=(key,ru,en,n,d=2,unit='м',fallback='')=>{
@@ -144,9 +145,7 @@ function summary(s,highlights){
   const value=unit?measure(n,d,unit):n;
   // Buttons work by keyboard and touch, while printed/unsupported
   // dimensions remain plain facts instead of empty controls.
-  const content=`<span>${t(ru,en)}</span><strong>${value}</strong>`;
-  return shape?`<button type="button" class="dimension" data-metric="${shape}" aria-controls="house-view" aria-pressed="false">${content}</button>`:
-    `<div class="dimension">${content}</div>`;
+  return readout([ru,en],value,shape?`data-metric="${shape}" aria-controls="house-view"`:'');
  };
  return [
   dim('width','Ширина','Width',s.width,2,'м','bounds'),
@@ -161,26 +160,6 @@ function summary(s,highlights){
   dim('water','Площадь воды','Water surface',s.waterArea,1,'м²'),
   dim('sauna','Парная','Sauna',s.saunaArea,1,'м²')
  ].join('');
-}
-
-function systemFacts(sheet,s){
- const facts=sheet.webFacts?.map(([title,value])=>fact(...title,t(...value)))??[];
- const metric=(ru,en,v,d=1,unit='м²')=>{
-  if(Number.isFinite(v))facts.push(fact(ru,en,unit?measure(v,d,unit):v));
- };
- const tent=s.cover!=='panels';
- if(sheet.kind==='assembly'){
-  if(tent)metric('Рёбер в каркасе','Frame ribs',s.ribCount,0,'');
-  else metric('Панелей в куполе','Dome panels',s.glassCount+s.opaqueCount,0,'');
-  metric('Площадь покрытия','Cover area',s.coverArea);
- }else if(sheet.kind==='facades'&&s.daylight?.count){
-  metric('Окон в куполе','Windows',s.glassCount,0,'');
-  metric('Площадь стекла без рам','Clear glass area',s.daylight.area,2);
- }else if(sheet.kind==='basin'){
-  metric('Глубина воды','Water depth',s.waterDepth,2,'м');
-  metric('Объём воды','Water volume',s.waterLitres==null?null:s.waterLitres/1000,1,'м³');
- }
- return facts.length?`<dl class="system-numbers">${facts.join('')}</dl>`:'';
 }
 
 function cutaway({s,home,title,item,folder,q,highlights}){
@@ -236,47 +215,80 @@ function windowSchedule({daylight},pages,pdf,windowFile,downloadName){
   </div>`)}`;
 }
 
+function freightBox(choices,freight,kg){
+ const destinations=Object.entries(routes).map(([key,{ru,en}])=>
+  `<option value="${key}" data-en="${en}"${choices.route===key?' selected':''}>${ru}</option>`).join('');
+ const vehicles=trucks.map(({tonnes})=>`<option value="${tonnes}" data-en="${tonnes} t"${choices.tonnes===tonnes?' selected':''}>${String(tonnes).replace('.',',')} т</option>`).join('');
+ return `<section class="freight" data-kg="${kg}" data-part="freight" aria-labelledby="freight-title" id="delivery">
+  <div class="freight-title"><h3 id="freight-title">${t('Доставка','Delivery')}</h3>
+   <output id="shipping-cost" for="freight-route freight-tonnes freight-trips freight-km freight-price">${roubles(freight.subtotal)}</output></div>
+  <div class="freight-fields">
+   <label>${t('Маршрут','Route')}<select id="freight-route">${destinations}</select></label>
+   <label>${t('Машина','Payload')}<select id="freight-tonnes">${vehicles}</select></label>
+   <label hidden>${t('Км в одну сторону','Km one way')}<input id="freight-km" inputmode="numeric" autocomplete="off" maxlength="5" value="${choices.km}"></label>
+   <label hidden>${t('Цена за рейс, ₽','Rate per trip, ₽')}<input id="freight-price" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="₽"></label>
+   <label>${t('Рейсы','Trips')}<input id="freight-trips" inputmode="numeric" autocomplete="off" maxlength="2" value="${choices.trips}"></label>
+  </div>
+  <small id="freight-error" role="alert" hidden></small>
+  <small class="freight-rate"><span id="freight-detail">${t('От ','From ')}${roubles(freight.perTrip)}${t(' за рейс',' per trip')}</span>
+   <a id="freight-source" href="${freight.link}" target="_blank" rel="noopener noreferrer">${t('Тариф перевозчика','Carrier rates')}</a></small>
+  <small id="freight-scope"></small>
+ </section>`;
+}
+
 function budget(s){
  const rows=bill(s),estimate=amounts(rows),tent=s.cover!=='panels';
- const rates=rows.map(({key,ru,en,quantity,rate,spec,specEn,link,unit},i)=>{
-  const label=t(spec,specEn),unitRu=ruUnit(unit);
-  return `<div class="bill-row" data-quantity="${quantity}" data-material="${key}" data-unit="${unit}" data-rate="${rate??''}">
+ const groups=costGroups(rows,estimate.lines);
+ const kg=pricedLoad(s,rows),choices=defaultTrip(s.cover);
+ choices.trips=minimumTrips(kg,choices.tonnes);
+ const freight=delivery({...choices,kg}),total=transportTotal(estimate,freight);
+ const summary=groups.concat({key:'freight',sum:freight.subtotal,ru:'Доставка',en:'Delivery'}).map(({key,sum,ru,en})=>
+  readout([ru,en],roubles(sum),`data-inspect="${key}" aria-controls="worksheet"`)).join('');
+ const rates=rows.map(({key,ru,en,quantity,rate,spec,specEn,link,unit,alternative},i)=>{
+  const label=t(spec,specEn),unitRu=ruUnit(unit),group=groups.find(g=>g.items.includes(i));
+  const compare=alternative?`<div class="price-example" data-part="${group.key}">
+   <div><strong data-compare-title>${t(alternative.ru,alternative.en)}</strong>
+   <a data-comparison-link href="${escape(alternative.link)}" target="_blank" rel="noopener noreferrer">${t('Другой поставщик','Other supplier')}</a></div>
+   <button type="button" data-compare="${key}" data-example-rate="${alternative.rate}" hidden>${t('Применить ','Apply ')}<span data-compare-amount>${roubles(alternative.rate)}</span>/${t('м²','m²')}</button>
+  </div>`:'';
+  return `<div class="bill-row" data-quantity="${quantity}" data-material="${key}" data-unit="${unit}" data-rate="${rate}" data-part="${group.key}">
     <div><label for="price-${key}">${t(ru,en)}</label><small>
-     <span data-original-price>${link?`<a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${label}</a>`:label}</span>
+     <span data-original-price><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${label}</a></span>
      <span data-chosen-price hidden></span>
     </small></div>
     <div class="quantity">${t(String(quantity).replace('.',',')+' '+unitRu,quantity+' '+unit)}</div>
-    <div class="cost"><input id="price-${key}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" aria-label="${ru}, ₽ за ${unitRu}" data-label="${en}, ₽ per ${unit}" value="${String(rate??'').replace('.',',')}" placeholder="—"></div>
+    <div class="cost"><input id="price-${key}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" aria-label="${ru}, ₽ за ${unitRu}" data-label="${en}, ₽ per ${unit}" value="${String(rate).replace('.',',')}" placeholder="—"></div>
     <output for="price-${key}">${roubles(estimate.lines[i])}</output>
-   </div>`;
+   </div>${compare}`;
  }).join('');
- const other=rows.find(row=>row.alternative);
- const compare=other?`<div class="price-example">
-   <div><strong data-compare-title>${t(other.alternative.ru,other.alternative.en)}</strong>
-   <a data-comparison-link href="${escape(other.alternative.link)}" target="_blank" rel="noopener noreferrer">${t('Прайс «Алюминстар»','Aluminstar prices')}</a></div>
-   <button type="button" data-compare="${other.key}" data-example-rate="${other.alternative.rate}" hidden>${t('Применить ','Apply ')}<span data-compare-amount>${roubles(other.alternative.rate)}</span>/${t('м²','m²')}</button>
-  </div>`:'';
  const limits=tent?t('Трубы и молния подобраны по аналогам. Без запаса на швы, опор и сборки.','Reference tubes and zipper. Excludes seam allowances, supports and assembly.'):
-  t('Объём древесины после запилов, лист без загибов, окна с рамами по цене аналога. Без утепления, фундамента, крепежа, отходов, доставки и работ.','Finished timber volume, flat outer sheet and comparable framed windows. Excludes insulation, foundations, fixings, waste, freight and labour.');
+  t('Цены на близкие по размеру материалы. Окна считаем вместе с рамами, листы и упаковки округляем вверх по площади. Размер свай взят для сравнения цен. Грунт и нагрузки требуют отдельной проверки.','Prices for comparable products. Window areas include frames. Sheet and pack counts round up by area. Pile size is a pricing example. Site conditions and loads need a separate check.');
+ const exclusions=tent?'':t('Без запаса на раскрой, утепления стен, двери, крепежа, инженерии, мебели и работ.','Excludes cutting waste, wall insulation, door, fixings, utilities, furniture and labour.');
  return `<section class="page chapter estimate" id="materials">
   <div class="chapter-heading">
     <h2>${t('Материалы','Materials')}</h2>
-    <div class="budget-total"><span class="overline">${t('Сумма по таблице','Materials listed below')}</span>
-      <output id="subtotal" aria-live="polite">${roubles(estimate.subtotal)}</output>
+    <div class="budget-total">
+      <span class="overline" data-total-title>${t('Ориентир с доставкой','Estimate with delivery')}</span>
+      <output id="delivered" aria-live="polite">${roubles(total)}</output>
       <small id="included">${t('Учтено позиций','Items priced')} <b>${rows.length-estimate.missing} / ${rows.length}</b></small>
     </div>
-    <p class="note">${t('В таблице цены поставщиков на похожие материалы. Введите цены из своего города, чтобы сравнить стоимость.','The table uses supplier prices for comparable products. Enter your local rates to compare.')}</p>
-  </div>
-  <div class="worksheet">
-    <div class="bill-row bill-head" aria-hidden="true">${t('Материал и источник цены','Material and price source')}${t('Количество','Quantity')}${t('Цена за ед., ₽','Rate, ₽')}${t('Сумма','Cost')}</div>
-    ${rates}
-    ${compare}
-    <p id="bad-price" role="alert" hidden>${t('Укажите цену от 0 до 999 999 999 ₽ с точностью до копейки.','Enter a price of 0 to 999,999,999 ₽ with up to two decimals.')}</p>
+    <div class="cost-groups">${summary}</div>
+    <p class="note">${t('Нажмите на сумму, чтобы увидеть состав. Цены и маршрут можно менять.','Choose a subtotal to highlight its items. Edit any price or change the route.')}</p>
     <div class="worksheet-tools">
      <a id="sheet" hidden>${t('Скачать расчёт CSV','Download CSV')}</a>
-     <button type="button" id="reset-rates" hidden>${t('Вернуть исходные цены','Restore original prices')}</button>
+     <button type="button" id="reset-rates" hidden>${t('Сбросить','Reset')}</button>
     </div>
-    <p class="note">${t('Цены для сравнения','Reference prices')} · ${checked}. ${limits}
+  </div>
+  <div class="worksheet" id="worksheet">
+    ${freightBox(choices,freight,kg)}
+    <div class="bill-row bill-head" aria-hidden="true">${t('Материал и источник цены','Material and price source')}${t('Количество','Quantity')}${t('Цена за ед., ₽','Rate, ₽')}${t('Сумма','Cost')}</div>
+    ${rates}
+    <p id="bad-price" role="alert" hidden>${t('Укажите цену от 0 до 999 999 999 ₽ с точностью до копейки.','Enter a price of 0 to 999,999,999 ₽ with up to two decimals.')}</p>
+    <p id="missing-price" role="alert" hidden>${t('Заполните пустые цены. Чтобы исключить позицию, укажите 0.','Enter the missing prices. Use 0 to exclude an item.')}</p>
+    <div class="bill-sum">${t('Материалы без доставки','Materials before delivery')}<output id="subtotal">${roubles(estimate.subtotal)}</output></div>
+    <div class="bill-sum bill-delivered"><span data-total-title>${t('Ориентир с доставкой','Estimate with delivery')}</span><output id="grand-total">${roubles(total)}</output></div>
+    <p class="note">${t('Цены проверены','Prices checked')} ${checked}. ${limits} ${exclusions}
+     ${s.waterArea?t('Пол учтён до выреза чаши. Бассейн и усиление основания рассчитываются отдельно.','The floor is measured before the pool opening. Basin and foundation reinforcements are separate.') :''}
      ${s.missingBodies?t('Есть элементы без расчётного объёма.','Some elements have no measured volume.'):''}</p>
   </div>
  </section>`;
@@ -307,7 +319,7 @@ function panelPicker(sheets,targets,frame){
   </div>`;
 }
 
-export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,version='',coverFirst=false,highlights={}}){
+export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPages,files,version='',coverFirst=false,highlights={}}){
  const q=version?'?v='+version:'',key=projectKey(item),inside=interiors.includes(item);
  const asset='../../assets/';
  const folder='../files/'+key+'/',hasPlan=!!plans,empty=s.purpose==='empty',tent=s.cover!=='panels';
@@ -386,10 +398,11 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     <h2 id="plan-title">${t(...planTitle)}</h2>
     ${coverFirst?`<h3>${t(...rooms[item.id])}</h3>`:''}
     <p>${t(...item.caption)}</p>
-    ${layoutFacts(s,item)}
+    ${legend(layout,'plan-view')}
+    ${layoutNote(s,item)}
     <a class="text-action" href="${folder}interior.pdf${q}" download="GeoSatva-${key}-interior.pdf">${t('Скачать план PDF','Download plan PDF')}</a>
    </div>
-   <div class="floor-print">
+   <div class="floor-print" id="plan-view">
     <span class="ru-plan">${plans[0]}</span><span class="en-plan">${plans[1]}</span>
    </div>
   </section>`:''}
@@ -401,7 +414,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     <div class="sheet-notes" aria-live="polite">
      ${sheets.map((sheet,i)=>`<div data-system-note="${sheet.kind}" aria-hidden="${i!==0}">
       <p>${t(...(sheet.webNote??sheet.note))}</p>
-      ${systemFacts(sheet,s)}
+      ${legend(sheet.webFacts,'plate-'+sheet.kind)}
      </div>`).join('')}
     </div>
     ${panelPicker(sheets,panelPages,folder+'frame.pdf'+q)}
@@ -412,7 +425,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     </div>
    </div>
    <div class="floor-print">
-    ${sheets.map((s,i)=>`<span data-system-plate="${s.kind}"${i?' hidden':''}>${technologySvg(s)}</span>`).join('')}
+    ${sheets.map((s,i)=>`<span id="plate-${s.kind}" data-system-plate="${s.kind}"${i?' hidden':''}>${technologySvg(s)}</span>`).join('')}
    </div>
   </section>
   ${budget(s)}

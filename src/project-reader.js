@@ -1,6 +1,8 @@
 import {mountSiteDialogs,connectDialog} from './site-dialogs.js';
+import {mountInspection} from './project-inspection.js';
 import {draftKey} from './project-intent.js';
-import {amounts,readRate,checked,ruUnit} from './project-budget.js';
+import {routes,delivery,transportTotal,trucks,minimumTrips} from './project-shipping.js';
+import {amounts,readRate,checked,ruUnit,costGroups} from './project-budget.js';
 
 const one=(selector,root=document)=>root.querySelector(selector);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
@@ -10,12 +12,14 @@ const labels=new Map(all('[data-label]').map(node=>[node,node.getAttribute('aria
 let english=false;
 const tr=(a,b)=>english?b:a;
 const decimal=value=>value==null?'':String(value).replace('.',tr(',','.'));
-const money=n=>n==null?'—':n.toLocaleString(tr('ru-RU','en-US'))+' ₽';
+const number=n=>n.toLocaleString(tr('ru-RU','en-US'));
+const money=n=>n==null?'—':number(n)+' ₽';
 
 function readLanguage(){
  try{english=localStorage.getItem('gran-language')==='en'}catch{}
 }
 function translate(){
+ clearPreview();
  document.documentElement.lang=tr('ru','en');
  for(const [node,ru] of original)node.textContent=tr(ru,node.dataset.en);
  for(const [node,ru] of labels)node.setAttribute('aria-label',tr(ru,node.dataset.label));
@@ -29,7 +33,7 @@ function translate(){
  const lead=one('.opening-image img');
  document.title='GeoSatva · '+one('#project-title').textContent+' · '+lead.alt;
  if(picker)selectPanel(code.value);
- for(const {input} of rows){
+ for(const input of [...rows.map(row=>row.input),fields.price]){
   const n=readRate(input.value);
   if(!Number.isNaN(n))input.value=decimal(n);
  }
@@ -62,64 +66,7 @@ window.addEventListener('storage',e=>{
  if(e.key==='gran-language'){readLanguage();translate()}
 });
 
-// Hover is transient. A tap can hold a highlight while the user scrolls
-// between the drawing and its dimensions on a small screen.
-const view=one('.spec-view');
-const figures=all('[data-layer-view]',view);
-const dimensions=all('.dimension[data-metric]');
-const cards=all('[data-highlight]',view);
-const targets=[...dimensions,...(view.matches('button')?[view]:[])];
-const idle=figures.some(img=>img.dataset.layerView==='empty')?'empty':'cut';
-let held=null,pointed=null,keyboard=null,revision=0;
-function preview(){
- const target=pointed??keyboard??held;
- const key=target?.dataset.metric;
- const layer=target===view?'cut':key==='windows'||key==='roof'?'shell':idle;
- const version=++revision;
- for(const el of targets)el.setAttribute('aria-pressed',String(el===target));
- const paint=()=>{
-  if(version!==revision)return;
-  for(const image of figures)image.setAttribute('aria-hidden',String(image.dataset.layerView!==layer));
-  for(const outline of cards)outline.classList.toggle('highlighted',outline.dataset.highlight===key);
- };
- const img=figures.find(el=>el.dataset.layerView===layer);
- if(img.complete&&img.naturalWidth)paint();
- else{
-  img.loading='eager';
-  img.decode().then(paint,()=>{if(version===revision)img.addEventListener('load',paint,{once:true})});
- }
-}
-for(const target of targets){
- target.addEventListener('pointerenter',event=>{
-  if(event.pointerType==='touch')return;
-  keyboard=held=null;
-  pointed=target;preview();
- });
- target.addEventListener('pointerleave',()=>{
-  if(pointed===target){pointed=null;preview()}
- });
- target.addEventListener('focus',()=>{
-  if(target.matches(':focus-visible')){keyboard=target;pointed=held=null;preview()}
- });
- target.addEventListener('blur',()=>{
-  if(keyboard===target){keyboard=null;preview()}
- });
- target.addEventListener('click',event=>{
-  if(event.pointerType==='mouse'&&pointed===target)return;
-  held=held===target?null:target;
-  keyboard=pointed=null;
-  preview();
- });
-}
-function clearPreview(){
- if(!held&&!keyboard&&!pointed)return;
- held=keyboard=pointed=null;
- preview();
-}
-document.addEventListener('pointerdown',event=>{
- if(!targets.some(t=>t.contains(event.target)))clearPreview();
-});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')clearPreview()});
+const clearPreview=mountInspection();
 for(const button of all('button[aria-haspopup="dialog"][aria-controls]')){
  const dialog=document.getElementById(button.getAttribute('aria-controls'));
  connectDialog(button,dialog);
@@ -141,6 +88,7 @@ if(sheetIndex){
 }
 const picker=one('#module-picker'),code=one('#panel-code'),panelPage=one('#panel-page');
 function showSheet(key){
+ clearPreview();
  const chosen=systems.find(button=>button.dataset.system===key)??systems[0];
  for(const control of systems)control.setAttribute('aria-pressed',String(control===chosen));
  for(const note of notes)note.setAttribute('aria-hidden',String(note.dataset.systemNote!==chosen.dataset.system));
@@ -259,7 +207,7 @@ function explainPrice(row,price){
    link.href=other.source;
    link.rel='noopener noreferrer';
    link.target='_blank';
-   link.textContent=tr(other.label+' · Алюминстар',other.en+' · Aluminstar');
+   link.textContent=tr(other.label+' · другой поставщик',other.en+' · other supplier');
    row.choice.replaceChildren(link);
   }else row.choice.textContent=price==null?tr('Без цены','Unpriced'):Number.isNaN(price)?tr('Проверьте цену','Check price'):tr('Ваша цена','Custom price');
  }
@@ -267,9 +215,83 @@ function explainPrice(row,price){
  const title=one('[data-compare-title]'),amount=one('[data-compare-amount]');
  title.textContent=selected?tr('Исходная цена','Original price'):tr(other.label,other.en);
  external.href=selected?row.source:other.source;
- external.textContent=selected?tr('Прайс на окна сложной формы','Reference supplier price'):tr('Прайс «Алюминстар»','Aluminstar prices');
+ external.textContent=selected?tr('Прайс «Алюминстар»','Aluminstar prices'):tr('Другой поставщик','Other supplier');
  amount.textContent=money(selected?row.rate:other.rate);
 }
+const fields=Object.fromEntries(['route','tonnes','trips','km','price'].map(key=>[key,one('#freight-'+key)]));
+const kg=Number(one('.freight').dataset.kg);
+const defaults=Object.fromEntries(Object.entries(fields).map(([key,node])=>[key,node.matches('select')?node.querySelector('[selected]').value:node.defaultValue]));
+const groupButtons=new Map(all('.cost-groups button').map(node=>[node.dataset.inspect,node]));
+const currentTrip=()=>Object.fromEntries(Object.entries(fields).map(([key,node])=>[key,node.value]));
+const routeTitle=key=>tr(routes[key].ru,routes[key].en);
+
+function editDelivery(){
+ const values=currentTrip();
+ const {route}=values,offer=route==='offer',pickup=route==='pickup',distance=route==='distance';
+ const visible={route:true,tonnes:!offer&&!pickup,trips:!pickup,price:offer,km:distance};
+ const result=delivery({...values,kg});
+ const invalid=result.errors;
+ for(const [key,field] of Object.entries(fields)){
+  field.parentElement.hidden=!visible[key];
+  field.disabled=!visible[key];
+  field.setAttribute('aria-invalid',String(invalid.includes(key)));
+  field.setAttribute('aria-describedby',invalid.includes(key)?'freight-error':'freight-scope');
+ }
+ const box=one('.freight');
+ box.dataset.route=route;
+ const error=one('#freight-error');
+ error.hidden=!invalid.length;
+ error.textContent=invalid.map(key=>key==='trips'?
+  tr(`Укажите число рейсов от ${result.minTrips} до 99.`,`Enter ${result.minTrips}–99 trips.`):
+  key==='km'?tr('Укажите от 1 до 50 000 целых километров.','Enter 1 to 50,000 whole kilometres.'):
+  tr('Введите положительную цену за рейс.','Enter a positive rate per trip.')).join(' ');
+ one('#shipping-cost').textContent=money(result.subtotal);
+ const link=one('#freight-source');
+ link.hidden=!result.link;
+ if(result.link)link.href=result.link;
+ else link.removeAttribute('href');
+ const rate=one('#freight-detail');
+ const label=tr(' за рейс',' per trip');
+ if(pickup)rate.textContent=tr('Самовывоз без платы за рейс.','No freight charge for self pickup.');
+ else if(distance){
+  const truck=trucks.find(t=>t.tonnes===Number(values.tonnes));
+  rate.textContent=tr(`${money(truck.rate)}/км · минимум ${money(truck.minimum)} за рейс`,
+   `${money(truck.rate)}/km · ${money(truck.minimum)} minimum per trip`);
+ }else rate.textContent=result.perTrip==null?'':(offer?'':tr('От ','From '))+money(result.perTrip)+label;
+ const scope=one('#freight-scope');
+ const mass=kg?tr(`Часть груза весит около ${number(kg)} кг. Учтены древесина каркаса и пола, стволы свай и смесь для стяжки.`,
+  `Approx. ${number(kg)} kg for frame and floor timber, pile shafts and screed mix only.`):'';
+ const packing=tr('Число рейсов уточните по упаковке и подъезду к участку. Разгрузка отдельно.','Confirm the trip count against packing and site access. Unloading is extra.');
+ scope.textContent=[!offer&&mass,distance&&tr('Тариф в одну сторону с обратной загрузкой.','One-way rate with a return load.'),packing].filter(Boolean).join(' ');
+ scope.hidden=pickup;
+ const changed=Object.keys(fields).some(key=>visible[key]&&values[key]!==defaults[key]);
+ return {result,changed};
+}
+function freightCsv(freight){
+ const route=routeTitle(freight.route);
+ if(freight.route==='pickup')return [[route,'','','','0','']];
+ const name=freight.tonnes?route+' · '+decimal(freight.tonnes)+tr(' т',' t'):route;
+ const line=[name,decimal(freight.trips),tr('рейс','trip'),decimal(freight.perTrip),decimal(freight.subtotal),
+  freight.link||tr('Ваша цена','Custom price')];
+ const extra=freight.route==='distance'?[[tr('Расстояние в одну сторону','One-way distance'),decimal(freight.km),tr('км','km'),
+  decimal(freight.rate),'',tr('Минимум за рейс, ₽','Trip minimum, ₽')+' '+decimal(freight.minimum)]]:[];
+ return [line,...extra,[one('#freight-scope').textContent]];
+}
+function showSummary(result,freight){
+ const grand=transportTotal(result,freight);
+ const pickup=freight.route==='pickup';
+ for(const title of all('[data-total-title]'))title.textContent=pickup?tr('При самовывозе','With pickup'):tr('Ориентир с доставкой','Estimate with delivery');
+ for(const el of all('#delivered,#grand-total'))el.textContent=money(grand);
+ total.textContent=money(result.missing?null:result.subtotal);
+ const sums=costGroups(rows,result.lines).concat({key:'freight',sum:freight.subtotal});
+ for(const {key,sum} of sums){
+  const button=groupButtons.get(key);
+  one('strong',button).textContent=money(sum);
+  button.style.setProperty('--fraction',String(grand&&sum?sum/grand:0));
+ }
+ return grand;
+}
+
 function updateBill(){
  const prices={};
  let bad=false;
@@ -281,13 +303,15 @@ function updateBill(){
   prices[row.key]=n;
   explainPrice(row,n);
  }
- reset.hidden=rows.every(row=>prices[row.key]===row.rate);
+ const {result:freight,changed}=editDelivery();
+ reset.hidden=!changed&&rows.every(row=>prices[row.key]===row.rate);
  const result=amounts(rows,prices);
  for(const [i,row] of rows.entries())row.value.textContent=money(result.lines[i]);
  one('#included b').textContent=(rows.length-result.missing)+' / '+rows.length;
  one('#bad-price').hidden=!bad;
- total.textContent=money(result.subtotal);
- sheet.hidden=bad||result.subtotal==null;
+ one('#missing-price').hidden=bad||!result.missing;
+ const grand=showSummary(result,freight);
+ sheet.hidden=bad||grand==null;
  if(sheet.hidden){sheet.removeAttribute('href');return}
  // Locale-aware CSV with sources and the same rounding as the displayed bill.
  const csv=[
@@ -295,7 +319,9 @@ function updateBill(){
   [tr('Позиция','Material'),tr('Количество','Quantity'),tr('Единица','Unit'),tr('Цена, ₽','Rate, ₽'),tr('Сумма, ₽','Cost, ₽'),tr('Источник примера','Example source')],
   ...rows.map((row,i)=>[row.name.textContent,decimal(row.quantity),tr(ruUnit(row.unit),row.unit),
    decimal(prices[row.key]),decimal(result.lines[i]),priceSource(row,prices[row.key])]),
-  [tr('Итого по указанным ставкам','Priced items only'),'','','',decimal(result.subtotal)],
+  [tr('Материалы без доставки','Materials before delivery'),'','','',decimal(result.subtotal)],
+  ...freightCsv(freight),
+  [tr('Итого','Total'),'','','',decimal(grand)],
   [one('.worksheet .note').textContent.trim().replace(/\s+/g,' ')]
  ];
  const content=csv.map(row=>row.map(cell=>'"'+cell.replaceAll('"','""')+'"').join(tr(';',','))).join('\r\n');
@@ -303,11 +329,26 @@ function updateBill(){
  sheet.href='data:text/csv;charset=utf-8,'+encodeURIComponent('\ufeff'+content);
 }
 for(const {input} of rows)input.oninput=updateBill;
+for(const field of Object.values(fields)){
+ field.oninput=()=>{
+  // Retain a manually chosen number of trips. Adapt a previous minimum
+  // automatically when changing vehicle. Never rewrite a value mid-edit.
+  if(field===fields.tonnes||field===fields.route){
+   const min=fields.route.value==='offer'?1:minimumTrips(kg,fields.tonnes.value);
+   if(Number(fields.trips.value)<min||Number(fields.trips.value)===recommended)fields.trips.value=String(min);
+   recommended=min;
+  }
+  updateBill();
+ };
+}
+let recommended=Number(defaults.trips);
 reset.onclick=()=>{
  const edited=rows.find(row=>readRate(row.input.value)!==row.rate);
  for(const row of rows)row.input.value=decimal(row.rate);
+ for(const [key,field] of Object.entries(fields))field.value=defaults[key];
+ recommended=Number(defaults.trips);
  updateBill();
- edited?.input.focus({preventScroll:true});
+ (edited?.input??fields.route).focus({preventScroll:true});
 };
 readLanguage();
 translate();

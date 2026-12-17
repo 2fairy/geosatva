@@ -82,10 +82,10 @@
 .offer-price p{font-size:var(--small);line-height:1.55;max-width:47ch;letter-spacing:-.01em}
 .offer-fields>.offer-actions{display:grid;gap:8px 18px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .offer-fields .request-choice{grid-column:1/-1;font-size:var(--text);min-height:60px}
-.offer-fields .apply-cost{justify-self:start;text-align:left}
+.offer-fields :is(.apply-cost,#example-cost){justify-self:start;text-align:left}
 .offer-fields .method-trigger{grid-column:2}
 .method-trigger{justify-self:end;text-align:right;font-size:var(--small);font-weight:660;letter-spacing:-.01em;min-height:44px;color:var(--moss)}
-.landing .offer-actions .method-trigger,.landing .offer-actions .apply-cost,.landing .stay-actions .method-trigger,
+.landing .offer-actions .method-trigger,.landing .offer-actions :is(.apply-cost,#example-cost),.landing .stay-actions .method-trigger,
 .landing :is(.house-expansion,.offer-presentation,.architect,.foot) a:not(.signature,.primary),.landing .contact-link{
  color:#090a08;font-weight:720
 }

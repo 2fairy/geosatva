@@ -22,7 +22,8 @@ async function fixture(t,id){
    assert.equal(words?.length,2,sheet.kind+' needs a caption in both languages');
    assert.ok(words.every(s=>s.length>0&&s.length<210));
   }
-  assert.ok((sheet.webFacts?.length??0)<=2);
+  assert.ok(sheet.webFacts?.length>=2&&sheet.webFacts.length<=4,sheet.kind+' needs concise interactive facts');
+  assert.equal(new Set(sheet.webFacts.map(row=>row[2])).size,sheet.webFacts.length);
   const original=JSON.stringify([sheet.paths,sheet.labels]);
   if(sheet.kind==='wastewater'){
    const margins=sheet.labels.filter(q=>q.p[0]===30||q.p[0]===970);
@@ -73,7 +74,7 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.match(waste.webNote[0],/накопител/);
  const base=sheets.find(x=>x.kind==='foundation');
  const piles=detail.base.piles.length,deck=detail.base.terrace.piles.length;
- assert.deepEqual(base.webFacts.map(q=>q[1]),[repeated(piles),repeated(deck)]);
+ assert.deepEqual(base.webFacts.filter(q=>q[2].endsWith('-supports')).map(q=>q[1]),[repeated(piles),repeated(deck)]);
  assert.equal(base.paths.filter(p=>p.kind==='support-point').length,piles+deck);
  assert.ok(base.paths.findIndex(p=>p.kind==='support-point')>base.paths.findLastIndex(p=>p.kind==='step'));
  assert.equal((technologySvg(base).match(/fill="#8a8818"/g)??[]).length,piles+deck);
@@ -133,7 +134,11 @@ test('the short library porch has a WC outlet and never inherits a home gas or w
  assert.ok(layout.paths.some(p=>p.kind==='front'));
  assert.ok(layout.paths.some(p=>p.kind==='back'));
  assert.equal(detail.base.terrace.width,0);
- assert.equal(sheets.find(s=>s.kind==='foundation').webFacts.length,1);
+ const foundation=sheets.find(s=>s.kind==='foundation');
+ assert.equal(detail.base.terrace.piles.length,0);
+ assert.deepEqual(foundation.webFacts.filter(q=>q[2].endsWith('-supports')).map(q=>q[2]),['house-supports']);
+ assert.ok(!technologySvg(foundation).includes('deck-supports'));
+ assert.ok(foundation.webFacts.some(q=>q[2]==='stairs'));
  assert.ok(sheets.some(s=>s.paths.some(p=>p.kind==='step')));
  assert.ok(!sheets.some(s=>['routes','socket'].includes(s.kind)));
  assert.ok(sheets.find(q=>q.kind==='wastewater')?.paths.some(p=>p.kind==='wc-outlet'));

@@ -1,7 +1,9 @@
 import {deckTop} from '../src/space-zones.js';
 import {family} from './project-ink.mjs';
 import {drawing} from './project-plan-drawing.mjs';
+import {planTargets} from './project-plan-facts.mjs';
 import {bounds,box,decimal,green,ink,lead,stone,paper} from './project-plan-geometry.mjs';
+export {planFacts} from './project-plan-facts.mjs';
 
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const num=v=>Math.round(v*100)/100;
@@ -45,13 +47,29 @@ function scaleBar(k,en){
  for(let i=0;i<4;i++)out+=svgPath({p:box([x+i*s,x+(i+1)*s,y-6,y]),stroke:ink,w:.19,closed:true,fill:i%2?paper:ink},p=>p);
  return out+label([x,y-15],'0',18,lead,'start')+label([x+w,y-15],n+(en?' m':' м'),18,lead,'end');
 }
-function leaders(view,g,en,inset){
+// Web only. Keep the engraved strokes and the PDF pen unchanged; each
+// target has an independent outline above the exact drawing it describes.
+function zone(key,targets){
+ const keys=targets.filter(t=>t.zones.includes(key)||key==='loft'&&t.loft).map(t=>t.key);
+ return '<g data-zone="'+escape(key)+'"'+(keys.length?' data-part="'+keys.join(' ')+'"':'')+'>';
+}
+function overlays(targets,{at},loft=false){
+ return targets.filter(t=>!!t.loft===loft).map(({key,rings,line,compound})=>{
+  const attr=' data-overlay="" data-part="'+key+'" fill="none" stroke="none" pointer-events="none"';
+  const coords=p=>p.map(a=>point(at(a))).join(' ');
+  // Even-odd of A, B and their intersection is their union. The sleeve
+  // and hammock cut-outs in the usable loft contour are separate rings.
+  if(compound)return '<path'+attr+' fill-rule="evenodd" d="'+rings.map(p=>'M'+coords(p)+'Z').join('')+'"/>';
+  return rings.map(p=>'<'+(line?'polyline':'polygon')+attr+' points="'+coords(p)+'"/>').join('');
+ }).join('');
+}
+function leaders(view,g,en,inset,targets){
  const {at,bounds:[l,r,a,b]}=g,mid=(l+r)/2,joined=view.floors.length===2;
  const omit=new Set(['entry','flap','utility','laundry','service']);
  if(joined)omit.add('annex-closet');
- const targets=view.marks.filter(m=>!omit.has(m.key)).map(m=>({...m,p:at(m.p)}));
+ const notes=view.marks.filter(m=>!omit.has(m.key)).map(m=>({...m,p:at(m.p)}));
  const cols=[[],[]];
- for(const m of targets){
+ for(const m of notes){
   const left=joined&&(m.key==='stair'||m.key==='link');
   cols[+(!left&&m.p[0]>mid)].push(m);
  }
@@ -83,32 +101,34 @@ function leaders(view,g,en,inset){
    const near=side?823:165,edge=side?974:26,elbow=side?815:175;
    const end=side?Math.min(r+13,elbow):Math.max(l-8,elbow);
    const p=[[x,y],[end,h],[edge,h]];
-   out+='<g data-zone="'+escape(m.key)+'">'+line(p,paper,3.8)+line(p,lead,1.28)+dot([x,y]);
+   out+=zone(m.key,targets)+line(p,paper,3.8)+line(p,lead,1.28)+dot([x,y]);
    out+=label([side?edge-3:edge+3,h-9],name,Math.min(28,(Math.abs(edge-near)+6)/(.63*name.length)),ink,side?'end':'start',true)+'</g>';
   }
  }
  return out;
 }
-function loftInset(plan,en){
+function loftInset(plan,en,targets){
  const view=drawing(plan,'loft'),g=projection(view,[791,23,186,164]);
  const body=view.shapes.map(s=>svgPath(s,g.at,2.7)).join('');
- return '<g data-layer="loft"'+(plan.annex?' transform="translate(0 463)"':'')+'>'+body+label([884,212],en?'Loft':'Антресоль',24,ink,'middle',true)+
-  label([884,235],'+'+decimal(deckTop,2,en)+(en?' m':' м'),18,green)+'</g>';
+ return '<g data-layer="loft"'+(plan.annex?' transform="translate(0 463)"':'')+'>'+body+overlays(targets,g,true)+
+  zone('loft',targets)+label([884,212],en?'Loft':'Антресоль',24,ink,'middle',true)+
+  label([884,235],'+'+decimal(deckTop,2,en)+(en?' m':' м'),18,green)+'</g></g>';
 }
 
-export function planSvg({item,plan},en=false){
+export function planSvg(source,en=false){
+ const {item,plan}=source,targets=planTargets(source);
  const view=drawing(plan),g=projection(view,[216,92,568,536]),loft=levelOf(plan)==='loft';
  const t=(ru,eng)=>en?eng:ru;
  const title=t('План','Plan')+' · '+item.title[+en];
  const description=view.marks.map(m=>en?m.en:m.ru).join(', ')+(loft?t(', антресоль',', loft'):'');
  let body='<rect width="1000" height="750" fill="'+paper+'"/>';
- body+='<g data-layer="floor">'+view.shapes.map(s=>svgPath(s,g.at)).join('')+'</g>';
- body+=dimensions(g,en)+scaleBar(g.k,en)+leaders(view,g,en,loft);
- if(loft)body+=loftInset(plan,en);
+ body+='<g data-layer="floor">'+view.shapes.map(s=>svgPath(s,g.at)).join('')+overlays(targets,g)+'</g>';
+ body+=dimensions(g,en)+scaleBar(g.k,en)+leaders(view,g,en,loft,targets);
+ if(loft)body+=loftInset(plan,en,targets);
  if(view.door){
   const [x,y]=g.at(view.door.at(0,.40)),m=view.marks.find(m=>m.key==='entry'||m.key==='flap');
   const baseline=Math.min(710,y+33);
-  body+='<g data-zone="'+m.key+'">'+label([x,baseline],en?m.en:m.ru,24,green,'middle',true)+
+  body+=zone(m.key,targets)+label([x,baseline],en?m.en:m.ru,24,green,'middle',true)+
    label([x,baseline+24],decimal(view.door.width,plan.opening?3:2,en)+t(' м',' m'),18,lead)+'</g>';
  }
  return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+escape(title)+'" viewBox="0 0 1000 750" stroke-linejoin="round" stroke-linecap="round"><title>'+

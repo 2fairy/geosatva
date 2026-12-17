@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {checkIntegrity} from 'openskp';
 import {catalogue,designs,projectKey,publishModel,inspectPresentation} from './project-models.mjs';
 import {projectSource,projectFiles} from './project-source.mjs';
-import {planSvg,planPdf} from './project-plans.mjs';
+import {planSvg,planPdf,planFacts} from './project-plans.mjs';
 import {engineeringSheets,systemsPdf} from './project-systems.mjs';
 import {briefPdf} from './project-brief.mjs';
 import {windowPdf} from './project-windows.mjs';
@@ -83,7 +83,8 @@ async function buildSet(target,item,version,models){
    if(pages(brief)!==1)throw Error('Incomplete project brief '+entry.id);
    await save('brief-'+entry.id+'.pdf',brief);
    const plans=floors?[planSvg(view),planSvg(view,true)]:null;
-   const data={item:entry,stats,model,plans,highlights,sheets,panelPages,files,version};
+   const layout=plans?planFacts(view):[];
+   const data={item:entry,stats,model,plans,layout,highlights,sheets,panelPages,files,version};
    const page=projectPage(data);
    const folder=join(target,entry.id);
    await mkdir(folder,{recursive:true});

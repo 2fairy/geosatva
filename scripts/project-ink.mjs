@@ -15,37 +15,56 @@ const family='Manrope, sans-serif';
 const metres=(n,d=2)=>[decimal(n,d)+' м',decimal(n,d,true)+' m'];
 const pair=(n,ru,en)=>[n+' '+ru,n+' '+en];
 const format=(n,d=1)=>[decimal(n,d)+' м²',decimal(n,d,true)+' m²'];
+const count=n=>[String(n),String(n)];
+const measure=(n,d=1,unit='м²')=>[decimal(n,d)+' '+unit,decimal(n,d,true)+' '+unit.replace('м','m')];
 const trim=n=>Math.round(n*100)/100;
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const flat=([x,,z])=>[x,z],plane=p=>[p.x,0,p.y];
 const datum=(plan,[x,y,z])=>{const [u,v]=plan.shell.world(x,z);return [u,y,v]};
 function chart(kind,title,note){
  const sheet={kind,title,note,paths:[],labels:[]};
+ const keys={};
+ let target,role;
+ // Assign related contours, hatching and captions together, without
+ // moving any path in front of the shapes that occlude it.
+ function part(key,draw,ink){
+  const previous=target,prevRole=role;
+  target=key;role=ink;
+  try{return draw()}finally{target=previous;role=prevRole}
+ }
+ const links=map=>Object.assign(keys,map);
  const line=(p,w=1,color=dark,kind='',dash,fill,closed=false)=>{
-  if(p.length>1)sheet.paths.push({p,w,color,kind,dash,fill,closed});
+  if(p.length>1)sheet.paths.push({p,w,color,kind,dash,fill,closed,part:target??keys[kind],ink:role});
  };
+ // A transparent interaction layer belongs to its host face. It is never
+ // added to the print path list or the model's fabrication geometry.
+ function overlay(p,part,ink='line',closed=false,w=ink==='pane'?weight.fine:weight.outline){
+  if(p.length>1)(sheet.paths.at(-1).overlays??=[]).push({p,part,ink,closed,w});
+ }
  const polygon=(p,w=1,color=dark,fill=paper,kind)=>line(p,w,color,kind,null,fill,true);
  const dotAt=(p,r=5,color=dark,fill=color,kind)=>polygon(oval(p,r,r,16),1.6,color,fill,kind);
  function web(webTitle,webNote,styles,webFacts){
   Object.assign(sheet,{webTitle,webNote,styles:{'focus-rule':focus.line,'focus-dot':focus.line,...styles}});
   if(webFacts)sheet.webFacts=webFacts;
  }
- function text(p,words,align='left',accent=false,limit=220,webWords,highlight=false){
-  sheet.labels.push({p,words,align,limit,size:accent?28:18,weight:accent?650:500,webWords,highlight});
+ function text(p,words,align='left',accent=false,limit=220,webWords,highlight=false,key=target){
+  sheet.labels.push({p,words,align,limit,size:accent?28:18,weight:accent?650:500,webWords,highlight,part:key});
  }
  function tag(y,right,name,measure,from,web={}){
   const x=right?970:30,d=right?-1:1;
-  const end=x+d*182,align=right?'right':'left';
-  text([x,y-11],name,align,true,182,web.name,web.highlight);
-  text([x,y+26],measure,align,false,182,web.value);
+  const end=x+d*182,align=right?'right':'left',key=web.part??target;
+  text([x,y-11],name,align,true,182,web.name,web.highlight,key);
+  text([x,y+26],measure,align,false,182,web.value,false,web.valuePart??key);
   const rule=[[x,y],[end,y]];
   if(from)rule.push([end+16*d,y],from);
-  line(rule,4.6,paper);
-  line(rule,1.3,ink);
-  line([[x,y],[x+24*d,y]],3.6,dark,web.highlight?'focus-rule':'');
-  if(from)dotAt(from,4.5,dark,paper,web.highlight?'focus-dot':'');
+  part(web.leaderPart??key,()=>{
+   line(rule,4.6,paper);
+   line(rule,1.3,ink);
+   line([[x,y],[x+24*d,y]],3.6,dark,web.highlight?'focus-rule':'');
+   if(from)dotAt(from,4.5,dark,paper,web.highlight?'focus-dot':'');
+  },'leader');
  }
- return {sheet,line,polygon,dotAt,text,tag,web};
+ return {sheet,line,polygon,dotAt,text,tag,web,part,links,overlay};
 }
 
 function project(points,[x,y,w,h]){
@@ -177,6 +196,12 @@ function extremes(p){
  return [edge(-1),edge(1)];
 }
 
+const ornament=new Set(['shade','hatch','aggregate','reflection','glazing-rim','ripples']);
+function inkRole(path,color){
+ if(ornament.has(path.kind)||color===paper&&!path.fill)return 'detail';
+ return path.ink??(path.closed&&path.fill?'area':'line');
+}
+const pathData=(p,closed)=>'M'+p.map(q=>q.map(trim).join(',')).join(' ')+(closed?'Z':'');
 export function strokesSvg(paths,styles){
  const lines=[];
  let style='',d='';
@@ -191,14 +216,20 @@ export function strokesSvg(paths,styles){
   const paint=styles?.[path.webKind??path.kind];
   const {p,w,color,dash,closed,fill,module}=paint?{...path,...paint}:path;
   const next=`stroke="${color}" stroke-width="${w}"${fill?' fill="'+fill+'"':''}${dash?' stroke-dasharray="'+dash.join(' ')+'"':''}`;
-  const attrs=module?next+' data-module="'+escape(module)+'"':next;
+  const attrs=next+(module?' data-module="'+escape(module)+'"':'')+
+   (path.part?' data-part="'+escape(path.part)+'" data-ink="'+inkRole(path,color)+'"':'');
   if(style!==attrs||fill)flush();
   style=attrs;
-  d+='M'+p.map(q=>q.map(trim).join(',')).join(' ')+(closed?'Z':'');
+  d+=pathData(p,closed);
+  if(path.overlays){
+   flush();
+   for(const mask of path.overlays)
+    lines.push('<path stroke="none" stroke-width="'+mask.w+'" fill="none" data-part="'+escape(mask.part)+'" data-ink="'+escape(mask.ink)+'" d="'+pathData(mask.p,mask.closed)+'"/>');
+  }
  }
  flush();
  return lines.join('');
 }
 
-export {dark,paper,ink,grey,oliveText,focus,weight,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
+export {dark,paper,ink,grey,oliveText,focus,weight,family,metres,pair,format,count,measure,trim,escape,flat,plane,datum,chart,project,
  hatch,reflections,shade,outline,ground,extremes};

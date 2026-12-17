@@ -7,9 +7,9 @@ const panels={cover:'panels',timberVolume:1.43416,opaqueArea:35.119,glassArea:4.
 test('panel subtotal prices the gross window outlines, with separate triangular and shaped analogues',()=>{
  const rows=bill({...panels,system:'hexa',daylightArea:3.71});
  assert.deepEqual(rows.map(x=>[x.key,x.quantity,x.rate]),[
-  ['wood',1.434,46725],['metal',35.12,518],['window',4.64,18200]]);
+  ['wood',1.434,46725],['metal',35.12,638],['window',4.64,18200]]);
  assert.match(rows[0].spec,/45 × 95/);
- assert.deepEqual(amounts(rows),{lines:[67004,18192,84448],missing:0,subtotal:169644});
+ assert.deepEqual(amounts(rows),{lines:[67004,22407,84448],missing:0,subtotal:173859});
  assert.deepEqual(bill({...panels,system:'zome'}),rows);
  const triangles=bill({...panels,system:'tria'});
  assert.equal(triangles[2].rate,14200);
@@ -22,7 +22,7 @@ test('rates can be cleared or overridden individually without changing other ite
  const rows=bill(panels);
  const cost=amounts(rows);
  const base=cost.lines[0]+cost.lines[1];
- assert.deepEqual(amounts(rows,{window:null}),{lines:[67004,18192,null],missing:1,subtotal:base});
+ assert.deepEqual(amounts(rows,{window:null}),{lines:[67004,22407,null],missing:1,subtotal:base});
  assert.equal(amounts(rows,{window:6000}).subtotal,base+27840);
  assert.equal(amounts(rows,{wood:null,metal:null,window:null}).subtotal,null);
  assert.equal(amounts(rows,{wood:0,metal:0,window:0}).subtotal,0);
@@ -33,7 +33,7 @@ test('a partial timber measurement never enters the priced quantities',()=>{
  const complete=bill({...panels,missingBodies:0});
  const partial=bill({...panels,missingBodies:1});
  assert.deepEqual(partial,complete.slice(1));
- assert.equal(amounts(partial).subtotal,18192+84448);
+ assert.equal(amounts(partial).subtotal,22407+84448);
  assert.deepEqual(bill({cover:'panels',timberVolume:.00025}),[]);
 });
 
@@ -47,7 +47,7 @@ test('round the displayed decimal quantities and half-rouble amounts upwards',()
 test('published examples use the measured volumes, gross openings and distinct canopy runs',()=>{
  const house=bill({cover:'panels',system:'hexa',missingBodies:0,timberVolume:.7563624557439342,
   opaqueArea:69.89889426486558,glassArea:22.59734670660099,daylightArea:19.39679190726368});
- assert.deepEqual(amounts(house),{lines:[35324,36208,411320],missing:0,subtotal:482852});
+ assert.deepEqual(amounts(house),{lines:[35324,44596,411320],missing:0,subtotal:491240});
  const tent=bill({cover:'canvas',coverArea:85.6165087535743,ribLength:197.9231853995239,
   portalLength:5.223268457531942,zipLength:5.223268457531942});
  assert.deepEqual(amounts(tent),{lines:[34248,18960,684,3656,500],missing:0,subtotal:58048});
@@ -62,17 +62,21 @@ test('a second supplier is shown only for a complete schedule with one verified 
   [Math.cos(i*2*Math.PI/n),Math.sin(i*2*Math.PI/n)])});
  const window=(groups,count=2)=>bill({...panels,glassCount:2,daylight:{count,groups}}).at(-1);
  const hex=group('hex',6),triangle=group('triangle',3);
- assert.deepEqual(window([hex,hex]).alternative,{rate:25600,ru:'Шестиугольные окна',en:'Hexagonal windows',
-  link:'https://aluminstar.ru/private_houses/shestiugolnye/'});
- assert.deepEqual(window([group('triangle',3,2)]).alternative,
-  {rate:25600,ru:'Треугольные окна',en:'Triangular windows',
-   link:'https://aluminstar.ru/private_houses/treugolnye/'});
+ const shaped=window([hex,hex]),tri=window([group('triangle',3,2)]);
+ assert.equal(shaped.rate,25600);
+ assert.equal(shaped.link,'https://aluminstar.ru/private_houses/shestiugolnye/');
+ assert.equal(shaped.alternative.rate,18200);
+ assert.equal(tri.rate,25600);
+ assert.equal(tri.link,'https://aluminstar.ru/private_houses/treugolnye/');
+ assert.equal(tri.alternative.rate,14200);
+ assert.equal(shaped.alternative.link,tri.alternative.link);
+ assert.match(shaped.alternative.link,/alumoknamoskow/);
  for(const groups of [[],[triangle],[hex,triangle],[hex,group('hex',5)],[group('diamond',4,2)]]){
   assert.ok(!Object.hasOwn(window(groups),'alternative'));
  }
  assert.equal(window([hex,hex],1).alternative,undefined);
  assert.equal(bill({...panels,system:'tria'}).at(-1).alternative,undefined);
- assert.equal(amounts([window([hex,hex])]).subtotal,84448);
+ assert.equal(amounts([window([hex,hex])]).subtotal,118784);
 });
 
 test('pavilion cover includes the flap, portal length is removed from ribs, zipper and two sliders priced separately',()=>{
@@ -100,8 +104,8 @@ test('missing or inconsistent portal data cannot create extra steel or a negativ
 });
 
 test('every catalogue rate has a bilingual description, supplier and editable monetary unit',()=>{
- assert.equal(checked,'17.12.2026');
- for(const row of [...bill(panels),...bill({...panels,system:'tria'}),
+ assert.equal(checked,'18.12.2026');
+ for(const row of [...bill({...panels,joistVolume:2,floorVolume:1,piles:10,deckArea:20,insulationArea:20,screedVolume:1,liningArea:2}),...bill({...panels,system:'tria'}),
   ...['canvas','film'].flatMap(cover=>bill({cover,coverArea:1,ribLength:10,portalLength:2,zipLength:3}))]){
   assert.ok(row.ru&&row.en&&row.spec&&row.specEn);
   assert.match(row.link,/^https:\/\//);

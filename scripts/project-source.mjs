@@ -16,7 +16,7 @@ import {constructionBase} from '../src/construction-base.js';
 import {underfloorPlan} from '../src/space-underfloor.js';
 import {furniturePlacement} from '../src/furniture-preview.js';
 import {buildEntry} from '../src/entry-preview.js';
-import {withOpening} from '../src/opening-model.js';
+import {withOpening,linerArea} from '../src/opening-model.js';
 import {materialDefaults,timberStudy} from '../src/timber.js';
 import {drawingSpace} from '../src/report-scope.js';
 import {dist} from '../src/geometry.js';
@@ -55,6 +55,23 @@ function roomStats(item,plan){
   useArea:hasLayout?totals?.use??plan.useArea:null,
   waterLitres:pool?.litres??null,waterDepth:pool?.waterDepth??null,waterArea:pool?.waterArea??null,
   saunaArea:sauna?sauna.area??sauna.w*sauna.d:null};
+}
+
+// Base.parts already contains the terrace. Project each board onto the
+// horizontal plane once, including bevelled ends and concave floor cuts.
+export function baseStock({parts}){
+ const result={piles:0,deckArea:0,joistVolume:0,floorVolume:0,insulationArea:0,screedVolume:0};
+ for(const {kind,name,p,terrace,thickness} of parts){
+  if(kind==='pile'){result.piles++;continue}
+  const a=area(p.map(([x,,z])=>[x,z]));
+  if(kind==='board'){
+   if(terrace)result.deckArea+=a;
+   else result.floorVolume+=a*thickness;
+  }else if(['starter','joist','brace','beam','sleeper'].includes(kind))result.joistVolume+=a*thickness;
+  else if(kind==='layer'&&name==='Пеноплекс'&&thickness===.05)result.insulationArea+=a;
+  else if(kind==='layer'&&name==='Бетонная стяжка с тёплым полом')result.screedVolume+=a*thickness;
+ }
+ return result;
 }
 
 function panelStats(snapshot,material){
@@ -126,6 +143,11 @@ export async function projectSource(item){
    width:data.approach.width,offset:data.approach.offset}}};
   downloads.set(source,{snapshot,material,accessories,project,plans,entryPreview});
   stats.daylight=projectDaylight(source,{snapshot});
+  if(panels){
+   Object.assign(stats,baseStock(projectDetails(source).base));
+   stats.liningArea=linerArea(model,snapshot.glassCells,snapshot.opening);
+   stats.entrySkinArea=snapshot.opening?.takeoff?.skinArea??0;
+  }
   if(stats.daylight.count!==(stats.glassCount??0))throw Error('Glazing schedule mismatch '+item.id);
   return source;
  }finally{

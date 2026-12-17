@@ -70,8 +70,13 @@ export function mountOffer(initial){
      'Referencia de una Hexa con acabados sencillos. La forma elegida, los acabados y la obra requieren presupuesto.'):
     tr('Для сравнения, дом с санузлом и монтажом такого диаметра — около ',
      'For comparison, a dome this size with bathroom and assembly is about ',
-     'Como referencia, una casa de este diámetro con baño y montaje cuesta unos ')+range(g)+'.';
+     'Como referencia, una casa de este diámetro con baño y montaje cuesta unos ')+range(g)+'. '+
+    tr('Ниже — расчёт материалов для примера на рисунке.','See the materials estimate for the example shown.','Consulta los materiales del ejemplo ilustrado.');
   one('.apply-cost').hidden=!g.comparable;
+  const exampleCost=one('#example-cost');
+  exampleCost.hidden=g.comparable;
+  exampleCost.href=family.href+'#materials';
+  exampleCost.textContent=tr('Материалы и доставка','Materials and delivery','Materiales y envío')+' · '+storyHome(id).code;
   const scale=one('.cost-scale');
   scale.replaceChildren(...choices.diameter.map(diameter=>{
    const button=document.createElement('button');

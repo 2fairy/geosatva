@@ -5,7 +5,7 @@ import {add,sub,cross,dot,dist,mean,unit} from '../src/geometry.js';
 import {liningFaces} from '../src/panel-lining.js';
 import {zomeSkin} from '../src/zome-skin.js';
 import {center} from './project-plan-geometry.mjs';
-import {chart,project,hatch,outline,dark,ink,grey,paper,focus,weight} from './project-ink.mjs';
+import {chart,project,hatch,outline,dark,ink,grey,paper,focus,weight,count} from './project-ink.mjs';
 
 const same=(a,b)=>dist(a,b)<1e-6;
 function adjacent(model,snapshot){
@@ -96,7 +96,12 @@ export function jointSheet(source,{snapshot}){
  ]:[
   'Между внутренней обшивкой и наружным листом проходят рёбра. На участке готовые панели соединяют по общей кромке. Цвет помогает узнать ту же панель в сборе.',
   'Ribs sit between the lining and the outer sheet. Finished panels meet edge to edge on site. Colour identifies the same panel in the assembled pair.'
- ],{'outer-face':focus.tint,'joint-edge':focus.line});
+ ],{'outer-face':focus.tint,'joint-edge':focus.line},[
+  [['1. Обшивка','1. Lining'],['Изнутри','Inside'],'lining'],
+  [['2. Рёбра каркаса','2. Frame ribs'],count(moving.rails.length),'frame'],
+  [['3. Готовая панель','3. Finished panel'],[moving.mark,moving.mark],'outer'],
+  [['4. Стык панелей','4. Joint'],lapped?['Внахлёст','Overlap']:['Край к краю','Edge to edge'],'joint']
+ ]);
  pen.sheet.joint={fixed:fixed.faceKey,moving:moving.faceKey,seam:length,marks:[fixed.mark,moving.mark],lapped};
  const all=[...inside,...outside,...moving.rails.flatMap(r=>r.solid.surfaces.flat())];
  const face=view(moving.n,all,[42,126,416,312]);
@@ -123,24 +128,32 @@ export function jointSheet(source,{snapshot}){
   if(m===moving)pen.sheet.paths.at(-1).webKind='outer-face';
   pen.text(center(p),[m.mark,m.mark],'center',false,100,undefined,m===moving);
  }
- caption(250,58,['1. Изнутри','1. Inside'],['Лист обшивки','Inner lining']);
- lining(p=>face(p),'inner-panel');
- caption(750,58,['2. Каркас','2. Frame'],['Рёбра по краям','Ribs along the edges']);
- const framed=p=>face(p,500);
- lining(framed,'frame-backing');
- frame(pen,moving,framed);
- caption(250,541,['3. Готовая панель','3. Finished panel'],['Снаружи','Outside'],{highlight:true});
- plate(moving,p=>face(p,0,483),'closed-panel');
- const mm=Math.round(length*1000);
- caption(750,541,['4. Общее ребро','4. Shared edge'],[mm+' мм',mm+' mm'],{
-  name:['4. Стык панелей','4. Joined panels'],highlight:true,
-  value:lapped?['Листы внахлёст','Overlapping sheets']:['Край к краю','Edge to edge']
+ pen.part('lining',()=>{
+  caption(250,58,['1. Изнутри','1. Inside'],['Лист обшивки','Inner lining']);
+  lining(p=>face(p),'inner-panel');
  });
- plate(fixed,p=>joined(p),'closed-panel');
- plate(moving,p=>joined(p),'installed');
- // A lapped sheet hides the nominal edge. Highlight the exposed lip and
- // keep the structural seam length exclusively in the print dimension.
- const lip=[a,b].map(q=>outside[moving.p.findIndex(v=>same(v,q))]);
- pen.line(lip.map(p=>joined(p)),weight.route,dark,'joint-edge');
+ const framed=p=>face(p,500);
+ pen.part('frame',()=>{
+  caption(750,58,['2. Каркас','2. Frame'],['Рёбра по краям','Ribs along the edges']);
+  pen.part('frame',()=>lining(framed,'frame-backing'),'detail');
+  frame(pen,moving,framed);
+ });
+ pen.part('outer',()=>{
+  caption(250,541,['3. Готовая панель','3. Finished panel'],['Снаружи','Outside'],{highlight:true});
+  plate(moving,p=>face(p,0,483),'closed-panel');
+ });
+ pen.part('joint',()=>{
+  const mm=Math.round(length*1000);
+  caption(750,541,['4. Общее ребро','4. Shared edge'],[mm+' мм',mm+' mm'],{
+   name:['4. Стык панелей','4. Joined panels'],highlight:true,
+   value:lapped?['Листы внахлёст','Overlapping sheets']:['Край к краю','Edge to edge']
+  });
+  plate(fixed,p=>joined(p),'closed-panel');
+  plate(moving,p=>joined(p),'installed');
+  // A lapped sheet hides the nominal edge. Highlight the exposed lip and
+  // keep the structural seam length exclusively in the print dimension.
+  const lip=[a,b].map(q=>outside[moving.p.findIndex(v=>same(v,q))]);
+  pen.line(lip.map(p=>joined(p)),weight.route,dark,'joint-edge');
+ });
  return pen.sheet;
 }

@@ -1,15 +1,43 @@
 // Editable supplier examples. See docs/material-prices-2026-12-17.md for
 // the reference products, unit conversions and limits of each comparison.
-export const checked='17.12.2026';
+export const checked='18.12.2026';
 const prices={
- wood:{ru:'Строганая хвоя',en:'Planed softwood',unit:'m³',rate:46725,
+ wood:{ru:'Каркас купола',en:'Dome frame',unit:'m³',rate:46725,
   spec:'Доска АВ 45 × 95 × 6 000 мм · розница «Кело-Лес»',
   specEn:'AB board, 45 × 95 × 6,000 mm · Kelo-Les retail',
   link:'https://kelo-les.ru/ceny/'},
- metal:{ru:'Наружный лист',en:'Outer sheet',unit:'m²',rate:518,
-  spec:'Оцинковка 0,5 мм · АЗКиФ от 518 ₽/м² за лист без обработки',
-  specEn:'0.5 mm galvanised steel · AZKiF from 518 ₽/m² for flat stock',
-  link:'https://krasnodar.azkf.ru/catalog/ploskiy-list/otsinkovannyy/ploskiy-list-1250x0-5-mm-tsink/'},
+ pile:{ru:'Винтовые сваи',en:'Screw piles',unit:'pcs',rate:2650,
+  spec:'Свая 108 × 2 500 мм без монтажа · Сваи Про',
+  specEn:'108 × 2,500 mm, supply only · Svai Pro',
+  link:'https://krasnodar.svai-pro.ru/svaya-108h2500/'},
+ joists:{ru:'Обвязка и лаги',en:'Floor framing',unit:'m³',rate:45675,
+  spec:'Доска АВ 45 × 145 мм · Кело-Лес',
+  specEn:'AB board, 45 × 145 mm · Kelo-Les',
+  link:'https://kelo-les.ru/ceny/'},
+ floor:{ru:'Черновой настил',en:'Subfloor boards',unit:'m³',rate:45150,
+  spec:'Доска АВ 30 × 145 мм · Кело-Лес',
+  specEn:'AB board, 30 × 145 mm · Kelo-Les',
+  link:'https://kelo-les.ru/ceny/'},
+ deck:{ru:'Настил террасы',en:'Deck boards',unit:'m²',rate:2126,
+  spec:'Лиственница АВ 27 × 142 мм · Кело-Лес',
+  specEn:'AB larch, 27 × 142 mm · Kelo-Les',
+  link:'https://kelo-les.ru/ceny/'},
+ insulation:{ru:'Утепление пола',en:'Floor insulation',unit:'pack',rate:2335,
+  spec:'Пеноплэкс 50 мм, 4,85 м² · ПКС Маркет',
+  specEn:'Penoplex 50 mm, 4.85 m² · PKS Market',
+  link:'https://pksmarket.ru/catalog/teplo-zvukoizolyatsiya/penopolistirol/penopleks/uteplitel-komfort-1185-585-50mm-0-2429m3-4-85m2-upak-7sht-upak-28sht-pal-penopleks/'},
+ lining:{ru:'Внутренняя обшивка',en:'Inner sheathing',unit:'sheet',rate:2000,
+  spec:'Фанера 9 мм, 2,44 × 1,22 м · Тимберия',
+  specEn:'9 mm plywood, 2.44 × 1.22 m · Timberia',
+  link:'https://krasnodar.timberia.ru/catalog/fanera/fsf/fanera-fsf-9-mm-2440kh1220-mm-sort-2-2-shlifovannaya-berezovaya/'},
+ metal:{ru:'Наружный лист',en:'Outer sheet',unit:'m²',rate:638,
+  spec:'Сталь с покрытием 0,5 мм · АЗКиФ',
+  specEn:'0.5 mm coated steel · AZKiF',
+  link:'https://krasnodar.azkf.ru/catalog/ploskiy-list/ploskiy-list-1250x0-5-mm-7037-pylno-seryy-glyantsevyy/'},
+ screed:{ru:'Смесь для стяжки',en:'Screed mix',unit:'bag',rate:275,
+  spec:'ИС, 25 кг · Строяков',
+  specEn:'IS, 25 kg · Stroyakov',
+  link:'https://stroyakov-market.ru/product/00814-styazhka-is-25-kg/'},
  window:{ru:'Окна с рамой',en:'Framed windows',unit:'m²',rate:18200,
   spec:'Аналог · алюминиевое окно сложной формы, Москва, от 18 200 ₽/м²',
   specEn:'Reference · shaped aluminium window, Moscow, from 18,200 ₽/m²',
@@ -41,7 +69,7 @@ const triangular={rate:14200,spec:'Аналог · треугольное алю
 
 // A dome family alone cannot establish the shape of every window.
 // Match the drawing types, actual outlines and complete pane count.
-function windowAlternative({glassCount,daylight}){
+function matchedWindow({glassCount,daylight}){
  const groups=daylight?.groups;
  if(!Array.isArray(groups)||!groups.length||daylight.count!==glassCount)return;
  const kind=groups[0]?.kind;
@@ -72,12 +100,25 @@ function tentRows({cover,coverArea,ribLength,portalLength,zipLength}){
   ['hardware',zipLength,3],['sliders',pulls,0]];
 }
 
+// The estimates for sheet goods and packs are lower bounds by area.
+// They are not cutting layouts. 1.7 kg per m² per mm is the upper
+// published consumption for the example screed (1.5–1.7 kg).
+function wholePacks(n,capacity){
+ if(!(n>0&&Number.isFinite(n)))return 0;
+ const ratio=n/capacity;
+ return Math.ceil(ratio-Number.EPSILON*ratio*4);
+}
 export function bill(stats){
  // The comparable window product includes its frame. Do not substitute
  // the smaller visible-pane area or price the glazing a second time.
  const entries=stats.cover==='panels'
-  ?[['wood',stats.missingBodies>0?null:stats.timberVolume,3],['metal',stats.opaqueArea,2],
-    ['window',stats.glassArea,2,stats.system==='tria'?triangular:null]]
+  ?[['wood',stats.missingBodies>0?null:stats.timberVolume,3],
+    ['metal',stats.opaqueArea+(stats.entrySkinArea??0),2],
+    ['window',stats.glassArea,2,stats.system==='tria'?triangular:null],
+    ['lining',wholePacks(stats.liningArea,2.44*1.22),0],
+    ['pile',stats.piles,0],['joists',stats.joistVolume,3],['floor',stats.floorVolume,3],
+    ['insulation',wholePacks(stats.insulationArea,4.85),0],
+    ['screed',wholePacks(stats.screedVolume,25/1700),0],['deck',stats.deckArea,2]]
   :tentRows(stats);
  const rows=[];
  for(const [key,n,decimals,variant] of entries){
@@ -87,15 +128,25 @@ export function bill(stats){
   if(!(quantity>0))continue;
   const row={key,quantity,...prices[key],...variant};
   if(key==='window'){
-   const alternative=windowAlternative(stats);
-   if(alternative)row.alternative=alternative;
+   const exact=matchedWindow(stats);
+   if(exact){
+    const triangle=stats.daylight.groups[0].kind==='triangle';
+    const reference=triangle?triangular:prices.window;
+    row.alternative={rate:reference.rate,link:prices.window.link,
+     ru:triangle?'Треугольные окна':'Окна сложной формы',
+     en:triangle?'Triangular windows':'Custom-shaped windows'};
+    row.link=exact.link;
+    row.rate=exact.rate;
+    row.spec=exact.ru+' · Алюминстар';
+    row.specEn=exact.en+' · Aluminstar';
+   }
   }
   rows.push(row);
  }
  return rows;
 }
 export function ruUnit(unit){
- return unit==='pcs'?'шт.':unit==='set'?'компл.':unit.replace('m','м');
+ return ({pcs:'шт.',set:'компл.',sheet:'лист.',bag:'меш.',pack:'уп.'})[unit]??unit.replace('m','м');
 }
 export function readRate(text){
  const raw=String(text).replace(/\s/g,'').replace(',','.');
@@ -115,4 +166,23 @@ export function amounts(rows,custom={}){
  });
  const ready=lines.filter(n=>n!=null);
  return {lines,missing:rows.length-ready.length,subtotal:ready.length?ready.reduce((a,b)=>a+b,0):null};
+}
+
+// Short summaries link to the same entries as the editable worksheet.
+// Keep separate lines for the two finishes and the two steel runs.
+const groups=[
+ ['frame','Каркас и обшивка','Frame and skins',['wood','metal','lining']],
+ ['windows','Окна с рамами','Framed windows',['window']],
+ ['base','Основание и пол','Base and floor',['pile','joists','floor','insulation','screed']],
+ ['deck','Настил террасы','Deck boards',['deck']],
+ ['ribs','Каркас и вход','Frame and entrance',['rods','portal']],
+ ['cover','Покрытие и молния','Cover and zipper',['canvas','film','hardware','sliders']]
+];
+export function costGroups(rows,lines){
+ return groups.flatMap(([key,ru,en,keys])=>{
+  const items=rows.flatMap((r,i)=>keys.includes(r.key)?[i]:[]);
+  if(!items.length)return [];
+  const sum=items.some(i=>lines[i]==null)?null:items.reduce((v,i)=>v+lines[i],0);
+  return [{key,ru,en,items,sum}];
+ });
 }

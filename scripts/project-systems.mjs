@@ -3,7 +3,7 @@
 import {readFile} from 'node:fs/promises';
 import {projectDetails} from './project-source.mjs';
 import {drawing} from './project-plan-drawing.mjs';
-import {dark,paper,ink,grey,oliveText,focus,weight,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
+import {dark,paper,ink,grey,oliveText,focus,weight,family,metres,pair,format,count,measure,trim,escape,flat,plane,datum,chart,project,
  hatch,reflections,outline,shade,strokesSvg,extremes} from './project-ink.mjs';
 import {wasteSheet} from './project-drainage.mjs';
 import {jointSheet} from './project-joint.mjs';
@@ -19,13 +19,19 @@ function assembly(source,{snapshot,plans,base}){
  const pen=chart('assembly',c?['Сборка','Assembly']:['Слои','Layers'],c?
   ['Покрытие и рёбра тента показаны над контуром на земле. Вырез полога учтён.','The membrane and ribs sit over the ground footprint. The flap is included.']:
   ['Панели, рёбра и основание показаны раздельно. На участке панели стыкуют целиком.','The panels, ribs and base are shown apart. Complete panels are joined on site.']);
+ const facts=[];
+ if(!c)facts.push([['Панелей в куполе','Dome panels'],count(s.glassCount+s.opaqueCount),'panels']);
+ facts.push([['Рёбер в каркасе','Frame ribs'],count(s.ribCount),'ribs'],
+  [['Площадь покрытия','Cover area'],measure(s.coverArea),'cover']);
+ if(c?.door.length)facts.push([['Площадь полога','Flap area'],measure(s.flapArea,2),'flap']);
  pen.web(pen.sheet.title,c?[
   'Покрытие натягивают на каркас. У входа рёбра обходят проём, чтобы полог можно было открыть.',
   'The cover stretches over a frame. Its ribs run around the entrance so the flap can open.'
  ]:[
   'У каждой панели есть каркас из рёбер. В середине рисунка видно, как рёбра соседних панелей сходятся над основанием.',
   'Ribs form the frame of each panel. The middle drawing shows how neighbouring frames meet above the base.'
- ],{rib:focus.line});
+ ],{rib:focus.line},facts);
+ pen.links({rib:'ribs'});
  const faces=c?[...c.panels,...c.door].map(f=>({p:f.p,n:f.normal,door:c.door.includes(f)})):
   snapshot.faces.filter(f=>!f.bottom&&f.p.length>2);
  const ribs=c?c.bars:snapshot.rails.rails;
@@ -91,17 +97,24 @@ function assembly(source,{snapshot,plans,base}){
  for(const [i,f] of sorted.entries()){
   const p=polygons[i];
   const window=!c&&snapshot.glassCells.has(f.faceKey);
-  pen.polygon(p,weight.detail,dark,window?dark:paper,window?'window':'panel');
-  if(window)reflections(p,pen);
-  else if(f.door)hatch(p,pen,4.7);
-  else if(dot(f.n,cam)>0){
-   const side=f.n[0]*co-f.n[2]*si;
-   shade(p,pen,side*.9-f.n[1]*.48,.67+side*.4);
-  }
-  for(let j=0;j<p.length;j++){
-   const edge=[p.at(j-1),p[j]];
-   if(exterior(edge))pen.line(edge,weight.outline,dark,'silhouette');
-  }
+  pen.part(f.door?'cover flap':'cover',()=>{
+   pen.polygon(p,weight.detail,dark,window?dark:paper,window?'window':'panel');
+   // The number describes individual panels. The area describes all
+   // surfaces, including windows. Keep edges and faces independent.
+   if(!c)pen.overlay(p,'panels','line',true);
+   if(window)reflections(p,pen);
+   else if(f.door)hatch(p,pen,4.7);
+   else if(dot(f.n,cam)>0){
+    const side=f.n[0]*co-f.n[2]*si;
+    shade(p,pen,side*.9-f.n[1]*.48,.67+side*.4);
+   }
+  });
+  pen.part(c?'cover':'panels',()=>{
+   for(let j=0;j<p.length;j++){
+    const edge=[p.at(j-1),p[j]];
+    if(exterior(edge))pen.line(edge,weight.outline,dark,'silhouette');
+   }
+  });
  }
  if(s.outlet){
   const f=plan.best.flue;
@@ -125,13 +138,13 @@ function assembly(source,{snapshot,plans,base}){
  const cover=c?['Покрытие','Cover']:['Панели','Panels'];
  const value=c?(s.cover==='film'?['Плёнка','Film']:['Ткань','Fabric']):
   (s.glassCount?['С окнами и без','Solid and glazed']:['Без окон','Solid']);
- pen.tag(80,false,c?value:cover,format(s.coverArea),a1,{name:cover,value});
- if(c)pen.tag(184,true,['Полог','Flap'],format(s.flapArea),anchor);
- else if(s.glassCount)pen.tag(169,true,['Окна','Windows'],pair(s.glassCount,'шт.','panels'),anchor);
+ pen.tag(80,false,c?value:cover,format(s.coverArea),a1,{name:cover,value,part:c?'cover':'panels cover'});
+ if(c)pen.tag(184,true,['Полог','Flap'],format(s.flapArea),anchor,{part:c.door.length?'flap':'cover'});
+ else if(s.glassCount)pen.tag(169,true,['Окна','Windows'],pair(s.glassCount,'шт.','panels'),anchor,{part:'panels'});
  pen.tag(a2[1]-27,false,['Рёбра','Ribs'],pair(s.ribCount,'шт.','pcs'),a2,
-  {highlight:true,value:c?['Под покрытием','Under the cover']:undefined});
+  {highlight:true,part:'ribs',value:c?['Под покрытием','Under the cover']:undefined});
  pen.tag(b2[1]+24,true,['Длина','Length'],metres(s.ribLength,1),b2,
-  {highlight:true,value:metres(s.ribLength,1).map((n,i)=>n+(i?' in all':' суммарно'))});
+  {highlight:true,part:'ribs',value:metres(s.ribLength,1).map((n,i)=>n+(i?' in all':' суммарно'))});
  if(c)pen.tag(939,false,['Грунт','Ground'],['Без настила','No decking']);
  else{
   pen.tag(927,false,['Опоры','Supports'],pair(base.piles.length+base.terrace.piles.length,'шт.','pcs'));
@@ -149,8 +162,8 @@ function foundation({stats:s},{snapshot,plans,base,accessories}){
  const remark=s.purpose==='pool'?['Чаша требует отдельного проекта опирания.','The pool requires a separate support design.']:
   ['Положение опор из модели. Нагрузки и грунт требуют отдельной проверки.','Support positions from the model. Check loads and ground conditions separately.'];
  const pen=chart('foundation',['Основание','Foundation'],remark);
- const facts=[[['Опоры под домом','House supports'],Array(2).fill(String(base.piles.length))]];
- if(base.terrace.piles.length)facts.push([['Опоры под террасой','Deck supports'],Array(2).fill(String(base.terrace.piles.length))]);
+ const facts=[[['Опоры под домом','House supports'],count(base.piles.length),'house-supports']];
+ if(base.terrace.piles.length)facts.push([['Опоры под террасой','Deck supports'],count(base.terrace.piles.length),'deck-supports']);
  pen.web(['Опоры','Supports'],s.purpose==='pool'?[
   'Точки показывают, где балки опираются на сваи. Опоры под чашей нужно спроектировать отдельно.',
   'The dots mark piles supporting the beams. The pool needs a separate support design.'
@@ -159,6 +172,11 @@ function foundation({stats:s},{snapshot,plans,base,accessories}){
   'Beams rest on piles and carry the floor frame. Dots show the model’s support positions. Check the soil and loads for the site.'
  ],{'support-point':focus.solid},facts);
  const rims=plans.map(p=>p.rim.map(plane)),steps=approach?.parts.filter(q=>['tread','landing','apron'].includes(q.kind))??[];
+ if(steps.length){
+  const rise=approach.rises+' × '+Math.round(approach.rise*1000);
+  facts.push([['Лестница у входа','Entrance stairs'],[rise+' мм',rise+' mm'],'stairs']);
+  pen.links({step:'stairs'});
+ }
  const points=[...rims.flat(),...steps.flatMap(q=>q.p)].map(flat);
  const g=project(points,[124,78,752,626]),at=v=>g.at(flat(v));
  for(const loop of rims)pen.polygon(loop.map(at),3,dark,paper,'perimeter');
@@ -172,23 +190,28 @@ function foundation({stats:s},{snapshot,plans,base,accessories}){
  // Show every support on the plan, including those beneath the porch.
  for(const p of steps)pen.polygon(p.p.map(at),weight.detail,dark,paper,'step');
  const supports=[];
- for(const p of [...base.piles,...base.terrace.piles]){
+ for(const [list,key] of [[base.piles,'house-supports'],[base.terrace.piles,'deck-supports']])for(const p of list){
   const q=at([p.x,0,p.z]);
-  supports.push(q);
+  supports.push({q,key});
   pen.dotAt(q,9.2,paper);
-  pen.dotAt(q,7.8,dark,dark,'support-point');
+  pen.part(key,()=>pen.dotAt(q,7.8,dark,dark,'support-point'));
   pen.dotAt(q,1.6,paper);
  }
  const a=s.terrace,posts=base.piles.length+base.terrace.piles.length;
  const near=([x,y])=>Math.hypot(x-228,y-76);
- pen.tag(76,false,['Опоры','Supports'],pair(posts,'шт.','pcs'),supports.sort((a,b)=>near(a)-near(b))[0],
-  {highlight:true,value:['Под балками','Under the beams']});
+ const closest=supports.sort((a,b)=>near(a.q)-near(b.q))[0];
+ pen.tag(76,false,['Опоры','Supports'],pair(posts,'шт.','pcs'),closest?.q,
+  {highlight:true,value:['Под балками','Under the beams'],leaderPart:closest?.key,
+   part:base.terrace.piles.length?'house-supports deck-supports':'house-supports'});
  pen.tag(76,true,a?['Терраса','Deck']:['Крыльцо','Porch'],a?
-  metres(a,1).map((n,i)=>n+(i?' wide':' в ширину')):['У входа','Entry only']);
+  metres(a,1).map((n,i)=>n+(i?' wide':' в ширину')):['У входа','Entry only'],null,
+  {part:base.terrace.piles.length?'deck-supports':steps.length?'stairs':undefined});
  if(approach){
   const n=approach.rises,h=Math.round(approach.rise*1000),d=Math.round(approach.tread*1000);
-  pen.tag(670,false,['Лестница','Stairs'],[n+' × '+h+' мм вверх',n+' × '+h+' mm rise']);
-  pen.tag(670,true,['Ступени','Steps'],[(n-1)+' × '+d+' мм вглубь',(n-1)+' × '+d+' mm deep']);
+  pen.part(steps.length?'stairs':undefined,()=>{
+   pen.tag(670,false,['Лестница','Stairs'],[n+' × '+h+' мм вверх',n+' × '+h+' mm rise']);
+   pen.tag(670,true,['Ступени','Steps'],[(n-1)+' × '+d+' мм вглубь',(n-1)+' × '+d+' mm deep']);
+  });
  }
  // Layer thicknesses are labelled; very thin layers are graphically
  // enlarged so they remain distinguishable on paper and narrow displays.
@@ -232,8 +255,12 @@ function routeSheet({plan},{services:q}){
   'The proposed route runs under the floor to the kitchen and bathroom, with space for access on both sides. Pipe sizes and gradients still need design.'
  ],{'service-lane':{...focus.line,w:weight.route},allowance:focus.line,'service-strip':focus.band,
   'level-change':focus.edge,'service-end':focus.line,'service-dot':focus.solid},[
-  [['Длина пути для труб','Pipe route length'],metres(q.length)],[['Ширина с запасом','Width with access'],pair(Math.round(q.reserveWidth*100),'см','cm')]
+  [['Длина пути для труб','Pipe route length'],metres(q.length),'pipe-route'],
+  [['Ширина с запасом','Width with access'],pair(Math.round(q.reserveWidth*100),'см','cm'),'access']
  ]);
+ const targets={allowance:'access','service-strip':'access','service-lane':'pipe-route',
+  'level-change':'pipe-route','service-end':'pipe-route','service-dot':'pipe-route'};
+ pen.links(targets);
  const legs=q.lanes.map(lane=>lane.map(flat));
  const pillars=q.supports.filter(p=>!p.terrace);
  const envelope=[...view.floors.flat(),...legs.flat(),...pillars.map(p=>[p.x,p.z])];
@@ -308,28 +335,29 @@ function routeSheet({plan},{services:q}){
    }
   }
   list.forEach(({p,label,note,flue},i)=>{
-   pen.tag(levels[i],right,label,note,p,{highlight:!flue,value:flue?['Через панель','Through the panel']:undefined});
+   pen.tag(levels[i],right,label,note,p,{highlight:!flue,part:flue?undefined:'pipe-route',
+    value:flue?['Через панель','Through the panel']:undefined});
    pen.dotAt(p,9,dark,paper,flue?'':'service-end');
    pen.dotAt(p,4,dark,dark,flue?'':'service-dot');
   });
  }
  // Retain full dimensions in print. The screen legend repeats the
  // actual marks so that a reader does not have to guess their meaning.
- const sample=(kind,x,w,color=dark,dash)=>({kind,p:[[x-56,878],[x+56,878]],w,color,dash});
- const dot=(kind,x,r,fill)=>({kind,p:oval([x,878],r),w:weight.detail,color:dark,closed:true,fill});
+ const sample=(kind,x,w,color=dark,dash)=>({kind,p:[[x-56,878],[x+56,878]],w,color,dash,part:targets[kind]});
+ const dot=(kind,x,r,fill)=>({kind,p:oval([x,878],r),w:weight.detail,color:dark,closed:true,fill,part:targets[kind]});
  pen.sheet.webLegend=[
   sample('allowance',174,18),sample('service-strip',174,14),sample('service-lane',174,weight.route),
   dot('pile',500,8,paper),
   ...(f?[sample('outlet',826,2.7,dark,[7,7])]:[dot('service-end',826,9,paper),dot('service-dot',826,4,dark)])
  ];
- const strip=(x,title,value,meaning)=>{
+ const strip=(x,title,value,meaning,part)=>{
   pen.text([x,888],title,'center',true,278,['','']);
-  pen.text([x,926],value,'center',false,270,meaning);
+  pen.text([x,926],value,'center',false,270,meaning,false,part);
  };
- strip(174,['Длина пути','Path length'],metres(q.length),['Путь труб под полом','Underfloor pipe route']);
+ strip(174,['Длина пути','Path length'],metres(q.length),['Путь труб под полом','Underfloor pipe route'],'pipe-route access');
  strip(500,['Место для труб','Space for pipes'],size,['Опоры дома','House supports']);
  strip(826,['Ширина с запасом','Width with access'],width,
-  f?['Путь дымохода','Flue route']:['Подвод к полу','Up to the floor']);
+  f?['Путь дымохода','Flue route']:['Подвод к полу','Up to the floor'],f?undefined:'pipe-route');
  return pen.sheet;
 }
 
@@ -344,8 +372,11 @@ function socketSheet({plan}){
   'От '+(stove?'печи':'котла')+' труба выходит через центр панели без окна. Сверху показана эта панель, снизу — путь трубы в разрезе. Сам проход и зазоры требуют отдельного проекта.',
   'The flue runs from the '+(stove?'stove':'boiler')+' through the centre of a solid panel. See the panel above and the flue in section below. The penetration and clearances need separate design.'
  ],{'flue-axis':focus.line,'flue-centre':focus.solid,cap:focus.line},[
-  [['Верх трубы над полом','Flue top above floor'],tip]
+  [['Верх трубы над полом','Flue top above floor'],tip,'flue-top'],
+  [['Высота у обшивки','Height at lining'],metres(f.inner[1]),'flue-panel']
  ]);
+ pen.links({roof:'flue-panel',lining:'flue-panel',collar:'flue-panel','flue-centre':'flue-panel',
+  'centre-line':'flue-panel',section:'flue-panel',cap:'flue-top','flue-axis':'flue-top'});
  // The two six-point centroids are coupled by the route, not by an
  // assumed regular hexagon or a cylinder normal to the floor.
  const u=unit(cross([0,1,0],f.axis)),v=unit(cross(f.axis,u));
@@ -353,17 +384,17 @@ function socketSheet({plan}){
  const front=project(f.roof.map(planar),[89,79,424,423]).at;
  const ring=f.roof.map(p=>front(planar(p))),mark=front(planar(f.outer));
  pen.polygon(ring,weight.outline,dark,paper,'roof');
- shade(ring,pen,1,.65);
+ pen.part('flue-panel',()=>shade(ring,pen,1,.65));
  for(const p of ring)pen.line([p,mark],1.2,grey,'centre-line',[5,8]);
  pen.polygon(f.lining.map(p=>front(planar(p))),1.2,ink,null,'lining');
  for(const [r,w] of [[48,4.3],[34,2.1],[28,2.3]]){
   const contour=oval(mark,r,r,48);
   pen.polygon(contour,w,dark,paper,'collar');
-  if(r===48)hatch(contour,pen,3.2);
+  if(r===48)pen.part('flue-panel',()=>hatch(contour,pen,3.2));
  }
  pen.dotAt(mark,22,dark,dark,'flue-centre');
  pen.tag(165,true,['Центр грани','Panel centre'],[f.key,f.key],mark,
-  {name:['Дымоход','Flue'],value:['В центре панели','At the panel centre'],highlight:true});
+  {name:['Дымоход','Flue'],value:['В центре панели','At the panel centre'],highlight:true,part:'flue-panel'});
  const middle=mean(f.roof),[x,y,z]=middle;
  const d=Math.hypot(f.axis[0],f.axis[2]);
  const horizontal=d<1e-7?[1,0,0]:[f.axis[0]/d,0,f.axis[2]/d];
@@ -375,14 +406,14 @@ function socketSheet({plan}){
  const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
  const offset=(p,h)=>[p[0]-dy*h/l,p[1]+dx*h/l];
  const through=[offset(a,-102),offset(b,-102),offset(b,102),offset(a,102)];
- pen.polygon(through,weight.outline,dark,paper,'section');hatch(through,pen,4.3);
+ pen.polygon(through,weight.outline,dark,paper,'section');pen.part('flue-panel',()=>hatch(through,pen,4.3));
  pen.line(path,19,dark,'flue-axis');pen.line(path,10,paper);
  for(const point of [a,b])pen.line([offset(point,-19),offset(point,19)],5,dark);
  const top=path.at(-1);
  pen.line([[top[0]-13,top[1]],[top[0]+13,top[1]]],6,dark,'cap');
- pen.tag(548,true,['Верх трубы','Flue top'],tip,top,{value:['Снаружи дома','Outside the house'],highlight:true});
+ pen.tag(548,true,['Верх трубы','Flue top'],tip,top,{value:['Снаружи дома','Outside the house'],highlight:true,part:'flue-top'});
  const aboveFloor=y=>metres(y).map((n,i)=>n+(i?' above floor':' от пола'));
- pen.tag(659,false,['Обшивка','Lining'],aboveFloor(f.inner[1]),a,{name:['У панели','At the panel']});
+ pen.tag(659,false,['Обшивка','Lining'],aboveFloor(f.inner[1]),a,{name:['У панели','At the panel'],part:'flue-panel'});
  pen.tag(874,false,stove?['Печь','Stove']:['Котёл','Boiler'],aboveFloor(f.points[0][1]),path[0]);
  return pen.sheet;
 }
@@ -412,8 +443,8 @@ function valid(sheet){
 export function technologySvg(sheet,en=false){
  valid(sheet);
  const text=(ru,eng)=>escape(en?eng:ru);
- const words=sheet.labels.filter(label=>label.webWords?.[0]!=='').map(({p:[x,y],words,webWords=words,size,align,weight,highlight})=>
-  `<text x="${trim(x)}" y="${trim(y)}" font-size="${size}" font-weight="${weight}"${highlight?' fill="'+oliveText+'"':''} text-anchor="${align==='left'?'start':align==='right'?'end':'middle'}" data-en="${escape(webWords[1])}">${text(...webWords)}</text>`);
+ const words=sheet.labels.filter(label=>label.webWords?.[0]!=='').map(({p:[x,y],words,webWords=words,size,align,weight,highlight,part})=>
+  `<text x="${trim(x)}" y="${trim(y)}" font-size="${size}" font-weight="${weight}"${highlight?' fill="'+oliveText+'"':''} text-anchor="${align==='left'?'start':align==='right'?'end':'middle'}"${part?' data-part="'+escape(part)+'"':''} data-en="${escape(webWords[1])}">${text(...webWords)}</text>`);
  const note=sheet.webNote??sheet.note??sheet.title;
  const title=sheet.webTitle??sheet.title;
  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 1000 1000" stroke-linejoin="round" stroke-linecap="round"><title data-en="${escape(title[1])}">${text(...title)}</title><desc data-en="${escape(note[1])}">${text(...note)}</desc><rect width="1000" height="1000" fill="#fff"/><g fill="none">${strokesSvg(sheet.paths,sheet.styles)}${strokesSvg(sheet.webLegend??[],sheet.styles)}</g><g font-family="${family}" stroke="none" fill="${dark}">${words.join('')}</g></svg>`;
