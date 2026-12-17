@@ -126,12 +126,17 @@
     <section class="page offer" id="configurator" aria-labelledby="config-title">
       <div class="offer-presentation">
         <h2 id="config-title" data-en="Shape and cost" data-es="Forma y precio">Форма и стоимость</h2>
-        <img id="shape-view" src="./assets/plates/hexa.svg" width="840" height="604" alt="Гекса" loading="lazy">
+        <div class="shape-study">
+          <img id="shape-view" src="./assets/plates/ink-glade.svg" width="800" height="800" alt="Гекса" decoding="async" loading="lazy">
+          <img id="shape-cut" src="./assets/plates/ink-glade-cut.svg" width="800" height="800" alt="" decoding="async" loading="lazy">
+          <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M66 8 34 92"/><path d="m66 5 1.7 4.5-4.8-1.8zm-32 90-1.7-4.5 4.8 1.8z"/></svg>
+        </div>
         <p id="family-note"></p>
         <a id="family-project" href="./projects/glade/"></a>
       </div>
       <div class="offer-fields">
-        <form id="selection-form">
+        <h3 id="choices-title"><span data-en="House options" data-es="Opciones de la casa">Параметры дома</span></h3>
+        <form id="selection-form" aria-labelledby="choices-title">
           <fieldset>
             <legend data-en="Shape" data-es="Forma">Форма</legend>
             <div class="options">
@@ -171,13 +176,18 @@
         <div class="offer-actions">
           <a href="#contact" class="primary request-choice" data-en="Discuss project" data-es="Consultar proyecto">Обсудить проект</a>
           <a href="#economics" class="apply-cost" data-en="Use in rental estimate" data-es="Calcular alquiler">В расчёт аренды</a>
+          <button type="button" class="method-trigger" aria-haspopup="dialog" aria-controls="cost-method"><span data-en="How it works" data-es="Cómo se calcula">Как считаем</span></button>
         </div>
-        <details class="method">
-          <summary><span data-en="Price assumptions" data-es="Cómo se calcula">Как считаем</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Our reference is a ₽3.5m Hexa 6 with assembly, a basic kitchen and a bathroom. We assume 20–35% of the budget is fixed. The rest scales with the circular footprint. We use the midpoint in the rental calculator." data-es="Partimos de una Hexa 6 de 3,5 millones de ₽ con montaje, cocina sencilla y baño. Suponemos un 20–35% de coste fijo. El resto varía con la superficie circular. Usamos el punto medio para el cálculo del alquiler.">За основу взяли «Гексу 6» за 3,5 млн ₽ с монтажом, простой кухней и санузлом. Для сравнения диаметров считаем, что 20–35% бюджета не зависит от размера. Остальная часть меняется пропорционально площади круга. В калькулятор переносим середину диапазона.</p>
+        <dialog id="cost-method" class="site-dialog method" aria-labelledby="cost-method-title">
+          <div class="method-heading">
+            <h2 id="cost-method-title"><span data-en="How we estimate the cost" data-es="Cómo estimamos el precio">Из чего складывается цена</span></h2>
+            <button type="button" class="close-method" aria-label="Закрыть" data-label="Close" data-label-es="Cerrar" autofocus><svg aria-hidden="true"><use href="#plus"/></svg></button>
+          </div>
+          <p><span data-en="The reference is a Hexa 6 at ₽3.5 million with assembly, a basic kitchen and a bathroom. Choose a diameter to compare budgets." data-es="La referencia es una Hexa 6 de 3,5 millones de ₽ con montaje, cocina sencilla y baño. Elige un diámetro para comparar.">За основу взяли «Гексу 6» за 3,5 млн ₽ с монтажом, простой кухней и санузлом. Выберите диаметр, чтобы сравнить бюджеты.</span></p>
           <div class="cost-scale"></div>
-          <p data-en="Foundation, delivery, deck, utility connections, custom furniture and pools are separate. The diameter is your request. Each project lists its actual dimensions." data-es="Los cimientos, el transporte, la terraza, las acometidas, el mobiliario especial y la piscina se calculan aparte. El diámetro es el solicitado. Cada proyecto indica sus medidas reales.">Фундамент, доставку, террасу, внешние сети, сложную мебель и бассейн считаем отдельно. Диаметр в заявке — пожелание. Точные габариты каждой модели указаны в её проекте.</p>
-        </details>
+          <p><span data-en="We assume 20–35% of costs stay fixed. The rest scales with floor area. For other shapes this is a size comparison." data-es="Suponemos que el 20–35 % del coste es fijo y el resto varía con la superficie. Para otras formas es una referencia por tamaño.">В этой оценке 20–35% расходов остаются постоянными, остальные меняются вместе с площадью основания. Для других форм это ориентир по размеру.</span></p>
+          <p><span data-en="Foundations, delivery, deck, utilities, built-ins and pools are separate. Check the project sheet for the exact dimensions." data-es="Cimientos, transporte, terraza, conexiones, muebles a medida y piscina se calculan aparte. Las medidas reales figuran en la ficha del proyecto.">Отдельно считаем фундамент, доставку, террасу, подключение к сетям, встроенную мебель и бассейн. Размеры конкретного дома указаны в его паспорте.</span></p>
+        </dialog>
       </div>
     </section>
     <section class="page construction" id="process" aria-labelledby="process-title">
@@ -233,58 +243,31 @@
         </div>
       </div>
     </section>
-    <section class="page" id="scope" aria-labelledby="scope-title">
-      <div>
-        <h2 id="scope-title" data-en="Before building" data-es="Antes de construir">До начала стройки</h2>
-        <p data-en="The figures are preliminary. Before construction, an engineer needs to check the design for your site." data-es="Los cálculos son orientativos. Antes de construir, un ingeniero debe revisar el proyecto según las características del terreno.">Расчёты предварительные. Перед строительством инженер должен проверить проект для вашего участка.</p>
-      </div>
+    <div id="scope" class="page">
+      <section id="contact" class="contact" aria-labelledby="contact-title">
+        <h2 id="contact-title"><span data-en="Before you build" data-es="Antes de construir">До начала стройки</span></h2>
+        <p><span data-en="Talk to Gregory, GeoSatva’s architect. Share your location, approximate budget and the house you like." data-es="Habla con Gregory, arquitecto de GeoSatva. Cuéntale dónde quieres construir, tu presupuesto aproximado y qué casa te gusta.">Обсудите проект с Григорием, архитектором Геосатвы. Назовите место, примерный бюджет и дом, который вам понравился.</span></p>
+        <a class="primary" id="telegram" href="https://t.me/Bearlove_Gregory" target="_blank" rel="noopener noreferrer">Telegram · @Bearlove_Gregory</a>
+      </section>
       <div class="answers">
         <details>
-          <summary><span data-en="Which shape should I choose?" data-es="¿Qué forma elegir?">Как выбрать форму?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Hexa has large cells that can form picture windows. Tria can span an elongated room. Zome’s diamond panels rise to a point over the centre." data-es="Las celdas de Hexa se agrupan en ventanales. Tria permite una sala alargada. Los rombos de Zome se unen sobre el centro de la sala.">В «Гексе» крупные ячейки удобно собирать в панорамные окна. «Триа» позволяет вытянуть зал. В «Зоме» ромбы сходятся над центром комнаты.</p>
+          <summary><span data-en="What comes with the kit?" data-es="¿Qué incluye el kit?">Что входит в домокомплект?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p><span data-en="Start with the frame, panels and windows. Insulation, finishes, plumbing and furniture are priced separately so you can choose which work to do yourself." data-es="Elige la estructura, los paneles y las ventanas. Separamos el aislamiento, los acabados, la fontanería y los muebles para que decidas qué hacer por tu cuenta.">Сначала выбираем каркас, панели и окна. В смете отдельно показываем утепление, отделку, сантехнику и мебель. Так видно, что можно взять на себя.</span></p>
         </details>
         <details>
-          <summary><span data-en="What is in the kit?" data-es="¿Qué incluye el kit?">Что входит в комплект?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="We start with the frame, panels and windows. Insulation, finishes, fixtures, services and furniture are listed individually in your specification." data-es="Primero acordamos la estructura, los paneles y las ventanas. El aislamiento, los acabados, las instalaciones, los sanitarios y los muebles se detallan por separado.">Сначала согласуем каркас, панели и окна. Утепление, отделку, сантехнику, инженерные системы и мебель перечислим отдельными позициями в спецификации.</p>
+          <summary><span data-en="What do you need to know about the site?" data-es="¿Qué datos del terreno hacen falta?">Что нужно знать об участке?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p><span data-en="A map pin and photos of the access road are a good start. Before work starts, we check the soil, slope, truck access and utility connections." data-es="Para empezar basta con la ubicación y fotos del acceso. Antes de construir se revisan el suelo, el desnivel, el acceso para camiones y las conexiones de agua, saneamiento y electricidad.">Для первой оценки хватит места на карте и фотографий подъезда. До стройки проверяем грунт, перепад высот, доступ для грузовика и точки подключения воды, канализации и электричества.</span></p>
         </details>
         <details>
-          <summary><span data-en="Which costs depend on the site?" data-es="¿Qué costes dependen del terreno?">Что зависит от участка?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Freight distance, truck access, terrain, soil and the location of water, drainage and power connections affect the quote." data-es="Influyen la distancia, el acceso de camiones, la pendiente, el suelo y los puntos de conexión de agua, saneamiento y electricidad.">Влияют расстояние от производства, подъезд грузовой машины, рельеф, грунты и точки подключения воды, канализации и электричества.</p>
+          <summary><span data-en="How do I get a price and a timeline?" data-es="¿Cómo consigo un presupuesto y los plazos?">Как узнать цену и сроки?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p><span data-en="Send a link to the house and tell us who will use it. We’ll confirm dimensions, finishes and scope, then list fabrication, delivery and assembly separately." data-es="Envíanos un enlace a la casa y cuéntanos quién va a usarla. Concretaremos dimensiones, acabados y trabajos, con fabricación, transporte y montaje por separado.">Пришлите ссылку на дом и расскажите, кто будет в нём жить. Уточним размеры, отделку и состав работ. В смете разделим изготовление, доставку и сборку на участке.</span></p>
         </details>
         <details>
-          <summary><span data-en="How do I get a quote?" data-es="¿Cómo consigo un presupuesto?">Как получить смету?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Tell us the region, number of units and use. You can include an editor link. We’ll confirm dimensions, glazing, fitout and site work before preparing a quote." data-es="Indica la región, el número de casas y el uso. Puedes añadir un enlace del editor. Con las medidas, ventanas, acabados y trabajos de obra acordados, prepararemos el presupuesto.">Укажите регион, количество домов и назначение. Можно приложить ссылку из редактора. После выбора размера, остекления, отделки и объёма работ на участке подготовим смету.</p>
-        </details>
-        <details>
-          <summary><span data-en="Can I start with one dome?" data-es="¿Puedo empezar con una casa?">Можно начать с одного дома?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Yes. At a holiday site you can run a single unit first, then use measured occupancy and expenses to plan the next one." data-es="Sí. Puedes abrir una unidad turística y medir su ocupación y sus gastos antes de ampliar el alojamiento.">Да. Для глэмпинга можно сначала открыть один дом, посмотреть фактическую загрузку и проверить расходы до расширения.</p>
-        </details>
-        <details>
-          <summary><span data-en="When can I move in?" data-es="¿Cuándo estará lista?">Когда можно заехать?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="We confirm timing once we know the specification and site conditions. Fabrication and site work run in parallel, followed by delivery, assembly and connections." data-es="Acordamos los plazos según la configuración y el estado del terreno. La fabricación y la preparación del terreno avanzan en paralelo. Después se programan el transporte, el montaje y las conexiones.">Срок согласуем, когда известны комплектация и готовность площадки. Производство домокомплекта идёт параллельно с подготовкой участка. Затем планируем доставку, сборку и подключения.</p>
-        </details>
-        <details>
-          <summary><span data-en="Frame and cladding" data-es="Estructura y revestimiento">Каркас и обшивка</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="See rib lengths, panel areas and estimated timber weight. Try snow and wind loads on the frame. The foundation, fixings and strength of the whole house need separate checks." data-es="Consulta longitudes de los nervios, superficies y peso de madera. Simula nieve y viento. Hay que verificar por separado la resistencia de la casa, las fijaciones y la cimentación.">Смотрите длину рёбер, площадь панелей и примерную массу древесины. Задайте снег и ветер для расчёта каркаса. Прочность всего дома, фундамента и креплений нужно проверить отдельно.</p>
-        </details>
-        <details>
-          <summary><span data-en="Usable space" data-es="Espacio útil">Полезное пространство</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="The planner uses the floor outline, headroom and doorway to place furniture and keep paths clear. It supports a single clear dome or two joined domes with an open passage." data-es="La distribución se adapta al suelo, a la altura libre y a la entrada. Admite una cúpula libre de pilares o dos conectadas por un paso abierto.">Планировщик учитывает форму пола, высоту свода и положение входа. Для расстановки мебели нужен один купол без внутренних стоек или два купола со свободным переходом.</p>
-        </details>
-        <details>
-          <summary><span data-en="Windows, finishes and water" data-es="Ventanas, acabados y piscina">Окна, отделка и бассейн</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Window schedules show the visible pane dimensions and the total area with frames. A daylight study and thermal analysis are separate tasks. Dry rooms offer wood, paint or fabric finishes. The water volume accounts for submerged steps and seats. Waterproofing, ventilation and support for the filled pool need a separate design." data-es="Se indican el tamaño del vidrio visible y la superficie con marco. La luz natural y el aislamiento requieren estudios aparte. Las zonas secas admiten madera, pintura o tela. El cálculo de agua descuenta los peldaños y asientos. La impermeabilización, ventilación y cimentación requieren proyecto propio.">Для окон показываем размеры видимого стекла и площадь кассет с рамами. Освещённость и теплопотери нужно рассчитать отдельно. Для сухих помещений можно выбрать дерево, краску или ткань. Объём воды учитывает ступени и сиденья в чаше. Для бассейна нужен проект гидроизоляции, вентиляции и основания под заполненную чашу.</p>
-        </details>
-        <details>
-          <summary><span data-en="Drawings and files" data-es="Planos y archivos">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Each project has an overview, assembly diagrams and a parts list in PDF. A furnished design includes a floor plan. View the GLB model, take the shell into SketchUp or continue editing the JSON project." data-es="Cada proyecto incluye ficha, esquemas y lista de piezas en PDF. Con el interior se adjunta una planta. GLB permite ver el volumen, SKP lleva la estructura a SketchUp y JSON permite editar el proyecto.">У каждого проекта есть паспорт, схемы сборки и ведомость деталей в PDF. Если есть интерьер, к нему приложен план. Объёмную модель можно открыть в формате GLB, корпус — в SketchUp. Файл JSON позволяет продолжить работу в редакторе.</p>
+          <summary><span data-en="Are these construction drawings?" data-es="¿Puedo construir con estos planos?">Можно ли строить по этим чертежам?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p><span data-en="Use the PDFs to compare dimensions, layouts and parts. You’ll need construction drawings and an engineer’s review of the foundations, connections, snow and wind loads. Pools also need a support and ventilation design." data-es="Los PDF sirven para comparar medidas, distribución y piezas. La obra requiere planos de ejecución y revisión de cimentación, uniones y cargas de nieve y viento. Las piscinas también necesitan un proyecto de apoyo y ventilación.">В PDF можно сверить размеры, планировку и количество деталей. Для стройки нужен рабочий проект. Инженер проверит основание, соединения, нагрузки от снега и ветра. Для бассейна отдельно рассчитывают опору под чашу и вентиляцию.</span></p>
         </details>
       </div>
-    </section>
-    <section id="contact" class="page contact" aria-labelledby="contact-title">
-      <h2 id="contact-title" data-en="Discuss a project" data-es="Consultar un proyecto">Обсудить проект</h2>
-      <a class="primary" id="telegram" href="https://t.me/Bearlove_Gregory" target="_blank" rel="noopener noreferrer">Telegram · @Bearlove_Gregory</a>
-    </section>
+    </div>
   </main>
   <footer class="page foot">
     <a class="signature" href="#top"><img src="./assets/geosatva.svg" width="140" height="110" alt="Геосатва" loading="lazy"></a>

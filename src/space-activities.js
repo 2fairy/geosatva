@@ -3,7 +3,7 @@ import {poolPlan,poolTouch} from './space-pool-plan.js';
 import {poolWCPlan} from './space-pool-wc.js';
 import {floorSweep} from './space-circulation.js';
 import {gardenGantry} from './space-garden.js';
-import {readingCabinPlan} from './space-public-wc-plan.js';
+import {readingCabinPlan,readingEndCase} from './space-public-wc-plan.js';
 import {activityWCSearch,matRow} from './space-activity-wc-plan.js';
 import {wcIntersects} from './space-wc-lining.js';
 export {intersects};
@@ -254,6 +254,16 @@ function furnish(plan,settings,order,sweep,readingRoom,washroom){
  }
  if(privateStudio)shelves();
  let publicWC=reservedWC||readingRoom&&readingCabinPlan(plan,items,aisle);
+ // On retries the WC is reserved before furnishing, so there is no
+ // displaced shelf to turn. Fit the end only after the seats and their
+ // routes. The optional case is then first to go if it traps floor.
+ if(readingRoom&&reservedWC){
+  const index=items.filter(i=>i.kind==='wall').length;
+  const shelf={...spec(primary,'wall',0,seed,index),d:.34};
+  const unit=readingEndCase(plan,publicWC,shelf,items,aisle)??
+   readingEndCase(plan,publicWC,shelf,items,aisle,false);
+  if(unit)items.push(unit);
+ }
  const accessible=list=>movingFloor(plan,list.concat(gantry?.columns??[],publicWC||[]),[],sweep);
  let walk=accessible(items);
  // A panel or a shelf cannot buy a better score by walling off empty

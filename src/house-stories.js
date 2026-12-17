@@ -4,6 +4,13 @@
 import {houses,interiors} from './showcase.js';
 
 const entries=[...houses,...interiors];
+// The plates already have equal framing. Balance the silhouettes and
+// line densities on the catalogue grid, keeping the paired views locked.
+// Derived from the white-ground measurements in house-optical.test.js.
+const plateScales={
+ pair:.96,water:.92,library:.80,glade:.91,longhall:.94,film:.85,td6:.92,
+ zd7:.91,duet:.97,wings:1,tent:.88,music:.80,office:.90,plunge:.93
+};
 const families=[
  ['HD6 Duo','joined',['pair','kids','bedroom','salon'],['Дом с детской','Family home','Casa familiar'],['До 5 человек','Up to 5 people','Hasta 5 personas']],
  ['HD8','single',['water','basin','kitchen','loft','atelier'],['Бассейн и баня','Pool and sauna','Piscina y sauna']],
@@ -38,7 +45,7 @@ export const rooms={
  lounge:['Чайная','Tea room','Salón de té'],plants:['Зимний сад','Winter garden','Jardín de invierno']
 };
 export const houseStories=families.map(([code,kind,ids,title,detail])=>({
- code,kind,id:ids[0],items:ids.map(id=>entries.find(x=>x.id===id)),title,detail
+ code,kind,id:ids[0],items:ids.map(id=>entries.find(x=>x.id===id)),title,detail,plateScale:plateScales[ids[0]]??1
 }));
 const familyById=new Map(houseStories.flatMap(group=>group.items.map(item=>[item.id,group])));
 export const storyHome=id=>familyById.get(id);

@@ -7,6 +7,8 @@ import {wetRoom} from '../src/space-recess-plan.js';
 import {podiumLayout} from '../src/space-podium-layout.js';
 import {saunaGeometry} from '../src/space-sauna-plan.js';
 import {byLounger} from '../src/space-lounger-plan.js';
+import {byPublicWC} from '../src/space-public-wc-plan.js';
+import {wcNiche} from '../src/space-wc-lining.js';
 import {activityRole} from '../src/space-use.js';
 import {ink,lead,stone,ash,paper,warm,wood,green,sage,leaf,blue,water,decimal,size,center,box,oval,lerp} from './project-plan-geometry.mjs';
 
@@ -281,7 +283,7 @@ function station(d,item){
   return;
  }
  if(wall){
-  d.poly(shape,wood,lead,.24);
+  d.poly(shape,wood,lead,.24,null,item.wcReturn?'wc-return':null);
   d.poly(shrunk(shape,.9),paper,stone,.13);
   stripes(d,shrunk(shape,.87),purpose==='library'?13:4);
   d.line([shape[2],shape[3]],lead,.29);
@@ -327,12 +329,20 @@ function station(d,item){
 // The same cabin, door axis and fixtures are used for walking and print.
 function publicWashroom(d,w){
  d.poly(w.builtInShape??w.shape,warm,lead,.25,null,'public-wc');
- if(w.serviceShape?.length)d.poly(w.serviceShape,stone,lead,.18,null,'wc-service');
+ if(w.serviceShape?.length){
+  d.poly(w.serviceShape,wood,lead,.18,null,'wc-service');
+  d.poly(wcNiche(w),paper,lead,.17,[.9,.45],'wc-niche');
+ }
  if(w.towels)d.poly(w.towels.shape,warm,lead,.18,null,'wc-towels');
  for(const strip of w.walls)d.poly(strip,ink,ink,.12);
+ const g=d.local(([x,z])=>byPublicWC(w,x,z));
+ const {leaf:[l,r,a,b],travel,pan}=w.local;
+ g.line([[l+travel,(a+b)/2],[r+travel,(a+b)/2]],paper,.19,[.62,.39],'wc-pocket');
  d.line([w.door.a,w.door.b],lead,.22,[1,.6],'wc-door');
- d.poly(w.wcShape,paper,lead,.16);
- d.poly(shrunk(w.wcShape,.72),warm,lead,.22);
+ const face=pan[0],z=(pan[2]+pan[3])/2;
+ g.poly(rect(face+.065,z,.13,.542),wood,lead,.17);
+ g.poly(oval([face+.317,z],.246,.167),paper,lead,.2);
+ g.poly(oval([face+.317,z],.202,.123),warm,stone,.15);
  d.poly(w.basinShape,paper,lead,.24);
  d.poly(shrunk(w.basinShape,.8),warm,stone,.15);
  d.poly(oval(w.basinCenter,.02),ink,null);

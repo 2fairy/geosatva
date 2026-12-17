@@ -578,16 +578,19 @@ function turntable(k,x,y,z,w){
 }
 
 function wall(k){
- const {w,d,h,box,trim,purpose}=k;
- const W=w-.03,D=d-.04,base=.417,front=D/2-.012,rear=-D/2;
+ const {w,d,h,box,trim,purpose,wcReturn}=k;
+ // A case scribed to the WC has no freestanding clearance behind the
+ // back. Keep the pulls inside the footprint and both bays at the frieze.
+ const W=wcReturn?w:w-.03,D=wcReturn?d:d-.04,cap=wcReturn?h:h-.015;
+ const base=.417,front=D/2-(wcReturn?.022:.012),rear=-D/2;
  const delta=(k.roll()-.5)*W*.092;
- const rise=k.cells?{library:.132,work:.107,art:.176,music:.141}[purpose]:0;
+ const rise=k.cells&&!wcReturn?{library:.132,work:.107,art:.176,music:.141}[purpose]:0;
  // The display bay takes the full height. Step down over the smaller
  // storage bay, but preserve two rows of usable shelf openings.
  box(ink,0,.036,0,W-.095,.072,D-.058);
  trim(ash,0,.084,0,W,.024,D);
  trim(ash,0,base-.012,0,W,.024,D);
- box(ash,delta,(h-.015+base)/2,0,.022,h-.015-base,D-.018);
+ box(ash,delta,(cap+base)/2,0,.022,cap-base,D-.018);
  for(const side of [-1,1]){
   const X=side*(W/2-.012);
   trim(ash,X,.2445,0,.024,.297,D);
@@ -600,7 +603,7 @@ function wall(k){
   }else trim(ink,u,.245,front+.007,.018,.113,.014);
  }
  for(const side of [-1,1]){
-  const H=side===k.side?h-.015:Math.max(1.16,h-.015-rise);
+  const H=side===k.side?cap:Math.max(1.16,cap-rise);
   const rows=Math.floor((H-base-.012)/.354),pitch=(H-base-.012)/rows;
   const l=side<0?-W/2+.024:delta+.011,r=side<0?delta-.011:W/2-.024;
   const x=(l+r)/2,b=r-l-.022,z=front-.033,hero=side===k.side&&purpose!=='library';
@@ -657,5 +660,7 @@ export function cultureModule(item){
  else if(item.purpose==='art')easel(k);
  else if(item.purpose==='library')reading(k);
  else desk(k);
- return plyFinish(k.build());
+ const root=plyFinish(k.build());
+ if(item.wcReturn)root.userData.wcReturn=true;
+ return root;
 }

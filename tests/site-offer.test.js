@@ -28,6 +28,10 @@ test('only the base has an indicative price, the size scale is an explicit scena
 });
 test('the contact block works without scripting, fields or a draft',async()=>{
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ assert.ok(html.indexOf('id="scope"')<html.indexOf('id="contact"'));
+ assert.ok(html.indexOf('id="contact"')<html.indexOf('class="answers"'));
+ assert.equal((html.match(/<details>/g)??[]).length,4);
+ assert.ok(html.includes('id="cost-method"')&&html.includes('aria-controls="cost-method"'));
  const block=html.split('<section id="contact"')[1].split('</section>')[0];
  assert.equal((block.match(/<a /g)??[]).length,1);
  assert.match(block,/href="https:\/\/t\.me\/Bearlove_Gregory"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>[^<]*@Bearlove_Gregory<\/a>/);

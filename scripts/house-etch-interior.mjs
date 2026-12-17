@@ -121,7 +121,7 @@ function cabinet({box,vertices,square,plant},matrix,color,plan,view,open,limit=I
 
 // Place pieces of a desk over their legs, or the keys over their stand,
 // even when the centre of the longer piece is farther from the eye.
-function order(parts,{direction}){
+function order(parts,{direction},fixed){
  parts.sort((a,b)=>a.l-b.l);
  for(let i=0;i<parts.length;i++){
   const a=parts[i];
@@ -143,6 +143,7 @@ function order(parts,{direction}){
   part.done=true;
   for(const other of part.behind)draw(other);
   out+=part.ink;
+  if(part.fixed)fixed?.push(part.ink);
  }
  parts.sort((a,b)=>a.depth-b.depth).forEach(draw);
  return out;
@@ -221,6 +222,11 @@ export function fittings({source:{plan,stats},view,plans,accessories}){
 
 function furniture(plan,view){
  const assembly=detailAssembly(plan),cache=new Map(),parts=[],loft=[],above=[];
+ const {layers}=assembly;
+ // Keep the residential core, stairs and deck. The activity washroom and
+ // the bookcase closing its side belong to the same fit-out as the desks.
+ const installed=new Set([layers.entry,layers.bath,layers.kitchen,layers.heating,layers.services,
+  layers.cassette,layers.pantry,layers.loft,layers.access,layers.privacy,layers.wardrobe,layers.bays]);
  const floors=[],service=[],kitchen=[];
  const wc=plan.best.publicWC,washroom=[[],[],[],[]];
  let posts='',ropes='';
@@ -228,7 +234,7 @@ function furniture(plan,view){
  try{
   assembly.root.traverseVisible(node=>{
    if(!node.isMesh||node.userData.finish==='WASH')return;
-   let layer=node,rail=false,cabin=false;
+   let layer=node,rail=false,cabin=false,wcReturn=false,builtIn=false;
    for(let p=node.parent;p;p=p.parent){
     if(p===assembly.root)break;
     layer=p;
@@ -238,11 +244,15 @@ function furniture(plan,view){
     if(p.name==='Канатная сетка')rail=true;
     if(p.name==='Потолок санузла')return;
     if(p.userData.kind==='public-wc')cabin=true;
+    if(p.userData.wcReturn)wcReturn=true;
+    if(p.userData.kind==='sauna'||p.userData.suspension||p.name==='Скрытый шкаф')builtIn=true;
    }
    // The terminal is printed once, outside the two interchangeable
    // shell states. A convex outline across the whole bent pipe would
    // conceal the furniture below it.
    if(layer===assembly.layers.stack)return;
+   const permanent=!cabin&&!wcReturn&&(builtIn||installed.has(layer)||
+    layer===layers.annex&&node.name==='Добор по обшивке');
    const g=node.geometry;
    const open=g.name.includes('capsuleRim · ')||node.material.transparent&&node.material.opacity<.52;
    if(!cache.has(g))cache.set(g,blanks(g));
@@ -279,13 +289,13 @@ function furniture(plan,view){
     for(const part of cache.get(g)){
      const piece=cabinet(part,matrix,color,plan,view,open,limit);
      if(!piece)continue;
+     piece.fixed=permanent;
      if(cabin&&wc){
       if(piece.ranges[1][0]<1.04)washroom[band].push(piece);
       continue;
      }
      // Keep a complete intermediate floor over its own supports. Long
      // plywood strips can span several unrelated overlapping cabinets.
-     const {layers}=assembly;
      if(layer===layers.loft)loft.push(piece);
      else if(plan.best.upper&&piece.ranges[1][0]>deckTop-.02)above.push(piece);
      else if(layers.bath&&piece.ranges[1][1]<.04)floors.push(piece);
@@ -297,11 +307,25 @@ function furniture(plan,view){
   });
   const flue=plan.best.flue;
   const pipe=flue?path(flue.points.slice(0,-2).map(p=>view.at(datum(plan,p)))):'';
-  return '<g stroke="'+dark+'" stroke-width="1.2" fill="'+paper+'">'+
-   order(floors,view)+mark(pipe,.112*view.scale+2.3)+mark(pipe,.112*view.scale-.6,paper)+
-   [service,kitchen,parts].map(group=>order(group,view)).join('')+
-   (wc?'<g id="public-wc">'+washroom.map(group=>order(group,view)).join('')+'</g>':'')+order(loft,view)+
-   hammock(plan,view)+order(above,view)+mark(ropes,.48)+mark(posts,1.42)+'</g>';
+  // Traverse the occlusion graph once. In particular removing a desk
+  // cannot change the strokes or draw order of the fitted parts behind it.
+  const full=[],fixed=[];
+  const both=ink=>{full.push(ink);fixed.push(ink)};
+  const print=group=>full.push(order(group,view,fixed));
+  both('<g stroke="'+dark+'" stroke-width="1.2" fill="'+paper+'">');
+  print(floors);
+  both(mark(pipe,.112*view.scale+2.3)+mark(pipe,.112*view.scale-.6,paper));
+  [service,kitchen,parts].forEach(print);
+  if(wc){
+   full.push('<g id="public-wc">');
+   for(const group of washroom)full.push(order(group,view));
+   full.push('</g>');
+  }
+  print(loft);
+  both(hammock(plan,view));
+  print(above);
+  both(mark(ropes,.48)+mark(posts,1.42)+'</g>');
+  return {full:full.join(''),fixed:fixed.join('')};
  }finally{assembly.dispose()}
 }
 
@@ -325,6 +349,8 @@ function sauna(plan,view){
   }
  }
  out+=mark([...edges.values()].join(''),1.1);
+ const lining=out;
+ out='';
  for(const [i,poly] of q.benches.entries()){
   const top=q.tops[i],end=poly.length/2,back=poly.slice(0,end),front=poly.slice(end).reverse();
   const face=at(front,top).concat(at([...front].reverse(),.012));
@@ -336,13 +362,16 @@ function sauna(plan,view){
  }
  // The near wall is cut at the actual joint above the stone sill.
  // Keep the doorway and sidelight open, including the sliding leaf.
+ const seating=out;
+ out='';
  for(const {shape:p,lo,hi,role} of q.panels){
   if(lo>=.338||role==='sidelight')continue;
   const cap=at(p,Math.min(.338,hi)),foot=at(p,lo);
   out+=shape(hull([...cap,...foot]),1.4)+shape(cap,1.36);
  }
  for(const p of q.leaves)out+=mark(path(at(p,.338)),1.2);
- return '<g id="sauna">'+out+'</g>';
+ const print=benches=>'<g id="sauna">'+lining+benches+out+'</g>';
+ return {full:print(seating),fixed:print('')};
 }
 
 // The water surface is transparent in the model. Draw the inner seat
@@ -370,6 +399,10 @@ function basin(plan,view){
  let out=prism(p.outer,p.top,Math.max(0,p.bottom),!p.sunken),waves='';
  const rim=at(p.inner,p.top);
  for(const seat of [...p.parts.benches,...p.parts.inside])waves+=shape(at(seat.shape,seat.top),.88);
+ // The shell and its permanent steps stay. With the water drained the
+ // bottom and the inner corners are visible through the same rim.
+ const bottom=at(p.inner,p.base);
+ const dry=shape(bottom,1.36)+mark(rim.map((v,i)=>path([v,bottom[i]])).join(''),1.12)+waves;
  const [x,z]=p.center;
  for(let k=1;k<=8;k++){
   const wave=Array.from({length:32},(_,i)=>{
@@ -378,12 +411,16 @@ function basin(plan,view){
   });
   waves+=mark(path(at(wave,p.waterY),true),k%3?.66:1.04);
  }
- out+=shape(rim,2)+clip('waterline',rim,waves)+shape(rim,2,'none');
- for(const q of [...p.parts.steps].reverse())out+=prism(q.shape,q.top,0);
- return '<g id="water">'+out+'</g>';
+ const steps=[...p.parts.steps].reverse().map(q=>prism(q.shape,q.top,0)).join('');
+ const print=inside=>'<g id="water">'+out+shape(rim,2)+clip('waterline',rim,inside)+shape(rim,2,'none')+steps+'</g>';
+ return {full:print(waves),fixed:print(dry)};
 }
 
 export function interior({source:{plan},view}){
- return (plan.best.sauna?.section?sauna(plan,view):'')+
-  (plan.best.pool?basin(plan,view):'')+furniture(plan,view);
+ const layers=[];
+ if(plan.best.sauna?.section)layers.push(sauna(plan,view));
+ if(plan.best.pool)layers.push(basin(plan,view));
+ layers.push(furniture(plan,view));
+ const print=key=>layers.map(layer=>layer[key]).join('');
+ return {full:print('full'),fixed:print('fixed')};
 }

@@ -11,9 +11,10 @@ import {area} from '../src/space-contours.js';
 import {projectSource,projectDetails} from './project-source.mjs';
 import {dark,paper,outline,hatch,shade} from './project-ink.mjs';
 import {center,lerp} from './project-plan-geometry.mjs';
-import {camera,baseView,run,path,mark,shape,clip,floor,edgePairs,hull} from './house-etch-view.mjs';
+import {camera,baseView,boardSeams,run,path,mark,shape,clip,floor,edgePairs,hull} from './house-etch-view.mjs';
 import {interior,fittings} from './house-etch-interior.mjs';
 import {filmInk} from './house-etch-film.mjs';
+import {houseHighlights} from './house-etch-highlights.mjs';
 
 function build(source){
  const data=projectDetails(source),m=data.snapshot,tent=source.plan.canopy;
@@ -57,6 +58,7 @@ function glazing(p,pen){
   const end=start+Math.min(1,32/len);
   pen.line([lerp(...chord,start),lerp(...chord,end)],sign>0?1.86:2.08,paper);
  }
+ return inner;
 }
 
 // Short converging pen cuts follow the tension of the fabric at its
@@ -99,7 +101,7 @@ function doorway(pen,opening,view){
 
 const ribWidth=(m,tent)=>tent?2.14:m.system==='zome'?2.15:m.system==='hexa'?3.02:2.62;
 
-function outerView(scene){
+function outerView(scene,facade){
  const {view,snapshot:m,faces,tent}=scene,film=tent?.cover==='film';
  const body=tent?{faces,edges:tent.bars}:drawingAssembly(m);
  const edges=tent?body.edges:m.edges;
@@ -111,8 +113,13 @@ function outerView(scene){
    if(area(p)<.12)continue;
    const glass=!tent&&m.glassCells.has(f.faceKey);
    const main=tent||f.faceKey!=null;
+   facade?.push({p,roof:main});
    const [side,vertical]=front.to(f.n);
-   if(glass){glazing(p,pen);continue}
+   if(glass){
+    const pane=glazing(p,pen);
+    if(pane)facade?.push({p:pane,roof:true,windows:true});
+    continue;
+   }
    pen.polygon(p,.22,paper,paper);
    if(film)continue;
    if(f.flap)hatch(p,pen,4.2,.69,dark,.95);
@@ -241,19 +248,17 @@ function floorView({plans,view,tent}){
  if(tent)return '';
  return plans.map((p,i)=>{
   const ring=floor(p.ring),outline=ring.map(view.at);
-  const x=ring.map(q=>q[0]),z=ring.map(q=>q[2]);
-  let grain='';
-  for(let u=Math.min(...z);u<Math.max(...z);u+=.28){
-   grain+=path([[Math.min(...x),0,u],[Math.max(...x),0,u]].map(view.at));
-  }
-  return shape(outline,3)+clip('boards'+i,outline,mark(grain,.59,'#5b5d57'));
+  return shape(outline,3)+clip('boards'+i,outline,boardSeams(view,ring,0,true));
  }).join('');
 }
 function cutView(scene){
  const {back,near}=split(scene);
- return '<g id="section">'+floorView(scene)+cutSurface(scene,back,false)+
-  (scene.source.stats.hasLayout?'<g id="room">'+interior(scene)+'</g>':'')+
-  cutSurface(scene,near,true)+'</g>';
+ const rear='<g id="section">'+floorView(scene)+cutSurface(scene,back,false);
+ const front=cutSurface(scene,near,true)+'</g>';
+ if(!scene.source.stats.hasLayout)return {full:rear+front,fixed:rear+front};
+ const {full,fixed}=interior(scene);
+ const plate=ink=>rear+'<g id="room">'+ink+'</g>'+front;
+ return {full:plate(full),fixed:plate(fixed)};
 }
 
 function printer(scene,mirror){
@@ -271,14 +276,17 @@ export function houseShellSvg(source,{mirror=false}={}){
  return printer(scene,mirror)(outerView(scene));
 }
 
-export function houseSectionSvg(source,{mirror=false}={}){
+export function houseSectionSvg(source,{mirror=false,empty=false}={}){
  const scene=build(source);
- return printer(scene,mirror)(cutView(scene));
+ const print=printer(scene,mirror),section=cutView(scene);
+ return print(empty?section.fixed:section.full);
 }
 
 export function houseEtchings(source,{mirror=false}={}){
  const scene=build(source),print=printer(scene,mirror);
- return {outside:print(outerView(scene)),cut:print(cutView(scene))};
+ const facade=[],outside=print(outerView(scene,facade)),section=cutView(scene);
+ return {outside,cut:print(section.full),empty:print(section.fixed),
+  highlights:houseHighlights(scene,facade,mirror)};
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){

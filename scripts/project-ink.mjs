@@ -3,6 +3,14 @@
 import {bounds,decimal,oval,lerp,center} from './project-plan-geometry.mjs';
 
 const dark='#090909',paper='#ffffff',ink='#282828',grey='#626262';
+// Web plates keep the paper drawing underneath. A sheet opts in by path
+// kind, so highlights follow cuts, projections and occlusion in paint order.
+const olive='#8a8818',oliveText='#56550d',pale='#edecbb';
+const focus={
+ line:{color:olive},solid:{color:olive,fill:olive},
+ tint:{fill:pale},edge:{color:olive,fill:pale},band:{color:pale}
+};
+const weight={fine:1.2,detail:2.4,outline:4.2,route:6};
 const family='Manrope, sans-serif';
 const metres=(n,d=2)=>[decimal(n,d)+' м',decimal(n,d,true)+' m'];
 const pair=(n,ru,en)=>[n+' '+ru,n+' '+en];
@@ -17,23 +25,27 @@ function chart(kind,title,note){
   if(p.length>1)sheet.paths.push({p,w,color,kind,dash,fill,closed});
  };
  const polygon=(p,w=1,color=dark,fill=paper,kind)=>line(p,w,color,kind,null,fill,true);
- const dotAt=(p,r=5,color=dark,fill=color)=>polygon(oval(p,r,r,16),1.6,color,fill);
- function text(p,words,align='left',accent=false,limit=220){
-  sheet.labels.push({p,words,align,limit,size:accent?28:18,weight:accent?650:500});
+ const dotAt=(p,r=5,color=dark,fill=color,kind)=>polygon(oval(p,r,r,16),1.6,color,fill,kind);
+ function web(webTitle,webNote,styles,webFacts){
+  Object.assign(sheet,{webTitle,webNote,styles:{'focus-rule':focus.line,'focus-dot':focus.line,...styles}});
+  if(webFacts)sheet.webFacts=webFacts;
  }
- function tag(y,right,name,measure,from){
+ function text(p,words,align='left',accent=false,limit=220,webWords,highlight=false){
+  sheet.labels.push({p,words,align,limit,size:accent?28:18,weight:accent?650:500,webWords,highlight});
+ }
+ function tag(y,right,name,measure,from,web={}){
   const x=right?970:30,d=right?-1:1;
   const end=x+d*182,align=right?'right':'left';
-  text([x,y-11],name,align,true,182);
-  text([x,y+26],measure,align,false,182);
+  text([x,y-11],name,align,true,182,web.name,web.highlight);
+  text([x,y+26],measure,align,false,182,web.value);
   const rule=[[x,y],[end,y]];
   if(from)rule.push([end+16*d,y],from);
   line(rule,4.6,paper);
   line(rule,1.3,ink);
-  line([[x,y],[x+24*d,y]],3.6,dark);
-  if(from)dotAt(from,4.5,dark,paper);
+  line([[x,y],[x+24*d,y]],3.6,dark,web.highlight?'focus-rule':'');
+  if(from)dotAt(from,4.5,dark,paper,web.highlight?'focus-dot':'');
  }
- return {sheet,line,polygon,dotAt,text,tag};
+ return {sheet,line,polygon,dotAt,text,tag,web};
 }
 
 function project(points,[x,y,w,h]){
@@ -165,7 +177,7 @@ function extremes(p){
  return [edge(-1),edge(1)];
 }
 
-export function strokesSvg(paths){
+export function strokesSvg(paths,styles){
  const lines=[];
  let style='',d='';
  function flush(){
@@ -175,7 +187,9 @@ export function strokesSvg(paths){
  }
  // Batch adjacent strokes of the same weight. Do not combine white faces
  // with other fills, or their painter order would be lost.
- for(const {p,w,color,dash,closed,fill,module} of paths){
+ for(const path of paths){
+  const paint=styles?.[path.webKind??path.kind];
+  const {p,w,color,dash,closed,fill,module}=paint?{...path,...paint}:path;
   const next=`stroke="${color}" stroke-width="${w}"${fill?' fill="'+fill+'"':''}${dash?' stroke-dasharray="'+dash.join(' ')+'"':''}`;
   const attrs=module?next+' data-module="'+escape(module)+'"':next;
   if(style!==attrs||fill)flush();
@@ -186,5 +200,5 @@ export function strokesSvg(paths){
  return lines.join('');
 }
 
-export {dark,paper,ink,grey,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
+export {dark,paper,ink,grey,oliveText,focus,weight,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
  hatch,reflections,shade,outline,ground,extremes};

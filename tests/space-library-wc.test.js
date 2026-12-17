@@ -23,6 +23,8 @@ import {walkPassage} from '../src/walk-passage.js';
 import {setPublicWC} from '../src/space-public-wc.js';
 import {byPublicWC} from '../src/space-public-wc-plan.js';
 import {wcLocal} from '../src/space-wc-lining.js';
+import {cultureModule} from '../src/space-culture.js';
+import {drawing} from '../scripts/project-plan-drawing.mjs';
 
 const example=projectExample('26'),design=exampleDesign(example),model=buildFrame(design);
 const options=normalizeAccessories(design.accessories);
@@ -56,17 +58,65 @@ test('ZD8 reading room keeps all four readers, eight accessible cases and the at
  assert.ok(plan.variants.every(b=>b.publicWC&&b.places===4&&!b.walk.unusable));
 });
 
+test('the return case covers the full end of the WC without narrowing any reading route',()=>{
+ for(const variant of plan.variants){
+  const wc=variant.publicWC,item=variant.items.find(i=>i.wcReturn);
+  assert.ok(item);
+  assert.equal(item.w,wc.d);
+  assert.ok(item.d>=.33);
+  assert.ok(inside(plan.bands.profile.clear(0,item.h),item));
+  const back=item.shape.slice(0,2).map(p=>wcLocal(wc,p));
+  for(const [x,z] of back){
+   assert.ok(Math.abs(x+wc.side*wc.w/2)<1e-6);
+   assert.ok(Math.abs(Math.abs(z)-wc.d/2)<1e-6);
+  }
+  for(const other of variant.items){
+   if(other===item)continue;
+   assert.ok(!intersects(other,item,.075));
+   assert.ok(!intersects(other,item.route,.023));
+   for(const leg of [other.turn,other.route].filter(Boolean)){
+    assert.ok(!intersects(item,leg,.023));
+    if(other.kind==='station')assert.equal(leg.w,plan.width);
+   }
+  }
+ }
+});
+
+test('the Sculta end case meets the lining on both sides and the printed shelves match the plan',()=>{
+ const item=c.items.find(i=>i.wcReturn);
+ assert.ok(item);
+ const view=drawing(plan),ret=view.shapes.find(q=>q.kind==='wc-return');
+ assert.ok(ret&&view.shapes.some(q=>q.kind==='wc-niche'));
+ for(const [i,p] of ret.p.entries())assert.ok(Math.hypot(...p.map((x,j)=>x-item.shape[i][j]))<1e-6);
+ for(const style of ['plain','honeycomb']){
+  const root=cultureModule({...item,style});
+  try{
+   assert.equal(root.userData.wcReturn,true);
+   const bounds=new T.Box3().setFromObject(root);
+   for(const [i,value] of [-item.w/2,item.w/2,-item.d/2,item.h].entries()){
+    const actual=[bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.y][i];
+    assert.ok(Math.abs(actual-value)<1e-5,style+' case edge '+actual+' / '+value);
+   }
+   assert.ok(bounds.max.z<=item.d/2+1e-5);
+  }finally{root.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})}
+ }
+});
+
 test('regeneration reserves the intake bay before moving a blocked reader or omitting the WC',()=>{
- for(const settings of [{seed:0},{width:.9}]){
+ for(const settings of [{seed:0},{seed:1},{seed:7},{width:.9}]){
   const generated=spacePlan(model,{...example.settings,...settings},entry);
   assert.equal(generated.variants.length,3);
   for(const v of generated.variants){
    assert.ok(v.publicWC&&v.places===4&&!v.walk.unusable);
    assert.ok(!intersects(v.publicWC,strip([0,0],generated.entry,generated.width)));
+   const end=v.items.find(q=>q.wcReturn);
    for(const item of v.items){
     assert.ok(!intersects(v.publicWC,item));
     if(item.route)assert.ok(!intersects(v.publicWC,item.route));
     if(item.turn)assert.ok(!intersects(v.publicWC,item.turn));
+    if(!end||end===item)continue;
+    for(const shape of [item,item.route,item.turn].filter(Boolean))assert.ok(!intersects(end,shape,.023));
+    assert.ok(!intersects(item,end.route,.023));
    }
   }
  }

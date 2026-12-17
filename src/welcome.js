@@ -63,7 +63,6 @@ function registerCut(img){
  if(img.complete)ready();
  else img.addEventListener('load',ready,{once:true});
 }
-for(const img of all('.engraving img+img'))registerCut(img);
 const homes=one('#house-cards'),expandHomes=one('#all-houses');
 const moreHomes=new Map();
 for(const home of houseStories.slice(6)){
@@ -77,8 +76,13 @@ for(const home of houseStories.slice(6)){
   img.src='./assets/plates/ink-'+home.id+suffix+'.svg'+version;
   card.firstElementChild.append(img);
  }
- registerCut(card.querySelector('img+img'));
  moreHomes.set(home,card);card.hidden=true;homes.append(card);
+}
+// Set this once on the shared frame, before either view needs to decode.
+for(const card of homes.querySelectorAll('[data-home]')){
+ const plate=card.querySelector('.engraving');
+ plate.style.setProperty('--plate-scale',String(storyHome(card.dataset.home).plateScale));
+ registerCut(plate.querySelector('img+img'));
 }
 function setParam(key,value){
  const target=url();

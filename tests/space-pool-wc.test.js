@@ -171,7 +171,17 @@ test('HD8 #23 preserves the continuous dry circuit when a full WC would sever it
  const p=sample('23');
  assert.equal(p.best.pool.diameter,6.13);
  assert.equal(p.best.pool.litres,21950);
+ const maxRadius=ring=>Math.max(...ring.map(v=>Math.hypot(...v)));
+ const walk=maxRadius(p.bands.standing)-p.width;
+ const wall=maxRadius(p.bands.profile.clear(0,2.14));
  for(const c of p.variants){
+  // Even the circumscribed circles of the real sections are too tight.
+  // One of the six corners lies within 30° of any proposed translation.
+  const r=c.pool.diameter/2,apothem=r*Math.sqrt(3)/2;
+  const shiftLimit=Math.sqrt(walk**2-(r/2)**2)-apothem;
+  // The two back corners of a radial WC both need to clear the shell.
+  const shiftNeeded=apothem+p.width+1.19-Math.sqrt(wall**2-(1.90/2)**2);
+  assert.ok(shiftLimit<1.90/2&&shiftNeeded>shiftLimit);
   assert.equal(c.wcStatus,'no-fit');
   assert.equal(c.wcReason,'clearance');
   assert.equal(c.publicWC,undefined);

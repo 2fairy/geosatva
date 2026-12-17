@@ -58,6 +58,11 @@ async function exported(source){
  assert.doesNotMatch(page,/data-zoom=|id="enlarge"|Увеличить|room-links/);
  assert.ok(page.includes('../files/'+key+'/shell.svg?v='+version+'"'));
  assert.ok(page.includes('href="#contact"'));
+ assert.ok(page.includes('id="reset-rates" hidden'));
+ assert.ok(page.indexOf('id="sheet"')<page.indexOf('id="reset-rates"'));
+ assert.doesNotMatch(page,/Окна показаны чёрным|>Оболочка<|Вернуть ставки/);
+ if(stats.daylight?.count)assert.ok(page.includes('Площадь стекла без рам'));
+ assert.ok(page.includes('class="sheet-notes"'));
  assert.ok(page.includes('href="https://t.me/Bearlove_Gregory"'));
  assert.ok(page.includes('@Bearlove_Gregory</a>'));
  assert.ok(page.includes('../files/'+key+'/section.svg?v='+version+'"'));

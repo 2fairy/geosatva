@@ -109,3 +109,19 @@ export function mountSiteDialogs(){
  };
  dialog.onclose=()=>{target=null};
 }
+
+export function connectDialog(button,dialog){
+ button.onclick=()=>dialog.showModal();
+ dialog.querySelector('.close-method,.dismiss').onclick=()=>dialog.close();
+ dialog.addEventListener('click',event=>{
+  if(event.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
+ });
+ return dialog;
+}
+
+export function calculationNote(section){
+ const button=section.querySelector('button[aria-haspopup="dialog"]');
+ return connectDialog(button,section.querySelector('dialog.method'));
+}

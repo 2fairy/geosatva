@@ -33,7 +33,7 @@ function jpegFrame(data){
  throw Error('Не удалось определить размеры JPEG для паспорта');
 }
 let display;
-async function page(){
+export async function projectPaper(){
  const [PDF]=await pdfTools();
  display??=readFile(new URL('../assets/manrope-variable.ttf',import.meta.url),'base64');
  const doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
@@ -140,7 +140,7 @@ function links({doc,text,line},item){
 
 export async function briefPdf(source,{photo,exterior}){
  const {item,stats:s}=source;
- const sheet=await page(),{doc,text,line,image,metric}=sheet;
+ const sheet=await projectPaper(),{doc,text,line,image,metric}=sheet;
  doc.setProperties({title:'Геосатва · '+item.title[0],author:'Геосатва',subject:'Паспорт проекта · '+item.code});
  reportMark(doc);
  text('ГЕОСАТВА',23.3,12.58,9.3,{tracking:.31});

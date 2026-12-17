@@ -62,3 +62,19 @@ test('All room routes lead with the selected photograph, show the full house, an
   assert.equal(/оконных граней|рабочих мест|мест для работы|на шестерых|на двоих/i.test(html.split('<main>')[1].split('id="structure"')[0]),false);
  }
 });
+
+test('The HD8 house opens on three exteriors and separates pool choices from living spaces',()=>{
+ const home=storyHome('water');
+ const html=projectPage({item:home.items[0],stats:{width:8,depth:8,height:5,cover:'canvas',purpose:'pool',hasLayout:true},
+  files:new Proxy({},{get:()=>3040}),coverFirst:true,plans:null,sheets:[{title:['Сборка','Assembly'],kind:'assembly',note:['План','Plan'],paths:[],labels:[]}],panelPages:{}});
+ const first=html.split('class="page opening"')[1].split('</section>')[0];
+ assert.equal((first.match(/<img /g)??[]).length,3);
+ assert.doesNotMatch(first,/data-photo|stories\/|href=/);
+ assert.match(first,/hd8-coast\.jpg/);
+ const group=html.split('data-collection="swim"')[1].split('</section>')[0];
+ assert.deepEqual([...group.matchAll(/data-photo="(\w+)"/g)].map(m=>m[1]),['water','basin']);
+ assert.ok(html.includes('data-collection="living"')&&html.includes('data-collection="work"'));
+ assert.doesNotMatch(html,/data-choice=|data-switcher/);
+ assert.ok(html.indexOf('section-empty.svg')<html.indexOf('section.svg'));
+ assert.equal((html.match(/data-frame=/g)??[]).length,4);
+});

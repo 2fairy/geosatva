@@ -8,6 +8,24 @@ export const publicWCHeight=2.18;
 // the house changes depth. In the entry bay it is a short end, elsewhere
 // the whole back runs into the inner lining. Coordinates stay in the plan.
 export const wcLocal=(q,[x,z])=>[(x-q.x)*q.u-(z-q.z)*q.v,(x-q.x)*q.v+(z-q.z)*q.u];
+
+// The shelf opening is above the WC carrier or splashback. Use the same
+// span for the machined jambs and the overhead outline on the floor plan.
+export function wcRecess(q){
+ const s=q.side,A=-q.d/2,R=q.w/2;
+ const [l,r]=s?[-.286,.239]:[-.733,.164];
+ const face=s?s*R:A;
+ const box=(left,right,lo,hi)=>s>0?[lo,hi,left,right]:s<0?[-hi,-lo,left,right]:[left,right,-hi,-lo];
+ const point=(u,depth)=>s?[face+s*depth,u]:[u,face-depth];
+ return {l,r,start:1.229,end:1.858,box,point,offset:s?R:-A};
+}
+export function wcNiche(q){
+ if(!q.serviceShape?.length)return [];
+ const {l,r,offset,box}=wcRecess(q);
+ const profile=q.builtInShape.map(p=>wcLocal(q,p));
+ return cutBox(profile,box(l,r,offset-.065,Infinity))
+  .map(([u,v])=>[q.x+q.u*u+q.v*v,q.z-q.v*u+q.u*v]);
+}
 // The same plane runs beyond the jamb all the way to the shell. Keep
 // z <= min(q.d/2, wcBevelLimit(bevel,x)) in the cabin's local frame.
 export function wcBevelLimit(bevel,x){

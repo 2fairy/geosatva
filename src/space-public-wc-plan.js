@@ -40,20 +40,44 @@ export function cabin(q,aisle,plan){
   basinCenter:at(.53,(basin[2]+basin[3])/2),basinShape:polygon(basin),basinApproach:at(.53,.085)};
 }
 
-// Keep the full-depth shelves. Where the entrance case and cabin share
-// a bay, return the case onto the short wall facing the readers.
-function returnCase(plan,q,side,shelf,others,aisle){
- const yaw=q.yaw-side*Math.PI/2;
- for(const w of [1.12,1.04,.98,.92,.86,.80]){
-  const [x,z]=byPublicWC(q,-side*(q.w/2+.011+shelf.d/2),(q.d-w)/2-.022);
-  const unit=rect(x,z,w,shelf.d,yaw);
-  if(intersects(aisle,unit,.025)||!inside(plan.bands.profile.clear(0,shelf.h),unit))continue;
-  const offset=shelf.d/2+.33;
+// The end of an approach need not be at the exact centre of a wide
+// armchair. Slide the whole landing along the front, still within its
+// width. Never trade away any of the route, including the square ends.
+function readingApproach(plan,q,chair,unit,others){
+ if(chair.kind!=='station'||chair.purpose!=='library'||chair.via||!chair.approach)return;
+ const width=chair.route.w,limit=(chair.w-width)/2;
+ for(let i=1;i<=Math.ceil(limit/.01);i++)for(const sign of [-1,1]){
+  const x=sign*Math.min(limit,i*.01);
+  const approach=[chair.approach[0]+chair.u*x,chair.approach[1]-chair.v*x];
+  const route=strip([0,0],approach,width);
+  if(intersects(unit,route,.023)||wcIntersects(q,route,.03)||others.some(o=>intersects(o,route,.023)))continue;
+  if(inside(plan.bands.standing,route))return {approach,route};
+ }
+}
+
+// Use the exposed WC end as the back of a two-bay bookcase. A fitted
+// 340 mm case needs no furniture offsets behind or in front of it.
+export function readingEndCase(plan,q,shelf,others,aisle,flush=true){
+ const {side}=q,yaw=q.yaw-side*Math.PI/2,h=q.h-.059,ring=plan.bands.profile.clear(0,h);
+ const widths=flush?[q.d]:[1.12,1.04,.98,.92,.86,.80];
+ const depths=shelf.d>.34?[shelf.d,.34]:[.34];
+ for(const w of widths)for(const d of depths){
+  const [x,z]=byPublicWC(q,-side*(q.w/2+d/2),(q.d-w)/2);
+  const unit=rect(x,z,w,d,yaw);
+  if(intersects(aisle,unit,.025)||!inside(ring,unit))continue;
+  const offset=d/2+.33;
   const approach=[x+unit.v*offset,z+unit.u*offset],route=strip([0,0],approach,.54);
   if(wcIntersects(q,route)||!inside(plan.bands.standing,route))continue;
   if(others.some(i=>intersects(i,unit,.075)||intersects(i,route,.023)||
-   i.route&&intersects(i.route,unit,.023)||i.turn&&intersects(i.turn,unit,.023)))continue;
-  return {...shelf,...unit,angle:Math.atan2(x,z),approach,route,turn:undefined,via:undefined};
+   i.turn&&intersects(i.turn,unit,.023)))continue;
+  const blocked=others.filter(i=>i.route&&intersects(i.route,unit,.023));
+  if(blocked.length>1)continue;
+  if(blocked.length){
+   const next=readingApproach(plan,q,blocked[0],unit,others);
+   if(!next)continue;
+   Object.assign(blocked[0],next);
+  }
+  return {...shelf,...unit,h,height:h,wcReturn:true,angle:Math.atan2(x,z),approach,route,turn:undefined,via:undefined};
  }
 }
 
@@ -61,7 +85,7 @@ export function readingCabinPlan(plan,items,aisle){
  const a=Math.atan2(...plan.entry),u=Math.cos(a),v=Math.sin(a);
  const w=1.90,h=publicWCHeight,ring=plan.bands.profile.clear(0,h);
  const edge=Math.max(...ring.map(([x,z])=>x*v+z*u));
- for(const side of [-1,1])for(const d of [1.25,1.19]){
+ for(const side of [-1,1])for(const flush of [true,false])for(const d of [1.25,1.19]){
   const x=side*((plan.width+d)/2+.06);
   for(let z=edge-w/2;z>2.65;z-=.02){
    const q=rect(u*x+v*z,u*z-v*x,w,d,a-side*Math.PI/2);
@@ -75,7 +99,7 @@ export function readingCabinPlan(plan,items,aisle){
    if(reserved(plan,q.box,0,h))continue;
    if(plan.glass.size&&reserved({...plan,entryCells:null},publicWCShade(q,plan.shell.floor).box,0,h))continue;
    if(shelf){
-    const unit=returnCase(plan,wc,side,shelf,items.filter(i=>i!==shelf),aisle);
+    const unit=readingEndCase(plan,wc,shelf,items.filter(i=>i!==shelf),aisle,flush);
     if(!unit)continue;
     items[items.indexOf(shelf)]=unit;
    }

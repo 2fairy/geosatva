@@ -1,3 +1,5 @@
+import {calculationNote} from './site-dialogs.js';
+
 const fields={
  investment:{min:1000000,max:15000000,step:50000,initial:3500000,unit:'₽'},
  rate:{min:6000,max:25000,step:500,initial:11500,unit:'₽'},
@@ -21,16 +23,19 @@ export function calculateStay(values={}){
 
 const copy={
  ru:{
-  title:'Дом в аренду',period:'Расчёт на один дом за 30 дней',
-  investment:'Бюджет запуска',rate:'Цена за ночь',occupancy:'Загрузка',opex:'Расходы на содержание',
-  payback:'Срок окупаемости',months:{one:'месяц',few:'месяца',other:'месяцев'},
-  nights:'Ночей с гостями',revenue:'Выручка',net:'После расходов',
+  title:'Дом в аренду',period:'Сколько останется от аренды за месяц? Задайте цену за ночь и долю занятых дней. Затем сравните летний сезон с межсезоньем.',
+  note:'Считаем 30 дней при одной цене за ночь. Налоги, кредит и крупный ремонт учтите отдельно.',
+  investment:'Вложения в дом',rate:'Цена за ночь',occupancy:'Загрузка',opex:'Расходы от выручки',
+  payback:'Вложения могут окупиться за',months:{one:'месяц',few:'месяца',other:'месяцев'},
+  nights:'Ночей с гостями',revenue:'Выручка за 30 дней',net:'Останется после расходов',
   step:'шаг',request:'Обсудить расчёт',method:'Как считаем',
-  formula:'Число ночей = 30 × загрузка. Выручка = число ночей × цена за ночь. Из выручки вычитаем указанный процент расходов. Делим бюджет запуска на остаток за месяц и округляем срок вверх до целого месяца.',
-  limits:'Цена и загрузка считаются постоянными весь год. Налоги, платежи по кредиту и капитальный ремонт отдельно не учитываются.'
+  close:'Закрыть',calculation:'Как считаем окупаемость',
+  formula:'При загрузке 60% гости занимают дом 18 ночей из 30. Умножаем число ночей на цену за ночь и вычитаем расходы. Делим сумму вложений на месячный остаток и округляем вверх.',
+  limits:'Это сценарий с одинаковой загрузкой и ценой весь год. Учитывайте сезонные простои, налоги, кредит и крупный ремонт отдельно.'
  },
  en:{
-  title:'Renting out a home',period:'One home over 30 days',
+  note:'Based on 30 days at a fixed nightly rate. Allow separately for taxes, loan payments and major repairs.',
+  title:'Renting out a home',period:'What could one home earn in 30 days? Set the initial cost and nightly rate, then vary occupancy and expenses to compare seasons.',close:'Close',calculation:'How payback is estimated',
   investment:'Start-up budget',rate:'Nightly rate',occupancy:'Occupancy',opex:'Operating costs',
   payback:'Estimated payback period',months:{one:'month',other:'months'},
   nights:'Nights booked',revenue:'Revenue',net:'After expenses',
@@ -39,7 +44,8 @@ const copy={
   limits:'The rate and occupancy stay constant year-round. Taxes, loan payments and major repairs are not calculated separately.'
  },
  es:{
-  title:'Casa en alquiler',period:'Una casa durante 30 días',
+  note:'Se calculan 30 días con la misma tarifa. Impuestos, préstamos y reparaciones mayores se valoran aparte.',
+  title:'Casa en alquiler',period:'¿Cuánto podría generar una casa en 30 días? Introduce la inversión y el precio por noche. Ajusta la ocupación y los gastos para comparar temporadas.',close:'Cerrar',calculation:'Cómo calculamos el retorno',
   investment:'Inversión inicial',rate:'Precio por noche',occupancy:'Ocupación',opex:'Gastos operativos',
   payback:'Plazo de recuperación',months:{one:'mes',other:'meses'},
   nights:'Noches reservadas',revenue:'Ingresos',net:'Tras descontar gastos',
@@ -92,17 +98,23 @@ export function mountStayCalculator(element,{lang='ru',investment,onRequest}={})
     <p class="stay-duration"><span class="stay-number"></span> <span class="stay-unit"></span></p>
    </div>
    <dl class="stay-metrics">${metrics.map(k=>`<div class="stay-line"><dt data-stay-text="${k}"></dt><dd data-stay-total="${k}"></dd></div>`).join('')}</dl>
+   <p class="stay-assumptions" data-stay-text="note"></p>
    <div class="stay-actions">
     <button type="button" class="primary" data-stay-text="request"></button>
-    <details>
-     <summary data-stay-text="method"></summary>
+    <button type="button" class="method-trigger" aria-haspopup="dialog" aria-controls="${id}-method" data-stay-text="method"></button>
+    <dialog class="site-dialog method" id="${id}-method" aria-labelledby="${id}-heading">
+     <div class="method-heading">
+      <h2 id="${id}-heading" data-stay-text="calculation"></h2>
+      <button type="button" class="close-method" autofocus><svg aria-hidden="true"><use href="#plus"/></svg></button>
+     </div>
      <p data-stay-text="formula"></p>
      <p data-stay-text="limits"></p>
-    </details>
+    </dialog>
    </div>
   </div>`;
 
  const find=selector=>element.querySelector(selector);
+ calculationNote(element);
  const term=find('.stay-number'),unit=find('.stay-unit');
  const totals=Object.fromEntries(metrics.map(key=>[key,find('[data-stay-total="'+key+'"]')]));
  const controls={};
@@ -166,6 +178,7 @@ export function mountStayCalculator(element,{lang='ru',investment,onRequest}={})
   draft?.blur();
   element.lang=Object.hasOwn(copy,language)?language:'ru';
   words=copy[element.lang];
+  find('.close-method').setAttribute('aria-label',words.close);
   format=new Intl.NumberFormat(element.lang,{useGrouping:'always'}).format;
   plural=new Intl.PluralRules(element.lang);
   for(const node of element.querySelectorAll('[data-stay-text]'))node.textContent=words[node.dataset.stayText];
@@ -182,7 +195,7 @@ export function mountStayCalculator(element,{lang='ru',investment,onRequest}={})
   if(draft===controls.investment.exact)draft.blur();
   update('investment',rubles);
  }
- const request=find('button');
+ const request=find('[data-stay-text="request"]');
  request.hidden=typeof onRequest!=='function';
  request.onclick=()=>{
   draft?.blur();

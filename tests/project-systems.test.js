@@ -9,25 +9,47 @@ import {deckGround} from '../src/deck.js';
 import {area,cutBox,pointInside} from '../src/space-contours.js';
 import {catalogue} from '../scripts/project-models.mjs';
 
+const olive='#8a8818',shade='#56550d',pale='#edecbb';
+const repeated=n=>[String(n),String(n)];
+const accents=svg=>svg.match(new RegExp(olive,'g'))?.length??0;
+
 async function fixture(t,id){
  const source=await projectSource(catalogue.find(x=>x.id===id));
  t.after(source.dispose);
  const sheets=engineeringSheets(source);
  for(const sheet of sheets){
+  for(const words of [sheet.webTitle,sheet.webNote]){
+   assert.equal(words?.length,2,sheet.kind+' needs a caption in both languages');
+   assert.ok(words.every(s=>s.length>0&&s.length<210));
+  }
+  assert.ok((sheet.webFacts?.length??0)<=2);
+  const original=JSON.stringify([sheet.paths,sheet.labels]);
   if(sheet.kind==='wastewater'){
    const margins=sheet.labels.filter(q=>q.p[0]===30||q.p[0]===970);
    for(const a of margins)for(const b of margins)
     if(a!==b&&a.p[0]===b.p[0])assert.ok(Math.abs(a.p[1]-b.p[1])>=36,'drainage captions touch');
+   const symbols=sheet.paths.filter(q=>q.p.every(([,y])=>y>700));
+   assert.equal(new Set(symbols.map(q=>q.w)).size,1,'outside symbols share one stroke weight');
+   assert.ok(symbols.every(({p,w})=>w>=4&&p.every(([x,y],i)=>i===0||x===p[i-1][0]||y===p[i-1][1])));
+   const [network,inlet]=symbols.filter(q=>q.kind==='outside-pipe');
+   const chamber=symbols.find(q=>q.kind==='sewer'),tank=symbols.find(q=>q.kind==='tank');
+   assert.ok(network.p[0][0]<chamber.p[0][0]&&network.p[1][0]>chamber.p[1][0]);
+   assert.equal(inlet.p[1][0],tank.p[0][0],'the holding tank has an inlet only');
   }
   for(const en of [true,false]){
    const svg=technologySvg(sheet,en);
    assert.ok(svg.startsWith('<svg'));
    assert.ok(!/undefined|Infinity|NaN|\[object /.test(svg));
-   assert.ok(svg.includes(sheet.title[+en]));
+   assert.ok(svg.includes('>'+(sheet.webTitle??sheet.title)[+en]+'</title>'));
+   assert.ok(accents(svg)>0,sheet.kind+' needs a visible focus');
+   assert.ok(svg.includes(shade),sheet.kind+' needs a matching label');
+   assert.doesNotMatch(svg,/>На месте<|>Оболочка<|>Подъём<|>Периметр<|>Выпуск<|>Длина оси<|>Сечение резерва</);
    assert.ok(svg.includes('font-family="Manrope, sans-serif"'));
    assert.ok(!/Caveat|Arial|cursive/.test(svg));
    assert.deepEqual(new Set([...svg.matchAll(/font-size="(\d+)" font-weight="(\d+)"/g)].map(m=>m[1]+'/'+m[2])),new Set(['18/500','28/650']));
   }
+  assert.equal(JSON.stringify([sheet.paths,sheet.labels]),original,'SVG must not modify the printed paths');
+  assert.ok(!sheet.paths.some(q=>[q.fill,q.color].some(c=>[olive,pale,shade].includes(c))));
   for(const {p} of sheet.paths)for(const [x,y] of p){
    assert.ok(Number.isFinite(x)&&x>=0&&x<=1000&&Number.isFinite(y)&&y>=0&&y<=1000,[sheet.kind,x,y].join(' '));
   }
@@ -47,14 +69,30 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.equal(detail.services.lanes.length,2);
  const waste=sheets.find(x=>x.kind==='wastewater');
  assert.ok(waste);assert.match(waste.note[0],/уклон/i);
+ assert.match(technologySvg(waste),/>Из дома</);
+ assert.match(waste.webNote[0],/накопител/);
+ const base=sheets.find(x=>x.kind==='foundation');
+ const piles=detail.base.piles.length,deck=detail.base.terrace.piles.length;
+ assert.deepEqual(base.webFacts.map(q=>q[1]),[repeated(piles),repeated(deck)]);
+ assert.equal(base.paths.filter(p=>p.kind==='support-point').length,piles+deck);
+ assert.ok(base.paths.findIndex(p=>p.kind==='support-point')>base.paths.findLastIndex(p=>p.kind==='step'));
+ assert.equal((technologySvg(base).match(/fill="#8a8818"/g)??[]).length,piles+deck);
  for(const tag of ['tank','sewer','branch','wc-drop','wc-outlet','support','floor']){
   assert.ok(waste.paths.some(p=>p.kind===tag),tag);
  }
  assert.equal(waste.paths.filter(p=>p.kind==='floor').length,1);
  const sheet=sheets.find(x=>x.kind==='routes');
+ assert.deepEqual(sheet.webFacts.map(q=>q[1][0]),[detail.services.length.toFixed(2).replace('.',',')+' м','24 см']);
+ assert.doesNotMatch(technologySvg(sheet),/>Кружки<|>Пунктир<|>Линия</);
+ assert.ok(sheet.webLegend.some(path=>path.kind==='service-lane'));
+ assert.ok(sheet.webLegend.some(path=>path.kind==='outlet'));
+ assert.doesNotMatch(technologySvg(sheet),/120 × 100 мм|240 мм/);
  assert.equal(sheet.paths.filter(p=>p.kind==='service-lane').length,2);
  assert.ok(sheet.paths.some(p=>p.kind==='outlet'));
  assert.ok(sheets.find(x=>x.kind==='socket').note[0].includes(flue.key));
+ const socket=sheets.find(x=>x.kind==='socket');
+ assert.equal(socket.webFacts[0][1][0],flue.points.at(-1)[1].toFixed(2).replace('.',',')+' м');
+ assert.ok(!technologySvg(socket).includes(flue.key));
  const facade=sheets.find(x=>x.kind==='facades');
  assert.ok(facade.paths.some(q=>q.kind==='visible-stack'));
  assert.ok(facade.paths.some(q=>q.kind==='reflection'&&q.color==='#ffffff'));
@@ -62,6 +100,11 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.ok(facade.paths.some(q=>q.kind==='front'&&q.w>4));
  assert.equal(facade.paths.some(q=>q.module&&!['glazed-panel','cover'].includes(q.kind)),false);
  const modules=new Set(facade.modules.map(m=>m.label));
+ const figures=technologySvg(facade);
+ for(const {label,glass} of facade.modules){
+  const panels=[...figures.matchAll(new RegExp('<path [^>]+data-module="'+label+'"','g'))];
+  assert.ok(panels.length&&panels.every(([tag])=>tag.includes('fill="'+(glass?olive:'#ffffff')+'"')),label);
+ }
  assert.ok(modules.size>=2);
  for(const label of modules)assert.ok(technologySvg(facade).includes('data-module="'+label+'"'));
  assert.deepEqual(new Set(facade.paths.map(p=>p.module).filter(Boolean)),modules);
@@ -90,6 +133,7 @@ test('the short library porch has a WC outlet and never inherits a home gas or w
  assert.ok(layout.paths.some(p=>p.kind==='front'));
  assert.ok(layout.paths.some(p=>p.kind==='back'));
  assert.equal(detail.base.terrace.width,0);
+ assert.equal(sheets.find(s=>s.kind==='foundation').webFacts.length,1);
  assert.ok(sheets.some(s=>s.paths.some(p=>p.kind==='step')));
  assert.ok(!sheets.some(s=>['routes','socket'].includes(s.kind)));
  assert.ok(sheets.find(q=>q.kind==='wastewater')?.paths.some(p=>p.kind==='wc-outlet'));
@@ -100,6 +144,8 @@ test('ground tent diagrams follow the actual cut membrane and no invented founda
  assert.equal(detail.base,null);
  assert.deepEqual(sheets.map(s=>s.kind),['assembly','facades']);
  assert.ok(sheets[1].paths.some(p=>p.kind==='flap'));
+ assert.match(technologySvg(sheets[1]),/>Молния</);
+ assert.doesNotMatch(sheets[1].webNote[0],/окн/);
  assert.equal(sheets[0].paths.filter(q=>q.kind==='rib').length,source.plan.canopy.bars.length);
  assert.ok(!sheets[0].paths.some(q=>q.kind==='pile'));
 });
@@ -158,6 +204,8 @@ for(const id of ['water','basin','plunge'])test('the '+id+' section follows wate
  assert.ok(by('waterline')[0].p[0][1] > by('datum')[0].p[0][1] === pool.sunken);
  assert.equal(!!by('sauna-outline').length,!!source.plan.best.sauna);
  assert.ok(section.labels.some(l=>l.words[0]===pool.waterDepth.toFixed(2).replace('.',',')+' м'));
+ assert.ok(technologySvg(section).includes(pale));
+ assert.ok(!technologySvg(section).includes(pool.waterDepth.toFixed(2).replace('.',',')+' м'));
  if(pool.sunken)assert.match(section.note[0],/основани/);
 });
 
@@ -178,6 +226,11 @@ for(const id of ['glade','water','pair','td6','library'])test('the '+id+' joint 
  assert.ok(detail.paths.some(p=>p.kind==='joint-edge'));
  assert.ok(detail.paths.some(p=>p.kind==='installed'));
  const svg=technologySvg(detail);
+ const mm=Math.round(seam*1000);
+ assert.ok(detail.labels.some(row=>row.words.includes(mm+' мм')));
+ assert.doesNotMatch(svg,/\d+ (мм|mm)/);
+ assert.match(svg,/>Снаружи</);
+ assert.equal((svg.match(/fill="#edecbb"/g)??[]).length,2);
  assert.doesNotMatch(svg,/undefined|NaN|Infinity|<image/);
  if(id==='glade')assert.equal(snapshot.faces.find(f=>f.faceKey===moving).kind,'hex');
 });

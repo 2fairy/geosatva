@@ -9,7 +9,7 @@ const types={'.jpg':'image/jpeg','.html':'text/html; charset=utf-8','.css':'text
 // design once, keeping the on-demand Sculta jobs in a single queue.
 const projectPage=/^\/projects\/([a-z0-9-]+)\/(?:index\.html)?$/;
 const roomPage=/^\/projects\/([a-z0-9-]+)\/([a-z0-9-]+)\.html$/;
-const projectFile=/^\/projects\/files\/([a-z0-9-]+)\/(?:(?:shell|section)\.svg|frame\.(?:skp|pdf)|(?:interior|systems)\.pdf|brief-[a-z0-9-]+\.pdf|project\.json|geosatva-[a-z0-9-]+\.glb)$/;
+const projectFile=/^\/projects\/files\/([a-z0-9-]+)\/(?:(?:shell|section(?:-empty)?)\.svg|frame\.(?:skp|pdf)|(?:interior|systems|windows)\.pdf|brief-[a-z0-9-]+\.pdf|project\.json|geosatva-[a-z0-9-]+\.glb)$/;
 const jobs=new Map();
 let queue=Promise.resolve();
 async function projectAsset(name,page,file){

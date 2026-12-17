@@ -3,6 +3,7 @@
 import {activityRole} from './space-use.js';
 import {byLounger} from './space-lounger-plan.js';
 import {saunaGeometry} from './space-sauna-plan.js';
+import {wcNiche} from './space-wc-lining.js';
 
 const local=p=>p;
 const number=x=>Math.round(x*10000)/10000;
@@ -50,7 +51,8 @@ function publicWCShape(q,t,map){
  const {door}=q;
  let body='<g data-purpose="public-wc"><title>'+escape(t('Санузел','Washroom'))+'</title>';
  body+=polygon((q.builtInShape??q.shape).map(map),mint,.09,0);
- if(q.serviceShape?.length)body+=polygon(q.serviceShape.map(map),mint,.23,.015);
+ if(q.serviceShape?.length)body+=polygon(q.serviceShape.map(map),mint,.15,.015)
+  +polygon(wcNiche(q).map(map),paper,.18,.015);
  if(q.towels)body+=polygon(q.towels.shape.map(map),paper,.32,.014);
  for(const p of q.walls)body+=polygon(p.map(map),paper,.63,.016);
  body+=polygon(q.wcShape.map(map),glass,.29)+polygon(q.basinShape.map(map),glass,.29);

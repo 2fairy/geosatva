@@ -1,10 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {area,cutBox} from '../src/space-contours.js';
-import {fitWCWall,wcLocal} from '../src/space-wc-lining.js';
+import {fitWCWall,wcLocal,wcNiche} from '../src/space-wc-lining.js';
 import {rect} from '../src/space-footprint.js';
 
 const plan={shell:{floor:[[-4,-3],[0,-4],[4,-3],[4,3],[0,4],[-4,3]]}};
+test('the opening on each plan follows the WC shelf span and stays inside the fitted return',()=>{
+ for(const side of [0,-1,1]){
+  const q=side?rect(side*2,0,1.9,1.25):{...rect(0,-2,1.9,1.25),radial:true};
+  assert.deepEqual(wcNiche(q),[]);
+  Object.assign(q,fitWCWall(plan,q));
+  const local=wcNiche(q).map(p=>wcLocal(q,p));
+  const span=local.map(p=>side?p[1]:p[0]),end=side?q.w/2:q.d/2;
+  const depth=local.map(([x,z])=>(side?x*side:-z)-end);
+  assert.ok(Math.abs(Math.max(...span)-Math.min(...span)-(side?.525:.897))<1e-8);
+  assert.ok(Math.abs(Math.min(...depth)+.065)<1e-8);
+  assert.ok(Math.max(...depth)>.3);
+ }
+});
 test('a radial WC follows both creases of the dome instead of stopping at a rectangular back',()=>{
  const q={...rect(0,-2,2,1),radial:true};
  const f=fitWCWall(plan,q);

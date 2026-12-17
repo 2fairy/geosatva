@@ -18,11 +18,17 @@ export const ring=(p,y)=>p.map(([x,,z])=>[x,y,z]);
 export const edgePairs=p=>p.map((q,i)=>[p.at(i-1),q]);
 
 function earthLines(boundary){
- const [u,v]=center(boundary);
- return Array.from({length:6},(_,i)=>boundary.map(([x,y],j)=>{
-  const q=1.026+i*.019+Math.sin(j*.72+i*.5)*.032;
-  return [u+(x-u)*q,v+(y-v)*q*.97];
- }));
+ // A tent has no deck. A short cast shadow sits on the bare ground.
+ const [u,v]=center(boundary),marks=[];
+ for(const [a,b] of edgePairs(boundary)){
+  const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.055);
+  for(let i=0;i<n;i++){
+   const [x,y]=lerp(a,b,i/n);
+   const k=.054+.007*(i%4);
+   marks.push([[x,y],[x+(x-u)*k-.085,y+(y-v)*k-.066]]);
+  }
+ }
+ return marks;
 }
 
 export function camera({source,snapshot:m,plans,base,faces}){
@@ -45,22 +51,18 @@ export function camera({source,snapshot:m,plans,base,faces}){
  const points=[...all,...steps.flatMap(q=>[...q.p,...ring(q.p,q.bottom)]),
   ...support.flatMap(q=>[-.051,.051].map(d=>[q.x+cos*d,q.bottom,q.z-sin*d])),
   ...base?plans.flatMap(q=>floor(q.rim)):[]].map(to);
- if(!base){
-  // Quadratic control points sit outside the finished ground line.
-  for(const band of earthLines(source.plan.canopy.floor.map(([x,z])=>to([x,0,z])))){
-   for(const [i,p] of band.entries()){
-    const a=lerp(band.at(i-1),p,.5),b=lerp(band[(i+1)%band.length],p,.5);
-    for(let j=0;j<=8;j++)points.push(lerp(lerp(a,p,j/8),lerp(p,b,j/8),j/8));
-   }
-  }
- }
+ const earth=base?[]:earthLines(source.plan.canopy.floor.map(([x,z])=>to([x,0,z])));
+ points.push(...earth.flat());
  const [l,r,b,t]=bounds(points);
  const scale=756/Math.max(r-l,t-b);
  const project=([u,v])=>[400+(u-(l+r)*.5)*scale,400-(v-(t+b)*.5)*scale];
  const at=p=>project(to(p)),depth=p=>dot(p,direction);
  const side=([x,,z])=>x*sin+z*cos;
- return {at,scale,to,project,direction,depth,side,steps,support,all,rise,
-  banded:joined||gallery||source.stats.hasSeating};
+ const sectors=m.system==='hexa'&&!joined;
+ const course=joined||gallery?0:m.system==='zome'?-Math.PI/4:
+  m.system==='tria'&&source.stats.width<6.7?Math.PI/4:Math.PI/2;
+ return {at,scale,to,project,direction,depth,side,steps,support,all,
+  sectors,course,stagger:joined||m.system==='zome'?3:2,earth};
 }
 
 // Convex envelope of a turned, upholstered or bevelled Sculta blank.
@@ -82,91 +84,38 @@ export function hull(points,epsilon=.02){
  return [...half(ordered),...half(ordered.reverse())];
 }
 
-// A closed quadratic rail of the grain. The actual outer edge remains a
-// polygon, including indents where the wings meet.
-function contour(p){
- const mid=(q,i)=>xy(lerp(q,p[(i+1)%p.length],.5));
- return 'M'+mid(p.at(-1),p.length-1)+'Q'+p.map((q,i)=>xy(q)+' '+mid(q,i)).join(' ');
+// Surface courses are laid out in metres, then projected through the
+// existing camera. Clip to the actual edge, even at re-entrant joints.
+// Direction and stagger are finish choices for these illustrations only.
+export function boardSeams(view,border,top=0,interior=false){
+ const angle=view.course+(interior?Math.PI/2:0),c=Math.cos(angle),s=Math.sin(angle);
+ const local=border.map(([x,,z])=>[x*c+z*s,z*c-x*s]);
+ const [l,r,a,b]=bounds(local),pitch=.166,length=3.6;
+ const at=(u,v)=>view.at([u*c-v*s,top,u*s+v*c]);
+ let joints='',lines='';
+ for(let i=0;a+i*pitch<b;i++){
+  const v=a+i*pitch;
+  if(i)lines+=path([at(l,v),at(r,v)]);
+  const offset=(i%view.stagger+.5)/view.stagger*length;
+  for(let u=l+offset;u<r;u+=length)joints+=path([at(u,v),at(u,v+pitch)]);
+ }
+ return mark(lines,interior?.63:.94,interior?'#62645f':'#373834')+
+  mark(joints,interior?.9:1.26,interior?'#51524f':dark);
 }
-// Follow a joined terrace all the way around both wings. Work in the
-// plane of the deck, then compress the fibres by the camera's elevation.
-function ribbon(deck,house,rise){
- const [u,v]=center(house),n=88;
- function distance(poly,x,y){
-  let span=0;
-  for(const [a,b] of edgePairs(poly)){
-   const side=([s,t])=>(t-v)*x-(s-u)*y;
-   const l=side(a),r=side(b);
-   if((l<0)===(r<0))continue;
-   const [s,t]=lerp(a,b,l/(l-r));
-   span=Math.max(span,((s-u)*x+(t-v)*y)/(x*x+y*y));
-  }
-  return span;
- }
- const samples=Array.from({length:n},(_,i)=>{
-  const a=i*Math.PI*2/n,x=Math.cos(a),y=Math.sin(a)*rise;
-  const inner=distance(house,x,y),span=distance(deck,x,y)-inner;
-  return offset=>{
-   const wave=.56+.105*Math.sin(a*6+.68)+.044*Math.sin(a*11);
-   const width=.19+.245*Math.sin(3*a-.45);
-   const r=inner+span*(wave+width*offset);
-   return [u+x*r,v+y*r];
-  };
- });
- return Array.from({length:10},(_,i)=>mark(contour(samples.map(at=>at(i/4.5-1))),i%4?.86:1.04)).join('');
-}
-// The fibres of a flat board fan out around a knot. Locate it in the
-// strip that actually exists between the house and the edge of its deck.
-function grain(deck,house,{rise,banded}){
- if(banded)return ribbon(deck,house,rise);
- const [u,v]=center(house),[l,r,t,b]=bounds(deck);
- const slope=.57*rise;
- function reach(poly){
-  let span=0;
-  for(const [a,b] of edgePairs(poly)){
-   const y=a[1]-v-(a[0]-u)*slope,z=b[1]-v-(b[0]-u)*slope;
-   if((y<0)!==(z<0))span=Math.max(span,lerp(a,b,y/(y-z))[0]-u);
-  }
-  return span;
- }
- const start=reach(house),end=reach(deck);
- if(end-start<5)return '';
- const x0=u+(start+end)/2,y0=v+(x0-u)*slope;
- const size=Math.min(27,(end-start)*.216),space=rise*21;
- let lines=['',''],rings='';
- for(let row=-Math.ceil((y0-t+64)/space);row<=Math.ceil((b-y0+64)/space);row++){
-  const y=(row+.5)*space;
-  const step=Math.max(9,Math.min(26,size*.85));
-  const wave=x=>{
-   const dx=x-x0;
-   const bend=23*Math.sin(dx/77+y/117)+11*Math.sin(dx/46-y/80);
-   const fan=Math.sign(y)*size*rise*1.52*Math.exp(-((dx/(size*2.7))**2+(y/(size*2.45))**2));
-   return [x,y0+y+bend*(1-Math.exp(-((dx/95)**2+(y/85)**2)))+fan];
-  };
-  let p=wave(l-step);
-  const k=row%4?0:1;
-  lines[k]+='M'+xy(p)+'Q';
-  for(let x=l;x<=r+2*step;x+=step){
-   const q=wave(x);
-   lines[k]+=xy(p)+' '+xy(lerp(p,q,.5))+' ';
-   p=q;
-  }
- }
- for(let i=1;i<=5;i++){
-  const radius=size*(i/4.44)**1.35;
-  const points=Array.from({length:14},(_,j)=>{
-   const a=j*Math.PI/7,d=radius*(1+.085*Math.cos(a*3+i*.32));
-   return [x0+d*Math.cos(a),y0+rise*d*Math.sin(a)-.12*d*Math.cos(a)];
-  });
-  rings+=contour(points);
- }
- return mark(lines[0],.65)+mark(lines[1],.92)+mark(rings,.98);
+
+// Single HEXA terraces carry the sector boards from the fabrication
+// model, including short tapered infill and the cuts around the threshold.
+function deckSeams(view,base,plan,rim,top,first){
+ if(!plan.width)return '';
+ if(!view.sectors)return boardSeams(view,rim,top);
+ const boards=base.terrace.boards.filter(q=>q.sector>first&&q.sector<=first+plan.ring.length);
+ return mark(boards.map(q=>path(q.p.map(view.at),true)).join(''),.61,'#444541');
 }
 
 // The ends of supports sit behind the projected front fascia.
 function deckFooting(view,plans,base){
  const {at,scale,support}=view;
- let pieces='';
+ let pieces='',first=0;
  for(const q of support){
   const stroke=path([at([q.x,q.top,q.z]),at([q.x,q.bottom,q.z])]);
   const w=Math.max(3,scale*.101);
@@ -193,7 +142,9 @@ function deckFooting(view,plans,base){
     if(j%3===0)accents+=path([[x-.6,y],[x-h*.31,y+h*.45]]);
    }
   }
-  pieces+=clip('wood'+i,border,grain(border,house,view)+mark(hatched,.77)+mark(accents,1.05)+shape(house,3.4));
+  const seams=deckSeams(view,base,p,rim,top,first);
+  first+=p.ring.length;
+  pieces+=clip('wood'+i,border,seams+mark(hatched,.77)+mark(accents,1.05)+shape(house,3.4));
   pieces+=shape(border,4.35,'none');
  }
  return pieces;
@@ -234,7 +185,7 @@ function stairView(view){
 export function baseView({view,base,plans,source}){
  if(!base){
   const boundary=source.plan.canopy.floor.map(([x,z])=>view.at([x,0,z]));
-  const strokes=earthLines(boundary).map(contour).join('');
+  const strokes=view.earth.map(line=>path(line.map(view.project))).join('');
   return '<g id="earth">'+mark(strokes,.83)+shape(boundary,3.5)+'</g>';
  }
  return '<g id="deck">'+deckFooting(view,plans,base)+stairView(view)+'</g>';

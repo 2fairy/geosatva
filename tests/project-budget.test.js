@@ -29,6 +29,52 @@ test('rates can be cleared or overridden individually without changing other ite
  assert.equal(amounts(rows,{wood:-1,metal:Infinity,window:NaN}).missing,3);
 });
 
+test('a partial timber measurement never enters the priced quantities',()=>{
+ const complete=bill({...panels,missingBodies:0});
+ const partial=bill({...panels,missingBodies:1});
+ assert.deepEqual(partial,complete.slice(1));
+ assert.equal(amounts(partial).subtotal,18192+84448);
+ assert.deepEqual(bill({cover:'panels',timberVolume:.00025}),[]);
+});
+
+test('round the displayed decimal quantities and half-rouble amounts upwards',()=>{
+ const rows=bill({cover:'panels',timberVolume:.145,opaqueArea:1.005});
+ assert.deepEqual(rows.map(r=>r.quantity),[.145,1.01]);
+ assert.deepEqual(amounts(rows,{wood:100,metal:50}),{lines:[15,51],missing:0,subtotal:66});
+ assert.equal(amounts([{quantity:.29,rate:50}]).subtotal,15);
+});
+
+test('published examples use the measured volumes, gross openings and distinct canopy runs',()=>{
+ const house=bill({cover:'panels',system:'hexa',missingBodies:0,timberVolume:.7563624557439342,
+  opaqueArea:69.89889426486558,glassArea:22.59734670660099,daylightArea:19.39679190726368});
+ assert.deepEqual(amounts(house),{lines:[35324,36208,411320],missing:0,subtotal:482852});
+ const tent=bill({cover:'canvas',coverArea:85.6165087535743,ribLength:197.9231853995239,
+  portalLength:5.223268457531942,zipLength:5.223268457531942});
+ assert.deepEqual(amounts(tent),{lines:[34248,18960,684,3656,500],missing:0,subtotal:58048});
+ const garden=bill({cover:'film',coverArea:99.59260748165501,ribLength:180.43388121141533,
+  portalLength:5.196011034676966,zipLength:5.196011034676966});
+ assert.equal(garden[0].rate,Number((260/6).toFixed(2)));
+ assert.deepEqual(amounts(garden),{lines:[4315,17242,681,3637,500],missing:0,subtotal:26375});
+});
+
+test('a second supplier is shown only for a complete schedule with one verified window shape',()=>{
+ const group=(kind,n,count=1)=>({kind,count,outlineCm:Array.from({length:n},(_,i)=>
+  [Math.cos(i*2*Math.PI/n),Math.sin(i*2*Math.PI/n)])});
+ const window=(groups,count=2)=>bill({...panels,glassCount:2,daylight:{count,groups}}).at(-1);
+ const hex=group('hex',6),triangle=group('triangle',3);
+ assert.deepEqual(window([hex,hex]).alternative,{rate:25600,ru:'Шестиугольные окна',en:'Hexagonal windows',
+  link:'https://aluminstar.ru/private_houses/shestiugolnye/'});
+ assert.deepEqual(window([group('triangle',3,2)]).alternative,
+  {rate:25600,ru:'Треугольные окна',en:'Triangular windows',
+   link:'https://aluminstar.ru/private_houses/treugolnye/'});
+ for(const groups of [[],[triangle],[hex,triangle],[hex,group('hex',5)],[group('diamond',4,2)]]){
+  assert.ok(!Object.hasOwn(window(groups),'alternative'));
+ }
+ assert.equal(window([hex,hex],1).alternative,undefined);
+ assert.equal(bill({...panels,system:'tria'}).at(-1).alternative,undefined);
+ assert.equal(amounts([window([hex,hex])]).subtotal,84448);
+});
+
 test('pavilion cover includes the flap, portal length is removed from ribs, zipper and two sliders priced separately',()=>{
  const raw={timberVolume:1,glassArea:2,coverArea:78.278,ribLength:90.8,portalLength:5.22,zipLength:5.37,flapArea:2.5};
  for(const [cover,rate] of [['canvas',400],['film',43.33]]){

@@ -1,7 +1,7 @@
 import {Group} from './three-runtime.js';
 import {clip} from './room-envelope.js';
 import {area,cutBox} from './space-contours.js';
-import {wcLocal,wcBevelLimit} from './space-wc-lining.js';
+import {wcLocal,wcBevelLimit,wcRecess} from './space-wc-lining.js';
 import {rotatedStock,fittedSolid} from './space-cut-stock.js';
 import {mill} from './space-sauna-mill.js';
 import {props} from './site-props.js';
@@ -46,17 +46,6 @@ export function washroomFinish(room){
  return room?.best?.pool?
   {wood:0x9d5e40,pale:0xac6c47,grain:0x975638,trim:0x583524,door:0x8e5337}:
   {wood:0xc79563,pale:0xd5a774,grain:0xb88452,trim:0x613f29,door:0xb68457};
-}
-
-// The opening is inside the washroom, above the splashback or WC carrier.
-// The rear edge of each shelf is cut independently at its own elevation.
-function recess(q){
- const s=q.side,A=-q.d/2,L=-q.w/2,R=-L;
- const [l,r]=s?[-.286,.239]:[-.733,.164];
- const face=s?s*R:A;
- const box=(left,right,lo,hi)=>s>0?[lo,hi,left,right]:s<0?[-hi,-lo,left,right]:[left,right,-hi,-lo];
- const point=(u,depth)=>s?[face+s*depth,u]:[u,face-depth];
- return {l,r,start:1.229,end:1.858,box,point,offset:s?R:-A};
 }
 
 function contents(kit,q,room,slot){
@@ -114,7 +103,7 @@ export function builtWashroom(room,q,root,lid,detailed){
   if(g.attributes.position.count)kit.fitted(g,color);
   g.dispose();
  };
- const recessBox=recess(q),{l:left,r:right,start,end,box,offset}=recessBox;
+ const recessBox=wcRecess(q),{l:left,r:right,start,end,box,offset}=recessBox;
  const trim=side?side<0?1:2:0;
  const beyond=box(side?-D:-W,side?D:W,offset,reach);
  // Keep the side surface intact up to the lining even when the footprint

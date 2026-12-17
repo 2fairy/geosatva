@@ -1,4 +1,4 @@
-import {mountSiteDialogs} from './site-dialogs.js';
+import {mountSiteDialogs,connectDialog} from './site-dialogs.js';
 import {draftKey} from './project-intent.js';
 import {amounts,readRate,checked,ruUnit} from './project-budget.js';
 
@@ -62,21 +62,69 @@ window.addEventListener('storage',e=>{
  if(e.key==='gran-language'){readLanguage();translate()}
 });
 
-const drawing=one('[data-switcher]');
+// Hover is transient. A tap can hold a highlight while the user scrolls
+// between the drawing and its dimensions on a small screen.
 const view=one('.spec-view');
-const layers=all('[data-layer-view]',view),choices=all('[data-choice]',drawing);
-function showLayer(key){
- // Layer the cut over its identical base. Replacing the painted shell
- // while the browser is still decoding a complex SVG causes a flash.
- for(const figure of layers){
-  const layer=figure.dataset.layerView;
-  figure.setAttribute('aria-hidden',String(layer!==key));
-  figure.hidden=layer==='air'?key!=='air':key==='air';
+const figures=all('[data-layer-view]',view);
+const dimensions=all('.dimension[data-metric]');
+const cards=all('[data-highlight]',view);
+const targets=[...dimensions,...(view.matches('button')?[view]:[])];
+const idle=figures.some(img=>img.dataset.layerView==='empty')?'empty':'cut';
+let held=null,pointed=null,keyboard=null,revision=0;
+function preview(){
+ const target=pointed??keyboard??held;
+ const key=target?.dataset.metric;
+ const layer=target===view?'cut':key==='windows'||key==='roof'?'shell':idle;
+ const version=++revision;
+ for(const el of targets)el.setAttribute('aria-pressed',String(el===target));
+ const paint=()=>{
+  if(version!==revision)return;
+  for(const image of figures)image.setAttribute('aria-hidden',String(image.dataset.layerView!==layer));
+  for(const outline of cards)outline.classList.toggle('highlighted',outline.dataset.highlight===key);
+ };
+ const img=figures.find(el=>el.dataset.layerView===layer);
+ if(img.complete&&img.naturalWidth)paint();
+ else{
+  img.loading='eager';
+  img.decode().then(paint,()=>{if(version===revision)img.addEventListener('load',paint,{once:true})});
  }
- one('[data-air-note]').hidden=key!=='air';
- for(const button of choices)button.setAttribute('aria-pressed',String(key===button.dataset.choice));
 }
-for(const btn of choices)btn.onclick=()=>showLayer(btn.dataset.choice);
+for(const target of targets){
+ target.addEventListener('pointerenter',event=>{
+  if(event.pointerType==='touch')return;
+  keyboard=held=null;
+  pointed=target;preview();
+ });
+ target.addEventListener('pointerleave',()=>{
+  if(pointed===target){pointed=null;preview()}
+ });
+ target.addEventListener('focus',()=>{
+  if(target.matches(':focus-visible')){keyboard=target;pointed=held=null;preview()}
+ });
+ target.addEventListener('blur',()=>{
+  if(keyboard===target){keyboard=null;preview()}
+ });
+ target.addEventListener('click',event=>{
+  if(event.pointerType==='mouse'&&pointed===target)return;
+  held=held===target?null:target;
+  keyboard=pointed=null;
+  preview();
+ });
+}
+function clearPreview(){
+ if(!held&&!keyboard&&!pointed)return;
+ held=keyboard=pointed=null;
+ preview();
+}
+document.addEventListener('pointerdown',event=>{
+ if(!targets.some(t=>t.contains(event.target)))clearPreview();
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')clearPreview()});
+for(const button of all('button[aria-haspopup="dialog"][aria-controls]')){
+ const dialog=document.getElementById(button.getAttribute('aria-controls'));
+ connectDialog(button,dialog);
+ button.hidden=false;
+}
 
 const systems=all('[data-system]'),drawings=all('[data-system-plate]'),notes=all('[data-system-note]');
 const contents=one('#systems .floor-print');
@@ -178,9 +226,50 @@ if(picker){
 const rows=all('[data-material]').map(el=>({
  key:el.dataset.material,quantity:Number(el.dataset.quantity),rate:readRate(el.dataset.rate),
  input:one('input',el),value:one('output',el),name:one('label',el),source:one('a',el)?.href,
- unit:el.dataset.unit
+ unit:el.dataset.unit,example:one('[data-original-price]',el),choice:one('[data-chosen-price]',el)
 }));
-const sheet=one('#sheet'),total=one('#subtotal');
+const sheet=one('#sheet'),total=one('#subtotal'),reset=one('#reset-rates');
+const alternate=one('[data-compare]'),external=one('[data-comparison-link]');
+if(alternate){
+ const target=rows.find(row=>row.key===alternate.dataset.compare);
+ target.alternative={rate:Number(alternate.dataset.exampleRate),source:external.href,
+  label:one('[data-compare-title]').textContent,en:one('[data-compare-title] [data-en]').dataset.en};
+ alternate.hidden=false;
+ alternate.onclick=()=>{
+  target.input.value=decimal(readRate(target.input.value)===target.alternative.rate?target.rate:target.alternative.rate);
+  updateBill();
+ };
+}
+function priceSource(row,price){
+ if(price===null)return '';
+ if(price===row.rate)return row.source??'';
+ if(price===row.alternative?.rate)return row.alternative.source;
+ return tr('Ваша цена','Custom price');
+}
+function explainPrice(row,price){
+ const example=price===row.rate;
+ const other=row.alternative;
+ const selected=other&&price===other.rate;
+ row.example.setAttribute('aria-hidden',String(!example));
+ row.example.inert=!example;
+ row.choice.hidden=example;
+ if(!example){
+  if(selected){
+   const link=document.createElement('a');
+   link.href=other.source;
+   link.rel='noopener noreferrer';
+   link.target='_blank';
+   link.textContent=tr(other.label+' · Алюминстар',other.en+' · Aluminstar');
+   row.choice.replaceChildren(link);
+  }else row.choice.textContent=price==null?tr('Без цены','Unpriced'):Number.isNaN(price)?tr('Проверьте цену','Check price'):tr('Ваша цена','Custom price');
+ }
+ if(!other)return;
+ const title=one('[data-compare-title]'),amount=one('[data-compare-amount]');
+ title.textContent=selected?tr('Исходная цена','Original price'):tr(other.label,other.en);
+ external.href=selected?row.source:other.source;
+ external.textContent=selected?tr('Прайс на окна сложной формы','Reference supplier price'):tr('Прайс «Алюминстар»','Aluminstar prices');
+ amount.textContent=money(selected?row.rate:other.rate);
+}
 function updateBill(){
  const prices={};
  let bad=false;
@@ -190,7 +279,9 @@ function updateBill(){
   row.input.setAttribute('aria-invalid',String(invalid));
   if(invalid)bad=true;
   prices[row.key]=n;
+  explainPrice(row,n);
  }
+ reset.hidden=rows.every(row=>prices[row.key]===row.rate);
  const result=amounts(rows,prices);
  for(const [i,row] of rows.entries())row.value.textContent=money(result.lines[i]);
  one('#included b').textContent=(rows.length-result.missing)+' / '+rows.length;
@@ -203,7 +294,7 @@ function updateBill(){
   ['GeoSatva',one('#project-title').textContent,checked],
   [tr('Позиция','Material'),tr('Количество','Quantity'),tr('Единица','Unit'),tr('Цена, ₽','Rate, ₽'),tr('Сумма, ₽','Cost, ₽'),tr('Источник примера','Example source')],
   ...rows.map((row,i)=>[row.name.textContent,decimal(row.quantity),tr(ruUnit(row.unit),row.unit),
-   decimal(prices[row.key]),decimal(result.lines[i]),row.source??'']),
+   decimal(prices[row.key]),decimal(result.lines[i]),priceSource(row,prices[row.key])]),
   [tr('Итого по указанным ставкам','Priced items only'),'','','',decimal(result.subtotal)],
   [one('.worksheet .note').textContent.trim().replace(/\s+/g,' ')]
  ];
@@ -212,9 +303,11 @@ function updateBill(){
  sheet.href='data:text/csv;charset=utf-8,'+encodeURIComponent('\ufeff'+content);
 }
 for(const {input} of rows)input.oninput=updateBill;
-one('#reset-rates').onclick=()=>{
+reset.onclick=()=>{
+ const edited=rows.find(row=>readRate(row.input.value)!==row.rate);
  for(const row of rows)row.input.value=decimal(row.rate);
  updateBill();
+ edited?.input.focus({preventScroll:true});
 };
 readLanguage();
 translate();

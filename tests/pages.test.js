@@ -62,6 +62,7 @@ test('published runtime includes the interior, worker graph, preview images and 
  for(const {id} of houseStories){
   assert.equal((await readFile(join(root,'assets','sites','series-'+id+'.jpg'))).readUInt16BE(),0xffd8);
  }
+ assert.equal((await readFile(join(root,'assets','sites','hd8-coast.jpg'))).readUInt16BE(),0xffd8);
  for(const {id} of houseStories)for(const suffix of ['','-cut']){
   assert.ok((await read('assets/plates/ink-'+id+suffix+'.svg')).includes('viewBox="0 0 800 800"'));
  }

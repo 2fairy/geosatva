@@ -1,49 +1,39 @@
 import {projectOutlet} from './project-outlet.mjs';
-import {chart,project,ink,dark,grey,paper,hatch} from './project-ink.mjs';
+import {chart,project,ink,dark,grey,paper,hatch,focus,weight} from './project-ink.mjs';
 import {oval} from './project-plan-geometry.mjs';
 
 // The plan stops at the building perimeter. These two symbols intentionally
 // have no position in the site coordinate system. They are alternatives.
 function outside(pen){
- const box=(x,y,w,h,kind,color=paper)=>pen.polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],2.6,dark,color,kind);
- const pipe=(x,y,w)=>{
-  pen.line([[x,y],[x+w,y]],12,dark);
-  pen.line([[x,y],[x+w,y]],6,paper);
- };
- const soil=(a,b)=>{
-  pen.line([[a,767],[b,767]],2,ink);
-  for(let i=a+10;i<=b;i+=7)pen.line([[i,770],[i-8,778]],1,grey);
- };
- soil(60,437);soil(563,940);
- // Access chamber over a continuous network pipe.
- box(183,767,135,116,'sewer');
- box(194,773,113,99);
- for(let i=0;i<5;i++)pen.line([[194,791+14*i],[210,791+14*i]],2.1,dark);
- box(169,757,163,10,'lid',ink);
- pipe(91,853,319);
- for(const x of [133,357])pen.line([[x,842],[x+13,853],[x,864]],2.6,dark);
- for(let x=184;x<319;x+=6)pen.line([[x,883],[x-10,894]],1,grey);
- // Sealed vessel with access neck, vent and ribs. No overflow or soil drain.
- pipe(577,818,85);
- box(714,763,64,42,'access');
- box(708,755,76,11,'lid',ink);
- box(844,725,9,83,'vent');
- box(838,720,21,6,'vent-hat',ink);
- const arc=(x,start)=>Array.from({length:17},(_,j)=>{
-  const a=start+Math.PI*j/16;
-  return [x+44*Math.cos(a),844+44*Math.sin(a)];
- });
- const tank=[...arc(680,Math.PI/2),...arc(830,-Math.PI/2)];
- pen.polygon(tank,3.8,dark,paper,'tank');
- for(let i=0;i<12;i++){
-  const y=846+3.1*i,d=Math.sqrt(44**2-(y-844)**2);
-  pen.line([[684-d,y],[826+d,y]],i?1.1:2.4,ink);
- }
- for(let x=687;x<840;x+=28)box(x,799,5,90,'rib-band');
- pen.text([250,933],['Подключение к сети','Public sewer'],'center',true,424);
- pen.text([250,968],['Уточнить место врезки','Confirm the connection point'],'center',false,428);
- pen.text([750,933],['Накопитель на участке','Outdoor holding tank'],'center',true,438);
- pen.text([750,968],['Вентиляция и подъезд для откачки','Ventilation and tanker access'],'center',false,438);
+ // Both alternatives share one line weight and ground level. Only the
+ // public sewer continues past the chamber. The tank has no outlet.
+ const line=(p,kind='site-detail')=>pen.line(p,weight.outline,dark,kind);
+ const box=(x,y,w,h,kind='site-detail',fill=paper)=>
+  pen.polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],weight.outline,dark,fill,kind);
+ for(const x of [250,750])line([[x-181,762],[x+181,762]],'site-grade');
+
+ box(169,762,162,128,'sewer');
+ box(155,749,190,13,'lid');
+ for(const y of [783,802,821])line([[169,y],[193,y]]);
+ box(77,842,346,21,'outside-pipe');
+ for(const x of [126,374])line([[x,842],[x,863]],'pipe-joint');
+
+ box(691,762,71,34,'access');
+ box(678,749,97,13,'lid');
+ box(827,736,15,60,'vent');
+ box(817,724,35,12,'vent-hat');
+ box(581,807,62,21,'outside-pipe');
+ box(643,790,228,100,'tank');
+ box(643,845,228,45,'tank-fill');
+ for(const x of [681,833])line([[x,790],[x,890]],'rib-band');
+
+ pen.text([250,933],['Подключение к сети','Public sewer'],'center',true,424,
+  ['В канализацию','Public sewer']);
+ pen.text([250,968],['Уточнить место подключения','Confirm the connection point'],'center',false,428);
+ pen.text([750,933],['Накопитель на участке','Outdoor holding tank'],'center',true,438,
+  ['В накопитель','Holding tank']);
+ pen.text([750,968],['Вентиляция и подъезд для откачки','Ventilation and tanker access'],'center',false,438,
+  ['Оставить подъезд для откачки','Allow access for the tanker']);
 }
 
 export function wasteSheet(source,data){
@@ -58,9 +48,17 @@ export function wasteSheet(source,data){
   'Показаны приборы. Для общего выпуска не подтверждён свободный путь. Нужна проверка на месте.',
   'Fixtures only. No clear shared route has been confirmed. A site check is needed.'
  ]);
+ pen.web(['Стоки','Drainage'],ok?[
+  'Сливы унитаза и раковины можно объединить под полом. От края дома стоки пойдут в канализацию или в герметичный накопитель на участке. Уклон и место подключения уточняют отдельно.',
+  'The toilet and basin drains can meet below the floor. From the house edge they lead to a sewer or a sealed outdoor tank. Check the slope and connection point separately.'
+ ]:[
+  'Пока показаны только унитаз и раковина. Для общей трубы не найден свободный путь. До выбора места подключения нужно проверить основание.',
+  'Only the toilet and basin positions are shown. No clear shared route was found. Check the base before locating the connection.'
+ ],{branch:{...focus.line,w:weight.outline},'wc-outlet':{...focus.line,w:weight.route},'wc-drop':focus.line,
+  'drain-dot':focus.solid,'drain-ring':focus.line,'outside-pipe':focus.edge,'tank-fill':focus.tint});
  const {at,scale}=project(q.floor,[209,49,582,582]);
  const floor=q.floor.map(at),pool=source.plan.best.pool;
- pen.polygon(floor,4.2,dark,paper,'floor');
+ pen.polygon(floor,weight.outline,dark,paper,'floor');
  // A second fine stroke picks out the floor, without implying wall thickness.
  pen.polygon(floor.map(([x,y])=>[500+(x-500)*.978,340+(y-340)*.978]),1,ink,null);
  if(pool?.sunken){
@@ -86,20 +84,20 @@ export function wasteSheet(source,data){
    pen.line(path.map(at),width+4.4,paper);
    pen.line(path.map(at),width,ink,kind);
   }
-  pen.dotAt(at(q.branch.at(-1)),4.8);
+  pen.dotAt(at(q.branch.at(-1)),4.8,dark,dark,'drain-dot');
   pen.line([at(q.wc),at(q.drop)],2.2,ink,'wc-drop');
-  pen.dotAt(at(q.drop),5.4,dark,paper);
-  pen.dotAt(at(q.drop),2.6);
+  pen.dotAt(at(q.drop),5.4,dark,paper,'drain-ring');
+  pen.dotAt(at(q.drop),2.6,dark,dark,'drain-dot');
  }
  // Place the leader on the side nearest each fixture and put the
  // perimeter outlet below both. The labels stay clear of long spans.
- const wc={p:at(ok?q.drop:q.wc),title:['Унитаз','WC'],name:ok?['Спуск у стены','Drop at wall']:['Центр чаши','Pan centre']};
- const sink={p:at(q.basin),title:['Раковина','Basin'],name:['Слив','Drain']};
+ const wc={p:at(ok?q.drop:q.wc),title:['Унитаз','Toilet'],name:ok?['Под пол у стены','Drop by the wall']:['Центр чаши','Pan centre']};
+ const sink={p:at(q.basin),title:['Раковина','Basin'],name:['Слив под чашей','Drain below basin']};
  const left=wc.p[0]<sink.p[0]?wc:sink,right=left===wc?sink:wc;
  const columns=[[left],[right]];
  if(ok){
   const p=at(q.exit);
-  columns[+(p[0]>=500)].push({p,title:['Выпуск','Outlet'],name:['Край пола','Floor edge'],outlet:true});
+  columns[+(p[0]>=500)].push({p,title:['Из дома','Drain exit'],name:['У края пола','At the floor edge'],outlet:true});
  }
  // Separate both annotation lines as a unit. Near the upper and lower
  // perimeter the closest mount and its outlet share very little height.
@@ -111,14 +109,14 @@ export function wasteSheet(source,data){
    ys[0]=centre-63;ys[1]=centre+63;
   }
   for(const [i,point] of points.entries()){
-   pen.tag(ys[i],side,point.title,point.name,point.p);
-   pen.dotAt(point.p,point.outlet?6:8,dark,point.outlet?dark:paper);
-   if(!point.outlet)pen.dotAt(point.p,3);
-   if(ok&&point===wc)pen.dotAt(at(q.wc),3.2);
+   pen.tag(ys[i],side,point.title,point.name,point.p,{highlight:true});
+   pen.dotAt(point.p,point.outlet?6:8,dark,point.outlet?dark:paper,point.outlet?'drain-dot':'drain-ring');
+   if(!point.outlet)pen.dotAt(point.p,3,dark,dark,'drain-dot');
+   if(ok&&point===wc)pen.dotAt(at(q.wc),3.2,dark,dark,'drain-dot');
   }
  }
- pen.text([500,676],ok?['Общий выпуск под полом','Combined underfloor outlet']:
-  ['Трассу нужно уточнить','Route to be checked'],'center',true,790);
+ pen.text([500,676],ok?['Общая труба под полом','Shared drain below the floor']:
+  ['Трассу нужно уточнить','Route to be checked'],'center',true,790,ok?['Куда отвести стоки','Where wastewater can go']:undefined);
  outside(pen);
  return pen.sheet;
 }

@@ -1,16 +1,21 @@
 import {benchmark,choices,offerFrom,localNumber,priceGuide} from './offer-estimate.js';
 import {storyHome,storyPath} from './house-stories.js';
+import {calculationNote} from './site-dialogs.js';
 import {mountStayCalculator} from './stay-calculator.js';
 
 const one=selector=>document.querySelector(selector);
 const here=()=>new URL(location.href);
 const families={
- hexa:['Шестиугольники образуют широкие окна. У базовой «Гексы 6» два уровня, кухня, санузел и спальное место наверху.','Hexagonal windows can form a wide view. The Hexa 6 has a kitchen and bathroom below a sleeping loft.','Los hexágonos forman amplias ventanas. La Hexa 6 cuenta con cocina y baño bajo un altillo para dormir.'],
+ hexa:['Шестиугольные окна можно объединить в панораму. В этой «Гексе» кухня и санузел внизу, спальное место под сводом.','Hexagonal windows can form a wide view. The Hexa 6 has a kitchen and bathroom below a sleeping loft.','Los hexágonos forman amplias ventanas. La Hexa 6 cuenta con cocina y baño bajo un altillo para dormir.'],
  tria:['Треугольные грани удобно продолжать в длину. В галерее свет падает с двух сторон.','Triangular panels extend along a longer span. In the gallery, daylight comes in from both ends.','Los triángulos permiten alargar la cúpula. En la galería entra luz por ambos lados.'],
  zome:['Ромбы сужаются к вершине. Для читальни мы оставили высокий центр и поставили стеллажи по краям.','Diamonds narrow towards the peak. The library keeps the tall central space open with shelving around the edge.','Los rombos se estrechan hacia la cima. La biblioteca deja libre el centro alto, con estanterías en el perímetro.']
 };
 const examples={hexa:'glade',tria:'longhall',zome:'library'};
-const diagramSrc={hexa:'./assets/plates/hexa.svg',tria:'./assets/plates/tria.svg',zome:'./assets/plates/zome.svg'};
+const diagramSrc={
+ hexa:['./assets/plates/ink-glade.svg','./assets/plates/ink-glade-cut.svg'],
+ tria:['./assets/plates/ink-longhall.svg','./assets/plates/ink-longhall-cut.svg'],
+ zome:['./assets/plates/ink-library.svg','./assets/plates/ink-library-cut.svg']
+};
 const goTo=id=>{
  const node=one(id);
  if(location.hash!==id)history.pushState(null,'',id);
@@ -27,6 +32,7 @@ export function mountOffer(initial){
  const frame=one('#selection-form'),stage=one('#shape-view');
  const read=()=>offerFrom(new URLSearchParams(new FormData(frame)));
  const option=key=>frame.querySelector('input[name="'+key+'"]:checked+span').textContent;
+ const method=calculationNote(one('#configurator'));
  const stay=mountStayCalculator(one('#economics'),{lang,investment:benchmark,onRequest:()=>goTo('#contact')});
 
  function price(n){
@@ -37,8 +43,13 @@ export function mountOffer(initial){
  }
  function render(){
   const o=read(),g=priceGuide(o);
-  stage.src=diagramSrc[o.family];
-  stage.alt=option('family');
+  const [outside,inside]=diagramSrc[o.family];
+  if(stage.dataset.family!==o.family){
+   stage.dataset.family=o.family;
+   stage.src=outside;
+   one('#shape-cut').src=inside;
+  }
+  stage.alt=option('family')+tr(' · фасад и разрез',' · exterior and section',' · fachada y sección');
   one('#family-note').textContent=tr(...families[o.family]);
   const family=one('#family-project'),id=examples[o.family];
   family.href='./projects/'+storyPath(id);
@@ -50,11 +61,11 @@ export function mountOffer(initial){
     tr('Свободная планировка','Open floor plan','Planta libre');
   one('#cost-value').textContent=g.comparable?range(g):tr('По запросу','On request','Consultar');
   one('#cost-note').textContent=g.reference?
-   tr('Ориентир с простой отделкой, кухней и санузлом. Доставка и работы на участке считаются отдельно.',
-    'Estimate with basic finishes, kitchen and bathroom. Delivery and site work are separate.',
-    'Estimación con acabados sencillos, cocina y baño. Transporte y obra aparte.'):
+   tr('Включены базовая отделка, кухня и санузел. Фундамент, доставку и подключение к сетям считаем отдельно.',
+    'Includes basic finishes, a kitchen and a bathroom. Foundations, delivery and utility connections are separate.',
+    'Incluye acabados básicos, cocina y baño. Cimientos, transporte y conexiones se calculan aparte.'):
    g.comparable?
-    tr('Для сравнения взята «Гекса» с простым интерьером. Стоимость выбранной формы, отделки и работ уточним по участку.',
+    tr('Для сравнения взяли «Гексу» такого диаметра с кухней и санузлом. Цена вашей версии зависит от формы, отделки и участка.',
      'Comparison based on a basic Hexa fitout. The selected shape, finishes and site work need a quote.',
      'Referencia de una Hexa con acabados sencillos. La forma elegida, los acabados y la obra requieren presupuesto.'):
     tr('Для сравнения, дом с санузлом и монтажом такого диаметра — около ',
@@ -69,7 +80,10 @@ export function mountOffer(initial){
    const span=document.createElement('span');
    span.textContent=range(priceGuide({...o,diameter}));
    button.append(diameter+tr(' м',' m',' m'),span);
-   button.onclick=()=>frame.querySelector('[name="diameter"][value="'+diameter+'"]').click();
+   button.onclick=()=>{
+    method.close();
+    frame.querySelector('[name="diameter"][value="'+diameter+'"]').click();
+   };
    return button;
   }));
  }
