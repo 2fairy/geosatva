@@ -31,7 +31,7 @@ export function deckFrame(c,panels){
    part('stem',color,(L+R)/2,y,(A+B)/2,w,h,d);
   }
  }
- const [beam]=c.loft.beams;
+ const {extension,beams}=c.loft,[beam]=beams;
  const [l,r,front]=beam.box;
  timber(beam.box,0xb68349);
  const back=c.z-.014,stop=c.z+.021;
@@ -47,11 +47,25 @@ export function deckFrame(c,panels){
  // closed timber reveal along all four cut edges of the web.
  const runs=[];
  for(const {box:[u,v,a,b]} of c.hammock?.nets??[]){
+  if(extension)continue;
   for(const edge of [u-.022,v+.022]){
    runs.push(edge);timber([edge-.022,edge+.022,stop,front],0xac7441);
   }
   timber([u,v,a-.044,a],0xcd9755);
   timber([u,v,b,b+.044],0xcd9755);
+ }
+ if(extension){
+  const {members,braces:[{from:[x,,z],to:[u,,v]}]}=extension;
+  timber(beams[1].box,0xb68349);
+  for(const [i,box] of members.entries())timber(box,i<4?0xac7441:0xc79558);
+  // Splay the last joist with the bracket, following the taper of the dome.
+  part('stem',0xb68349,(x+u)/2,y,(z+v)/2,.044,h,Math.hypot(u-x,v-z),0,Math.atan2(u-x,v-z));
+  // Continue each bridle into the surrounding rim. The heads are on
+  // the solid deck and their stems reach through the plywood to timber.
+  for(const net of c.hammock.nets)for(const [a,,b] of net.anchors){
+   part('rivet',0x584336,a,deckTop-.03,b,.0045,.061,.0045,0,0,0,'metal');
+   part('rivet',0xb58252,a,deckTop+.0015,b,.0105,.003,.0105,0,0,0,'metal');
+  }
  }
  const [x0,x1,z0]=c.bed;
  const joists=[mid(c.landing)[0],x0+.025,(x0+x1)/2,x1-.025];
@@ -76,7 +90,8 @@ export function deckFrame(c,panels){
  // and dark plies read on the exposed edge, including from below.
  const b=c.deckBox[3],edge=spanAt(c.deckShape,1,b);
  if(!edge)return build();
- const L=Math.max(l,edge[0]+.003),R=Math.min(r,edge[1]-.003);
+ const [u,v]=beams.at(-1).box;
+ const L=Math.max(u,edge[0]+.003),R=Math.min(v,edge[1]-.003);
  if(R<=L)return build();
  for(const [offset,color] of [[.006,0xd4ad77],[.013,0x96673f],[.020,0xe6bf85]])
   part('stem',color,(L+R)/2,deckTop-offset,b+.0005,R-L,.004,.001);

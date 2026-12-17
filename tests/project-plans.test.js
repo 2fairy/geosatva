@@ -51,6 +51,9 @@ test('Catalogue uses the editor footprint and real loft, with safe bilingual inl
  const item={...q.item,title:['Дом <script> & "тест"','Home & "garden"']};
  const ru=planSvg({...q,item}),en=planSvg({...q,item},true);
  assert.match(ru,/Антресоль/);
+ assert.match(ru,/data-kind="etch"/);
+ assert.match(ru,/font-family="Manrope, sans-serif"/);
+ assert.doesNotMatch(ru+en,/Caveat|Helvetica|Arial/);
  assert.match(ru,/&lt;script&gt; &amp; /);
  assert.match(en,/Loft/);
  assert.doesNotMatch(en,/[а-яё]/i);
@@ -63,6 +66,22 @@ test('Joined homes use the same second-room coordinates, furniture and passage a
  assert.deepEqual(view.marks.find(m=>m.key==='link').p,plan.link.end);
  assert.equal(view.marks.find(m=>m.key==='annex-bed').count,plan.annex.beds.length);
  assert.ok(view.shapes.some(s=>s.kind==='passage'));
+ const f=plan.best.familyBath;
+ assert.ok(f);
+ const svg=diagram(plan,'plan',null,null,plan.settings,ru=>ru,'bath');
+ for(const [key,centre] of [['wc',f.wcCenter],['shower',f.showerHead],['basin',f.basinCenter]]){
+  assert.deepEqual(view.marks.find(m=>m.key===key)?.p,centre);
+  assert.ok(svg.includes('data-wet="'+key+'"'));
+ }
+ assert.equal(view.shapes.filter(s=>s.kind==='wet-door').length,2);
+ const loft=drawing(plan,'loft');
+ assert.equal(loft.marks.find(m=>m.key==='net')?.detail,'2,28 × 1,15 м');
+ const web=loft.shapes.filter(s=>s.kind==='web');
+ assert.ok(web.length>150);
+ const [l,r,a,b]=plan.best.hammock.nets[0].box;
+ assert.ok(web.every(({p})=>p.every(([x,z])=>x>=l&&x<=r&&z>=a&&z<=b)));
+ assert.ok(web.some(({p:[[x,z],[u,v]]})=>Math.abs(x-u)>.01&&Math.abs(z-v)>.01));
+ assert.equal(view.marks.some(m=>m.key==='bath'),false);
 });
 test('Pool drawing follows the two hexagons, water steps and actual sauna outline',async()=>{
  const q=example('water'),p=q.plan.best.items[0].pool,view=drawing(q.plan);

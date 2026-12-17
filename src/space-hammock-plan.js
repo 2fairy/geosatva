@@ -26,7 +26,7 @@ export function hammockPanels(c){
 // The same traversal drives the length readout and the Sculta instances.
 // The envelope is horizontal at all four edges. Honeycomb nodes fall
 // progressively towards the middle and are shared by neighbouring cells.
-export function cords(net,emit){
+export function cords(net,emit,anchor){
  const {box:[L,R,A,B],pitch:s,sag}=net;
  const l=L+.019,r=R-.019,a=A+.019,b=B-.019,w=r-l,d=b-a,y=deckTop-.019;
  const at=(x,z)=>[x,y-sag*16*(x-l)*(r-x)*(z-a)*(b-z)/(w*w*d*d),z];
@@ -76,7 +76,8 @@ export function cords(net,emit){
   const ties=Math.ceil(len/.134);
   for(let j=0;j<ties;j++){
    const t=len*(j+.5)/ties;
-   const seat=edge(t,0,.026);
+   const seat=edge(t,0,net.lace??.026);
+   anchor?.(seat);
    line(edge(t-.026),seat,.0038,'tie');
    line(seat,edge(t+.026),.0038,'tie');
   }
@@ -106,8 +107,16 @@ function keepOut(c){
 // its foot. The full stair-side approach and rear service bay remain solid.
 // Dimensions below describe a visual layout, not load or occupancy limits.
 export function hammockPlan(plan,c=plan.best){
- if(!c?.upper||plan.settings?.railMode!=='net'||c.loft?.posts?.length!==2||!c.loft.beams.length)return null;
+ if(!c?.upper||plan.settings?.railMode!=='net'||!c.loft?.beams?.length)return null;
  const side=-c.sign,curtain=pad(c.bed,.12);
+ if(c.loft.extension){
+  const {net:box,seat,view}=c.loft.extension;
+  if(c.loft.posts.length!==3||c.loft.beams.length!==2||!inside(c.deckShape,pad(box,.06))||
+   [curtain,c.landing,c.stair,...keepOut(c)].some(q=>overlaps(q,pad(box,.06))))return null;
+  const net={box,shape:ring(box),seat,sag:Math.min(.135,.119*(box[3]-box[2])),pitch:.058,lace:.044};
+  return measuredHammock(c,net,view,curtain,area(cutBox(c.usable,box)));
+ }
+ if(c.loft.posts?.length!==2)return null;
  const [left,right,,foot]=mirror(side,curtain);
  const front=Math.min(c.deckBox[3]-.124,c.loft.beams[0].box[2]-.056);
  const wall=Math.max(...c.deckShape.map(([x])=>side*x))-.06;
@@ -153,7 +162,13 @@ export function hammockPlan(plan,c=plan.best){
  }
  if(!best)return null;
  const {net,view,usableLoss}=best;
+ return measuredHammock(c,net,view,curtain,usableLoss);
+}
+
+function measuredHammock(c,net,view,curtain,usableLoss){
+ const anchors=net.lace?[]:null;
  const hammock={nets:[net],area:size(net.box),curtain,usableLoss,view,
-  highLoss:area(cutBox(c.high,net.box)),cordMetres:cords(net)};
+  highLoss:area(cutBox(c.high,net.box)),cordMetres:cords(net,null,anchors?s=>anchors.push(s):null)};
+ if(anchors)net.anchors=anchors;
  return {...hammock,...hammockPanels({...c,hammock})};
 }

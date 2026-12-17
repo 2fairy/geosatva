@@ -5,6 +5,7 @@ import {fittedSolid} from './space-model.js';
 import {mirror,soffit} from './space-zones.js';
 import {wetRoom,bathRecesses,mirrorAccess} from './space-recess.js';
 import {showerRecesses} from './space-recess-plan.js';
+import {roomFixtures} from './space-utility-fixtures.js';
 
 const ply=0xc9a17c,ink=0x282522,bronze=0xad8861,stone=0x666058,cream=0xe7d9c2;
 const pi=Math.PI;
@@ -70,7 +71,7 @@ function around(a,b,lo,hi,hole,emit){
 }
 
 function shell(root,plan,L,R,A,B,holes){
- const {sign:s,bathBox,jamb}=plan.best;
+ const {sign:s,bathBox,jamb,familyBath}=plan.best;
  const rear=bathBox[2],wall=new T.MeshStandardMaterial({color:ply,roughness:.72});
  function cut(name,box,lo,hi){
   const geometry=fittedSolid(plan,mirror(s,box),lo,hi);
@@ -89,6 +90,14 @@ function shell(root,plan,L,R,A,B,holes){
  const {box,add}=batch(root,s,'Перегородки','WOOD');
  around(L+.055,R-.055,.017,soffit-.035,holes.back,
   (l,r,lo,hi)=>box(ply,(l+r)/2,(lo+hi)/2,A+.0275,r-l,hi-lo,.055));
+ if(familyBath){
+  // Keep the entire front door aperture as a permanently open washroom.
+  const end=jamb+plan.best.door;
+  for(const [u,v] of [[L,jamb],[end,R]])box(ply,(u+v)/2,1.041,B-.0325,v-u,2.048,.065);
+  box(ply,(jamb+end)/2,2.045,B-.0325,end-jamb,.04,.065);
+  box(stone,(L+R)/2,.021,B-.0325,R-L,.008,.065);
+  add();return;
+ }
  // Two thin wall skins form the pocket. The header starts at exactly 2 m.
  for(const z of [B-.006,B-.059])box(ply,(L+jamb)/2,1.041,z,jamb-L,2.048,.012);
  box(ply,L+.006,1.041,B-.0325,.012,2.048,.041);
@@ -120,12 +129,13 @@ function shell(root,plan,L,R,A,B,holes){
  }
 }
 
-function lining(root,s,l,r,a,b,holes,modern){
+function lining(root,s,l,r,a,b,holes,modern,flush=false){
  const {box,trim,add}=batch(root,s,'Керамогранит',modern?'LAMINATE':'STONE');
  const w=r-l,d=b-a,n=Math.round(w/.62),m=Math.round(d/.62);
  const shades=modern?[0xe4ddcd,0xdedacc,0xe3dece,0xe6dfd0]:[0x797168,0x72695f,0x756d62,0x716a62];
  const center=(r+l)/2;
- box(0x373432,center,.019,(a+b)/2,w+.02,.004,d+.02);
+ const lap=flush?0:.02;
+ box(0x373432,center,.019,(a+b)/2,w+lap,.004,d+lap);
  for(let i=0;i<n;i++){
   const x=l+w*(i+.5)/n;
   for(let j=0;j<m;j++)box(modern?(j%2?0xa9aea3:0xacae9e):(j%2?stone:0x696159),x,.023,a+d*(j+.5)/m,w/n-.002,.004,d/m-.002);
@@ -212,7 +222,7 @@ function mirrorBacking(room,q,s){
 
 function vanity(root,s,l,split,a,b,modern,wcFace=l){
  const fixtures=batch(root,s,'Умывальник и сантехника',modern?'LAMINATE':'STONE');
- const {disc,pipe,curve,trim,pad}=fixtures;
+ const {disc,pipe,curve,trim}=fixtures;
  const x=(l+split)/2,z=a+.266;
  // Open, graphite pedestal basin. The drain stays visible below the rim.
  disc(modern?enamel:0x302d28,x,.367,z,.161,.684,0,'matte');
@@ -249,9 +259,13 @@ function vanity(root,s,l,split,a,b,modern,wcFace=l){
  Object.assign(lamp.add().children[0].material,{metalness:.93,roughness:.095,envMapIntensity:1.04});
  trim(ink,l+.071,.877,a+.24,.142,.017,.24,0,0,0,'metal');
  bottle(fixtures,l+.075,.886,a+.24,.153);
- // Wall-hung WC in the shallow bay, outside the entrance sweep.
- l=wcFace;
- const wc=b-.318;
+ fixtures.add();
+ if(wcFace!=null)wallWC(root,s,wcFace,b-.318,modern);
+}
+
+function wallWC(root,s,l,wc,modern){
+ const fixtures=batch(root,s,'Подвесной унитаз',modern?'LAMINATE':'STONE');
+ const {disc,pipe,trim,pad}=fixtures;
  if(modern){
   sidePlate(root,'Инсталляция',enamel,s,l+.038,.517,wc,.53,.984,.084,.076);
   sidePlate(root,'Панель смыва',ink,s,l+.079,.869,wc,.215,.106,.052,.006);
@@ -335,11 +349,11 @@ function showerShelves(root,s,slots,modern){
  kit.add();
 }
 
-function shower(root,s,split,r,a,b,tub,modern,length,slots){
+function shower(root,s,split,r,a,b,tub,modern,length,slots,privateRoom=false){
  const fixtures=batch(root,s,'Душ и трап',modern?'LAMINATE':'STONE');
  const {disc,pipe,trim,box,curve}=fixtures;
  const rail=(split+r)/2;
- const reach=Math.min(.395,b-a-.55);
+ const reach=privateRoom?.505:Math.min(.395,b-a-.55);
  const end=a+length;
  if(modern&&tub){
   const width=Math.min(.79,r-split-.055),z=a+.847;
@@ -371,7 +385,7 @@ function shower(root,s,split,r,a,b,tub,modern,length,slots){
   for(let i=-5;i<=5;i++)box(0xa6a39a,rail+i*.049,.027,a+.091,.045,.002,.042,0,0,0,'metal');
  }
  if(modern){
-  showerScreen(root,s,split,a,length);
+  if(!privateRoom)showerScreen(root,s,split,a,length);
   facePlate(root,'Панель стойки душа',enamel,s*rail,1.203,a+.004,.455,1.45,.19,.008);
   facePlate(root,'Свет в обкладке душа',light,s*rail,1.203,a+.009,.422,1.416,.175,.002,.006,true);
   facePlate(root,'Обкладка душа',ash,s*rail,1.203,a+.009,.449,1.444,.188,.002,.012);
@@ -381,7 +395,7 @@ function shower(root,s,split,r,a,b,tub,modern,length,slots){
    disc(u<0?enamel:vermillion,rail+u,.892,a+.157,.023,.003,pi/2);
    trim(paper,rail+u,.904,a+.159,.003,.018,.002);
   }
- }else{
+ }else if(!privateRoom){
   for(const z of [a+.014,end-.014])trim(ink,split,1.002,z,.029,1.954,.028,0,0,0,'metal');
   for(const h of [.037,1.967])trim(ink,split,h,a+length/2,.029,.024,length,0,0,0,'metal');
   const glass=batch(root,s,'Душевое стекло','STONE');
@@ -391,15 +405,15 @@ function shower(root,s,split,r,a,b,tub,modern,length,slots){
   panel.castShadow=false;
  }
  // Exposed riser, returned hose and a rain head above the 2 m clear band.
- const line=modern?bronze:ink;
- pipe([rail,.896,a+.118],[rail,2.035,a+.118],.025,line);
+ const line=modern?bronze:ink,top=privateRoom?2.050:2.035,lift=privateRoom?.032:0;
+ pipe([rail,.896,a+.118],[rail,top,a+.118],.025,line);
  for(const h of [.967,1.797])pipe([rail,h,a+(modern?.014:0)],[rail,h,a+.118],.049);
- pipe([rail,2.035,a+.118],[rail,2.035,a+reach],.024,line);
- disc(modern?enamel:ink,rail,2.015,a+reach,.148,.019);
- if(modern)disc(bronze,rail,2.007,a+reach,.139,.004);
+ pipe([rail,top,a+.118],[rail,top,a+reach],.024,line);
+ disc(modern?enamel:ink,rail,2.015+lift,a+reach,.148,.019);
+ if(modern)disc(bronze,rail,2.007+lift,a+reach,.139,.004);
  for(const n of [6,12,18,24])for(let i=0;i<n;i++){
   const t=i*2*pi/n;
-  box(0xb2a58d,rail+n*.0052*Math.sin(t),2.004,a+reach+n*.0052*Math.cos(t),.005,.004,.005,0,0,0,'metal');
+  box(0xb2a58d,rail+n*.0052*Math.sin(t),2.004+lift,a+reach+n*.0052*Math.cos(t),.005,.004,.005,0,0,0,'metal');
  }
  if(!modern)pipe([rail-.146,.892,a+.107],[rail+.146,.892,a+.107],.053);
  for(const u of [-.118,.118])pipe([rail+u,.892,a+(modern?.014:0)],[rail+u,.892,a+.107],.039);
@@ -416,6 +430,93 @@ function shower(root,s,split,r,a,b,tub,modern,length,slots){
  fixtures.add();
 }
 
+// The return is a real two-track pocket. The leaves travel along the
+// partition, so neither the basin nor an occupied cabin needs a swing arc.
+function cabinDoor(root,q,modern){
+ const {side,inner,door:{key,box:[,,start,end],pocket,top}}=q;
+ const center=inner-.0325,step=(end-start)/2;
+ const frame=batch(root,side,'Пенал · '+key,'WOOD');
+ for(const x of [center-.027,center+.027])
+  frame.box(modern?enamel:ply,x,(top+.017)/2,(start+pocket)/2,.011,top-.017,start-pocket);
+ frame.box(ink,center,top+.001,(pocket+end)/2,.065,.002,end-pocket);
+ frame.box(stone,center,.021,(start+end)/2,.065,.008,end-start);
+ frame.add();
+ for(let i=0;i<2;i++){
+  const track=new T.Group();
+  track.position.x=side*(center+(i?-.01:.01));
+  track.rotation.y=-side*pi/2;
+  root.add(track);
+  const leaf=batch(track,side,'Полотно · '+key,'WOOD');
+  const z=start+(i+.5)*step,overlap=i?.006:0;
+  leaf.box(modern?ash:ply,z-overlap/2,1.025,0,step+overlap,1.992,.014);
+  for(const u of [z-step/2+.002,z+step/2-.002])leaf.trim(ink,u,1.025,0,.004,1.992,.015);
+  if(i)for(const d of [-1,1])leaf.trim(ink,end-.054,.976,d*.0085,.027,.161,.003,0,0,0,'metal');
+  const group=leaf.add();
+  if(modern)bathPanel(group,side*z,0,step,.014);
+  Object.assign(group.userData,{bathDoor:key,slideX:-side*(step*(i+1)+.003)});
+ }
+}
+
+function familyRooms(root,plan,f,modern){
+ const [wc,spray]=f.wings;
+ const tile=modern?enamel:stone;
+ const finishes=new Map();
+ // Open shelves and the shower seat run all the way to the lining.
+ // Their varying depths do not count as extra standing floor or litres.
+ function cut(name,q,l,r,a,b,lo,hi,color=tile){
+  const g=fittedSolid(plan,mirror(q.side,[l,r,a,b]),lo,hi);
+  if(!g.attributes.position.count){g.dispose();return}
+  if(!finishes.has(color))finishes.set(color,new T.MeshStandardMaterial({color,roughness:.72}));
+  const mesh=new T.Mesh(g,finishes.get(color));
+  mesh.name=name;mesh.userData.finish=color===ply?'WOOD':'STONE';
+  mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
+ }
+ for(const q of f.wings){
+  cabinDoor(root,q,modern);
+  const {inner:u,front,end,b}=q,v=q===wc?end:50;
+  const rear=q===wc?q.a-.015:-50;
+  cut('Основание кабины',q,u,v,rear,front,0,.017,ply);
+  cut('Пол кабины',q,u,v,rear,b,.017,.025,modern?0xacae9e:stone);
+  cut('Потолок кабины',q,u,v,-50,front,soffit-.035,soffit,ply);
+  cut('Торец кабины',q,u,v,b,front,.017,soffit-.035);
+  const rail=batch(root,q.side,'Свет в кабине','METAL');
+  rail.trim(ink,(u+end)/2,2.053,b-.037,end-u-.073,.024,.069);
+  rail.box(light,(u+end)/2,2.037,b-.037,end-u-.098,.008,.022,0,0,0,'glow');
+  rail.add();
+ }
+ // The kitchen duct stays outside the cistern wall. The washer is set
+ // into the rear rack and faces the clear floor beside the WC.
+ const slot={start:f.wcCenter[1]-.31,end:f.wcCenter[1]+.186,low:1.209,top:1.697};
+ around(-50,wc.front,.017,soffit,slot,(a,b,lo,hi)=>
+  cut('Стена инсталляции',wc,wc.end,wc.end+.065,a,b,lo,hi));
+ for(const y of [slot.low,(slot.low+slot.top)/2,slot.top-.018])
+  cut('Ниша над инсталляцией',wc,wc.end,50,slot.start,slot.end,y,y+.018,ply);
+ wallWC(root,-wc.side,-wc.end,f.wcCenter[1],modern);
+ const rack=wc.a-.015;
+ if(f.machine||f.filters)roomFixtures(root,plan,{name:'utility',side:wc.side,machine:f.machine,filters:f.filters,rows:[],
+  inner:wc.inner,wall:wc.inner+(f.machine?.w??0)+.033,access:'bath'});
+ const edge=wc.inner+(f.machine?f.machine.w+.033:0);
+ let low=0;
+ for(const y of [.924,1.263,1.602,1.941]){
+  cut('Боковина постирочной',wc,edge,edge+.018,-50,rack,low,y,ply);
+  cut('Открытая полка постирочной',wc,wc.inner,wc.end,-50,rack,y,y+.022,ply);
+  low=y+.022;
+ }
+ for(const y of [.18,.52])cut('Полка под скатом',wc,edge+.018,wc.end,-50,rack,y,y+.025,ply);
+ // A narrow service panel supports the shower. The flanking niches
+ // reach the tapered rear facet rather than sealing off a second void.
+ const {inner:u,end:v,a,b}=spray,rail=(u+v)/2;
+ cut('Стена душевой стойки',spray,rail-.24,rail+.24,a-.04,a,.025,soffit-.035);
+ for(const [left,right] of [[u,rail-.24],[rail+.24,v]]){
+  for(const y of [.31,.675,1.04,1.405,1.77])cut('Угловая полка душа',spray,left,right,-50,a,y,y+.019);
+ }
+ cut('Полка под сиденьем',spray,v,50,a+.024,b-.024,.173,.194);
+ for(const z of [a,b-.024])cut('Опора сиденья',spray,v,50,z,z+.024,.025,.423);
+ cut('Верх сиденья',spray,v,50,-50,b,.423,.451,modern?ash:ply);
+ shower(root,spray.side,u,v,a,b,false,modern,b-a,[],true);
+ Object.assign(root.userData,{view:f.view,wcView:f.wcView,showerView:f.showerView});
+}
+
 // Keep the doorway, cabinet edges and the wall chase on the exact datums
 // of the calculated core. Only the space behind the service partition
 // changes with a clipped, non-rectangular rear wall.
@@ -423,8 +524,10 @@ export function spaceBath(plan){
  const root=new T.Group();
  root.name='Санузел';
  const {s,L,R,A,B,l,r,a,b,split}=wetRoom(plan),modern=capsule(plan);
+ const family=plan.best.familyBath;
  const slots=root.userData.recesses=bathRecesses(plan);
  const holes=Object.fromEntries(slots.map(q=>[q.wall,q]));
+ if(family)for(const q of family.doors)holes[q.side*s]={start:q.pocket,end:q.box[3],low:.017,top:q.top+.002};
  const wings=plan.best.services?.rooms?.filter(q=>q.access==='bath')??[];
  for(const wing of wings){
   const side=wing.side*s;
@@ -432,14 +535,20 @@ export function spaceBath(plan){
   holes[side]=wing.opening;
  }
  const q=root.userData.mirrorAccess=mirrorAccess(plan);
- const showerSlots=root.userData.showerNiches=plan.best.services?.showerNiches??showerRecesses(plan);
+ const showerSlots=root.userData.showerNiches=family?[]:plan.best.services?.showerNiches??showerRecesses(plan);
  holes.back=[...showerSlots];
  if(q)holes.back.push({start:s*q.x-q.w/2-.012,end:s*q.x+q.w/2+.012,
   low:q.y-q.h/2-.012,top:q.y+q.h/2+.012});
  shell(root,plan,L,R,A,B,holes);
- lining(root,s,l,r,a,b,holes,modern);
+ lining(root,s,l,r,a,b,holes,modern,!!family);
  const wet=wings.find(q=>q.name==='utility');
- vanity(root,s,l,split,a,b,modern,wet?-wet.wall:l);
+ vanity(root,s,l,split,a,b,modern,family?null:wet?-wet.wall:l);
+ if(family){
+  familyRooms(root,plan,family,modern);
+  root.userData.lamp=[s*(l+r)/2,1.908,a+.245];
+  root.updateMatrixWorld(true);
+  return root;
+ }
  const length=plan.best.showerLength??Math.min(.82,b-a-.59);
  shower(root,s,split,r,a,b,plan.best.tub,modern,length,showerSlots);
  const center=(l+r)/2;

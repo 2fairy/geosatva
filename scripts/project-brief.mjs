@@ -1,5 +1,6 @@
 // The overview and its downloads share the very same projectSource.
-// Keep original JPEG streams intact, including the white field of the cut.
+// Keep both original JPEG streams intact, with geometry in the accompanying drawings.
+import {rooms,storyPath} from '../src/house-stories.js';
 import {readFile} from 'node:fs/promises';
 import {pdfTools} from '../src/pdf-runtime.js';
 import {reportMark} from '../src/pdf-guide.js';
@@ -33,15 +34,13 @@ function jpegFrame(data){
 }
 let display;
 async function page(){
- const [PDF,body]=await pdfTools();
+ const [PDF]=await pdfTools();
  display??=readFile(new URL('../assets/manrope-variable.ttf',import.meta.url),'base64');
  const doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
- for(const [name,font] of [['DejaVuSans',body],['Manrope',await display]]){
-  doc.addFileToVFS(name+'.ttf',font);
-  doc.addFont(name+'.ttf',name,'normal');
- }
- function text(value,x,y,pt,{font='DejaVuSans',colour=ink,max=Infinity,right=false,tracking=0}={}){
-  doc.setFont(font,'normal');
+ doc.addFileToVFS('Manrope.ttf',await display);
+ doc.addFont('Manrope.ttf','Manrope','normal');
+ doc.setFont('Manrope','normal');
+  function text(value,x,y,pt,{colour=ink,max=Infinity,right=false,tracking=0}={}){
   doc.setFontSize(pt);
   const gap=tracking*(value.length-1);
   const natural=doc.getTextWidth(value);
@@ -49,7 +48,9 @@ async function page(){
   const w=doc.getTextWidth(value)+gap,start=right?x-w:x;
   doc.setCharSpace(tracking);
   doc.setTextColor(colour);
-  doc.text(value,start,y);
+  doc.setDrawColor(colour);
+  doc.setLineWidth(doc.getFontSize()*25.4/72*(pt>=15?.036:.024));
+  doc.text(value,start,y,{renderingMode:'fillThenStroke'});
   doc.setCharSpace(0);
   return w;
  }
@@ -68,7 +69,7 @@ async function page(){
  function metric([label,value],x,y,w,big=false){
   if(!value)return;
   text(label,x,y,8.35,{colour:subtle,max:w});
-  text(value,x-.17,y+(big?8.6:8),big?16.8:15.5,{font:'Manrope',max:w});
+  text(value,x-.17,y+(big?8.6:8),big?16.8:15.5,{max:w});
  }
  return {doc,text,line,image,metric};
 }
@@ -87,6 +88,9 @@ function overview({item,stats:s,plan}){
  // Shape studies may have a solver seed for glazing. Its household and
  // fittings do not belong to the catalogue and must never leak onto a sheet.
  if(item.example==null)result.push(shells);
+ else if(s.purpose==='home'&&s.places){
+  result.push(['Спальных мест · с гостевыми',s.places+' / '+(s.capacity??s.places)]);
+ }
  else if(plan?.canopy){
   const {lo,hi,top}=plan.canopy;
   result.push(['Ширина и высота полога',dimensions([hi-lo,top],2)]);
@@ -123,7 +127,7 @@ function notes(s){
 function links({doc,text,line},item){
  const key=item.shape??('example-'+item.example);
  const files=root+'files/'+encodeURIComponent(key)+'/';
- const list=[['Проект',root+encodeURIComponent(item.id)+'/'],['Чертежи',files+'frame.pdf'],['Схемы',files+'systems.pdf']];
+ const list=[['Проект',root+storyPath(item.id)],['Чертежи',files+'frame.pdf'],['Схемы',files+'systems.pdf']];
  if(item.example!=null)list.push([item.example===9?'Схема тента':'Планировка',files+'interior.pdf']);
  let x=283;
  for(const [label,url] of list.reverse()){
@@ -134,7 +138,7 @@ function links({doc,text,line},item){
  }
 }
 
-export async function briefPdf(source,{photo,cut}){
+export async function briefPdf(source,{photo,exterior}){
  const {item,stats:s}=source;
  const sheet=await page(),{doc,text,line,image,metric}=sheet;
  doc.setProperties({title:'Геосатва · '+item.title[0],author:'Геосатва',subject:'Паспорт проекта · '+item.code});
@@ -142,10 +146,10 @@ export async function briefPdf(source,{photo,cut}){
  text('ГЕОСАТВА',23.3,12.58,9.3,{tracking:.31});
  text('ПАСПОРТ ПРОЕКТА',183.5,12.55,7.65,{tracking:.31,colour:olive,right:true});
  text(item.code,283,12.55,9.3,{right:true,colour:olive});
- text(item.title[0],13.45,29.3,26.5,{max:169.5,font:'Manrope'});
+ text(rooms[item.id]?.[0]??item.title[0],13.45,29.3,26.5,{max:169.5});
  image(photo,14,36.2,169.5,113);
- image(cut,193.5,18.3,89.5,67.125);
- text('ИИ-визуализация',14,154.6,7.5,{colour:subtle});
+ image(exterior,193.5,18.3,89.5,67.125);
+ if(s.separateBath&&s.netSize)text('Раздельные душ и туалет. Сетка на антресоли '+dimensions(s.netSize,2)+'.',14,154.6,8.35,{colour:subtle});
  const right=195,across=241;
  metric(['Ширина × длина × высота оболочки',dimensions([s.width,s.depth,s.height])],right,93.2,88,true);
  const data=overview(source);

@@ -6,6 +6,7 @@ import {basename,join} from 'node:path';
 import {assemblePages} from '../scripts/assemble-pages.mjs';
 import {exampleProjects,projectExample} from '../src/space-use.js';
 import {houses,interiors,exampleLink,fitLink,filtersFor,chaptersFor,otherView} from '../src/showcase.js';
+import {houseStories} from '../src/house-stories.js';
 import {linkedShape} from '../src/house-catalog.js';
 
 test('published runtime includes the interior, worker graph, preview images and exports',async t=>{
@@ -41,26 +42,34 @@ test('published runtime includes the interior, worker graph, preview images and 
  assert.ok(!page.includes('type="importmap"'));
  assert.ok(preload.length>0);
  const sources=Object.keys(metafile.inputs),output=Object.entries(metafile.outputs);
- for(const file of ['src/project-reader.js','src/project-reader.css','assets/caveat-variable.ttf','assets/Caveat-LICENSE.txt'])
+ for(const file of ['src/project-reader.js','src/project-reader.css','assets/manrope-variable.ttf','assets/geosatva-horizontal.svg',
+  'src/project-share.css','src/site-offer.css','src/stay-calculator.css'])
   await access(join(root,file));
  const reader=output.find(([,info])=>info.entryPoint==='src/project-reader.js')?.[1];
  assert.ok(reader);
  assert.ok(!Object.keys(reader.inputs).some(path=>path.includes('three/')||path.includes('jspdf')));
  const welcome=output.find(([,info])=>info.entryPoint==='src/welcome.js')?.[1];
- assert.deepEqual(Object.keys(welcome.inputs).sort(),['src/showcase.js','src/welcome.js']);
+ assert.deepEqual(Object.keys(welcome.inputs).sort(),[
+  'src/house-stories.js','src/offer-estimate.js','src/showcase.js','src/site-offer.js','src/stay-calculator.js','src/welcome.js'
+ ]);
  // Only the tiny launch hand-off and bundler helpers may be shared with the editor.
  for(const item of welcome.imports){
   const runtime=metafile.outputs[item.path];
   assert.ok(Object.keys(runtime.inputs).every(file=>file==='src/project-intent.js'));
   assert.equal(runtime.imports.length,0);
  }
+ for(const {id} of houseStories.slice(6))for(const suffix of ['','-cut']){
+  assert.ok((await read('assets/plates/ink-'+id+suffix+'.svg')).includes('viewBox="0 0 800 800"'));
+ }
  for(const item of [...houses,...interiors]){
-  for(const suffix of ['','-s','-model']){
+  for(const suffix of ['','-s']){
    const image=await readFile(join(root,'assets','stories',item.id+suffix+'.jpg'));
    assert.equal(image.readUInt16BE(),0xffd8);
   }
   const key=item.shape??('example-'+item.example);
-  for(const view of ['shell','cut'])await access(join(root,'assets','plates',key+'-'+view+'.jpg'));
+  assert.equal((await readFile(join(root,'assets','sites',key+'.jpg'))).readUInt16BE(),0xffd8);
+  await assert.rejects(access(join(root,'assets','stories',item.id+'-model.jpg')),/ENOENT/);
+  await assert.rejects(access(join(root,'assets','plates',key+'-shell.jpg')),/ENOENT/);
   const link=exampleLink(item,interiors.includes(item));
   if(item.shape)assert.ok(linkedShape(item.shape),item.shape);
   else assert.ok(projectExample(String(item.example)));

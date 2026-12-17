@@ -8,6 +8,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./src/project-catalogue.css">
+  <link rel="stylesheet" href="./src/project-share.css">
   <link rel="stylesheet" href="./src/space-controls.css">
   <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
 </head>
@@ -88,6 +89,11 @@
         <div id="panelActions" hidden>
           <a id="toFront" data-icon="dome" href="./">На главную</a>
           <button id="saveProject" type="button" data-icon="save" disabled>Сохранить проект</button>
+          <button id="shareProject" type="button" data-icon="linkDiameter" disabled>Поделиться проектом</button>
+          <label id="projectLinkField" hidden>
+            <span>Скопируйте ссылку</span>
+            <input id="projectLink" type="url" readonly autocomplete="off" spellcheck="false">
+          </label>
           <button id="loadProject" type="button" data-icon="folder" disabled>Загрузить проект</button>
           <label class="graphics-row"><span>Графика</span>
             <select id="graphicsQuality">
@@ -110,6 +116,7 @@
         <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" data-icon="panel"></button>
       </header>
       <div id="scrollPanel">
+        <small id="projectCopyNote" role="status" hidden><span></span> <a href="./editor.html">К своему проекту</a></small>
         <button id="openProjects" type="button" aria-haspopup="dialog" aria-controls="projectGallery"></button>
         <div id="group-form" role="tabpanel" aria-labelledby="tab-form">
         <details class="stage" id="compositionStage" open>

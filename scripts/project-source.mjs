@@ -41,9 +41,13 @@ function roomStats(item,plan){
  const pool=best?.pool,sauna=best?.sauna;
  // Garden stations count planting islands. House places are permanent
  // berths, excluding convertible guest furniture.
+ const net=best?.loft?.extension&&best.hammock?.nets[0]?.box;
  const places=!best||purpose==='garden'?null:purpose==='home'?
   totals?.permanent??best.permanent:totals?.places??best.places;
  return {hasLayout,purpose,places,gardenIslands:purpose==='garden'?best?.places??null:null,
+  capacity:purpose==='home'&&best?totals?.capacity??best.capacity??places:null,
+  separateBath:!!best?.familyBath,upperArea:best?.upperArea??null,
+  netSize:net?[net[1]-net[0],net[3]-net[2]]:null,
   useArea:hasLayout?totals?.use??plan.useArea:null,
   waterLitres:pool?.litres??null,waterDepth:pool?.waterDepth??null,waterArea:pool?.waterArea??null,
   saunaArea:sauna?sauna.area??sauna.w*sauna.d:null};

@@ -120,7 +120,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   if(id==='living'&&state.drawer||id==='wardrobe'&&state.tray)add('inspect',state.inspect?t('Общий вид','Step back'):t('Заглянуть','Look inside'));
   if(!plan.best.activity&&['entry','kitchen'].includes(id))add('kitchen',state.kitchen?t('Скрыть кухню','Hide kitchen'):t('Открыть кухню','Open kitchen'));
   if(id==='kitchen'&&bottomFridge(plan.best))add('fridge',state.fridge?t('Закрыть холодильник','Close fridge'):t('Холодильник','Fridge'));
-  if(!plan.best.activity&&['entry','bath','kitchen'].includes(id))add('door',state.door?t('Закрыть санузел','Close bath'):t('Открыть санузел','Open bath'));
+  if(!plan.best.activity&&!plan.best.familyBath&&['entry','bath','kitchen'].includes(id))add('door',state.door?t('Закрыть санузел','Close bath'):t('Открыть санузел','Open bath'));
   if(id==='wardrobe'){
    if(preview?.overhead)add('overhead',state.overhead?t('Закрыть антресоль','Close upper cabinet'):t('Открыть антресоль','Open upper cabinet'));
    add('tray',opt.storageMode==='compact'?(state.tray?t('Поднять полку','Fold desk'):t('Опустить полку','Unfold desk')):state.tray?t('Задвинуть лоток','Close tray'):t('Выдвинуть лоток','Open tray'));
@@ -145,6 +145,11 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     add(k+'-left',state[k]===1?t('Закрыть','Close'):t('Левая секция','Left doors'));
     add(k+'-right',state[k]===-1?t('Закрыть','Close'):t('Правая секция','Right doors'));
    }else{
+   if(plan.best.familyBath){
+    area('wc',t('Туалет','WC'));
+    if(!state.area||state.area==='wc')add('wc',state.wc?t('Закрыть WC','Close WC'):t('Открыть WC','Open WC'));
+    if(!state.area||state.area==='shower')add('shower',state.shower?t('Закрыть душ','Close shower'):t('Открыть душ','Open shower'));
+   }
    area('shower',plan.best.tub?t('Ванна','Tub'):t('Душ','Shower'));
    if(v?.mirror)add('mirror',state.mirror?t('Вернуть зеркало','Close mirror'):t('За зеркалом','Behind mirror'));
    for(const q of v?.niches??[])area('niche-'+q.name,q.name==='laundry'?t('Бельё','Linen'):t('Над бачком','Above WC'));
@@ -597,7 +602,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     +row(t('Между мойкой и плитой','Prep span'),fmt(c.prep)+metre)
     +row(t('Боковой шкаф','Side wardrobe'),c.wardrobe?fmt(c.wardrobe.length)+metre+' · ≈'+c.storageLitres+t(' л',' L'):'—')
     +moduleNotes(plan,t)+assemblyPanel(plan,t,sq,fmt,row)
-    +row(t('Санузел','Bathroom'),c.tub?t('Ванна 1,65 м','1.65 m tub'):t('Душ','Shower')+(c.showerLength?' · '+fmt(c.showerLength)+metre:''))
+    +row(t('Санузел','Bathroom'),c.familyBath?t('Раздельные душ и WC','Separate shower and WC'):c.tub?t('Ванна 1,65 м','1.65 m tub'):t('Душ','Shower')+(c.showerLength?' · '+fmt(c.showerLength)+metre:''))
     +(c.services?'<details class="space-modules"><summary>'+t('Что за санузлом','Behind the bathroom')+'</summary>'+
      (c.services.shift?row(t('Добавлено к санузлу','Added to bathroom'),sq(c.services.gainedArea)+' · '+fmt(c.services.gainedVolume)+t(' м³',' m³')):'')+
      row(t('За задней стеной','Behind rear wall'),sq(c.services.area))+
@@ -632,7 +637,8 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     +(c.podium?row(t('Подиум','Podium'),sq(c.podium.area))+row(t('Стол из стены','Fold-down table'),sq(c.podium.surface)):'')
     +(c.coffeeBox?row(t('Столик','Side table'),size(c.coffeeBox)+metre):'')
     +row(t('Столешница','Worktop')+(c.wing?' · L':''),sq(area(c.kitchenShape)+area(c.wingShape)))
-    +row(t('Закрытый санузел','Enclosed bath'),sq(area(c.bathShape)))
+    +(c.familyBath?row(t('Санузел с нишами','Bathroom with recesses'),sq(c.familyBath.totalArea)):
+     row(t('Закрытый санузел','Enclosed bath'),sq(area(c.bathShape))))
     +row(c.secondary?t('Кровать на ярусе','Loft bed'):t('Кровать','Bed'),size(c.bed)+metre)
     +(c.secondary?row(t('Кровать внизу','Lower bed'),size(c.secondary.bed)+metre):'')
     +(c.loft?row(t('Опоры яруса','Mezzanine posts'),c.loft.posts.length||'—')+
@@ -878,10 +884,11 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   else if(target.hasAttribute('data-layer')){state.lower=!state.lower;preview.camera('orbit');tools();toolbar.focus('[data-layer]')}
   else if(target.hasAttribute('data-area')){
    state.area=state.area===target.dataset.area?'':target.dataset.area;
+   if(plan.best.familyBath&&['wc','shower'].includes(state.area))state[state.area]=true;
    state.mirror=false;preview.camera(state.camera);motion?.reveal();tools();
    toolbar.focus('[data-area="'+target.dataset.area+'"]');
   }
-  else if(target.matches('[data-sauna-closed],[data-cassette],[data-utility-left],[data-utility-right],[data-laundry-left],[data-laundry-right],[data-table],[data-chest],[data-partition],[data-shade],[data-overhead],[data-tent],[data-chairs],[data-mirror],[data-door],[data-kitchen],[data-pantry],[data-night],[data-drawer],[data-inspect],[data-project],[data-tray],[data-left],[data-right],[data-fridge]')){
+  else if(target.matches('[data-sauna-closed],[data-cassette],[data-utility-left],[data-utility-right],[data-laundry-left],[data-laundry-right],[data-table],[data-chest],[data-partition],[data-shade],[data-overhead],[data-tent],[data-chairs],[data-mirror],[data-door],[data-wc],[data-shower],[data-kitchen],[data-pantry],[data-night],[data-drawer],[data-inspect],[data-project],[data-tray],[data-left],[data-right],[data-fridge]')){
    const key=Object.keys(target.dataset)[0];
    const inspecting=state.inspect||state.area;
    if(key==='inspect')state.inspect=!state.inspect;

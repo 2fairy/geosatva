@@ -44,7 +44,7 @@ export const exampleProjects=[
  ['hd8','Творческая студия','Creative studio',{purpose:'art',mix:['music','work'],places:4,screens:'private'},{camera:'use-art'}],
  ['hd5','Тент на грунте','Ground tent',{purpose:'empty',cover:'canvas'}],
  ['hd6','Оранжерея под плёнкой','Film greenhouse',{purpose:'garden',cover:'film',places:4}],
- ['twins','Дом с детской','Home with kids’ room',{people:4,guests:1,days:5,second:'kids',windows:'wide'},{camera:'annex'}],
+ ['twins','Дом с детской','Home with kids’ room',{people:4,guests:1,days:5,second:'kids',windows:'wide',railMode:'net'},{camera:'annex'}],
  ['twins','Гостиная в саду','Garden lounge',{people:2,guests:1,days:3,second:'living',seed:4,windows:'wide',cinema:true},{camera:'annex'}],
  ['twins','Две спальни','Two bedrooms',{people:4,guests:1,days:7,second:'sleep',seed:2,bath:'tub'},{camera:'annex'}],
  ['hd8','Семейный дом с ярусом','Family loft',{people:4,guests:1,days:7,bath:'shower',style:'capsule'},{camera:'kitchen'}],

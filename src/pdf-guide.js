@@ -11,7 +11,7 @@ export function reportMark(doc){
    x+points[0][0]*k,y+points[0][1]*k,[1,1],'F',true);
  };
  polygon([[234,48],[419,158],[419,376],[234,487],[49,376],[49,158]],ink);
- polygon([[234,129.5],[106.5,352],[361.5,352]],olive);
+ polygon([[234,129.5],[106.5,352],[361.5,352]],[255,255,255]);
 }
 
 // A section can emit zero pages (no glazing or entrance), one or hundreds.

@@ -308,7 +308,7 @@ export function underfloorPlan(stage,plan,foundation){
  const {sign:s}=c,[l,h,a]=mirror(s,c.bath);
  const kitchen=terminal(c.kitchen,[s*counterRun(c).sink,c.z+.328],barriers);
  if(!kitchen)return {...result,reason:'kitchen'};
- const bath=terminal(c.bath,[s*(l+.065+Math.min(c.jamb-.054,h-.985))/2,a+.331],barriers);
+ const bath=terminal(c.familyBath?.hall??c.bath,c.familyBath?.basinCenter??[s*(l+.065+Math.min(c.jamb-.054,h-.985))/2,a+.331],barriers);
  if(!bath)return {...result,reason:'bath'};
  const rings=stage.plans.map(p=>p.ring.map(v=>shell.local(v.x,v.y)));
  const ring=rings.find(p=>pointInside(p,...kitchen)&&pointInside(p,...bath));

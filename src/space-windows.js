@@ -62,6 +62,7 @@ function blockers(room,equipment=false,shadeWalls=false){
   for(const part of [...room.regions,...room.returns])add(part.box,0,part.name==='sofa'?.78:part.height);
  }else{
   add(c.bathBox,0,soffit,.12);
+  for(const wing of c.familyBath?.wings??[])add(wing.box,0,soffit,.12);
   add(c.kitchenBox,0,2.1);add(c.wingBox,0,.92);add(c.tech,0,2.1);
   add(c.stove?.box,0,4,.16);
   for(const q of c.flue?.sweeps??[])add(q.box,q.lo,q.hi,.01);

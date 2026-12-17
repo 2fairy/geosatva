@@ -1,6 +1,7 @@
 // Static bilingual project sheets. Everything needed to compare models or
 // download the drawings works without initialising the 3D editor.
-import {interiors,houses,exampleLink,fitLink,otherView} from '../src/showcase.js';
+import {interiors,exampleLink,fitLink} from '../src/showcase.js';
+import {houseStories,rooms,storyKey,storyPath,storyHome,currentPhotoOrder} from '../src/house-stories.js';
 import {bill,amounts,checked} from '../src/project-budget.js';
 import {projectKey} from './project-models.mjs';
 import {technologySvg} from './project-systems.mjs';
@@ -13,7 +14,74 @@ const measure=(n,d=1,unit='м²',other=unit.replace('м','m'))=>
 const roubles=n=>n===null?'—':n.toLocaleString('ru-RU')+' ₽';
 const fact=(ru,en,value)=>value==null?'':`<div><dt>${t(ru,en)}</dt><dd>${value}</dd></div>`;
 const choice=(name,ru,en,initial=false)=>`<button type="button" data-choice="${name}" aria-pressed="${initial}">${t(ru,en)}</button>`;
-const detail=n=>String(n);
+function residents(s){
+ if(s.purpose!=='home'||!s.places)return '';
+ const people=s.places,guest=(s.capacity??people)-people;
+ const ru=people+' '+(people===1?'житель':people<=4?'жителя':'жителей');
+ return t(ru+(guest>0?' и '+(guest===1?'гость':guest+' гостя'):''),
+   people+(people===1?' resident':' residents')+(guest>0?guest===1?' and a guest':' and '+guest+' guests':''));
+}
+
+function gallery(item,s,asset,q){
+ const home=storyHome(item.id),active=currentPhotoOrder(item.id);
+ const caption=residents(s)||(s.cover==='film'?t('Плёнка','Film'):s.cover==='canvas'?t('Ткань','Canvas'):'');
+ const roomsNav=home.items.length>1?`<div class="room-links" role="navigation" aria-label="Варианты дома" data-label="Home variants">
+   ${home.items.map(({id})=>`<a href="../${storyPath(id)}"${id===item.id?' aria-current="page"':''}>${t(...rooms[id])}</a>`).join('')}
+  </div>`:'';
+ const photos=active.map(({id},index)=>{
+  const src=asset+'stories/'+id;
+  // Only siblings navigate. The large photograph stays still and no
+  // photograph opens a viewer or a raw JPEG.
+  const tag=index?'a':'div',href=index?` href="../${storyPath(id)}"`:'';
+  return `<${tag} class="opening-image" data-photo="${id}"${href}>
+    <img alt="${escape(rooms[id][0])}" data-alt="${escape(rooms[id][1])}" width="1536" height="1024" ${index?'decoding="async"':'fetchpriority="high"'} src="${src}.jpg${q}"
+     srcset="${src}-s.jpg${q} 720w, ${src}.jpg${q} 1536w" sizes="${index?'(max-width: 700px) 48vw, 36vw':'(max-width: 700px) 94vw, 68vw'}">
+   </${tag}>`;
+ });
+ return `<section class="page opening" aria-labelledby="project-title">
+   <div class="opening-type">
+    <div class="house-title">
+     <h1 id="project-title">${escape(home.code)}${roomsNav?'':' · '+t(...rooms[item.id])}</h1>
+     ${caption?`<div class="house-places">${caption}</div>`:''}
+    </div>
+    ${roomsNav}
+   </div>
+   <div class="house-photos" data-shots="${photos.length}">${photos.join('')}</div>
+  </section>`;
+}
+
+// Even where two photographs use one editable project, keep only one
+// exterior for that construction. The selected shell has its own layer.
+function moreExteriors(item,asset,q){
+ const keys=new Map();
+ for(const story of currentPhotoOrder(item.id).slice(1)){
+  if(storyKey(story)!==storyKey(item))keys.set(storyKey(story),story.id);
+ }
+ if(!keys.size)return '';
+ return `<div class="exteriors" data-count="${keys.size}">${[...keys].map(([key,id])=>
+  `<img src="${asset}sites/${key}.jpg${q}" width="1200" height="900" alt="${escape(rooms[id][0])}" data-alt="${escape(rooms[id][1])}" loading="lazy" decoding="async">`
+ ).join('')}</div>`;
+}
+
+function familyDetails(home,item,asset,q){
+ if(home.id!=='pair')return '';
+ const scenes=[['hammock','Сетка у родительской кровати','Loft net beside the double bed'],
+  ['shower','Отдельная душевая','Private shower'],['wc','Туалет с постирочной','WC and laundry']];
+ return `<div class="page room-details">
+   ${storyKey(item)!==storyKey(home.items[0])?`<a class="text-action" href="../${storyPath(home.id)}">${t('Детали дома с детской','Family home details')}</a>`:''}
+   ${scenes.map(([shot,ru,en])=>`<img src="${asset}sites/duo-${shot}.jpg${q}" width="1040" height="780" alt="${ru}" data-alt="${en}" loading="lazy" decoding="async">`).join('')}
+  </div>`;
+}
+
+function layoutFacts(s){
+ if(!s.separateBath&&!s.netSize)return '';
+ const size=s.netSize?.map(n=>n.toFixed(2)).join(' × ');
+ return `<dl class="layout-facts">${s.separateBath?fact('Душ и туалет','Shower and WC',t('Два входа','Separate doors')):''}
+  ${s.upperArea?fact('Пол яруса','Usable loft floor',measure(s.upperArea,2)):''}
+  ${size?fact('Сетка для отдыха','Lounge net',t(size.replaceAll('.',',')+' м',size+' m')):''}</dl>`;
+}
+
+
 function summary(s){
  const dimensions=['width','depth','height'].map(k=>s[k].toFixed(2)).join(' × ');
  const metric=(ru,en,n,d=1,u='м²',v)=>n==null?'':fact(ru,en,measure(n,d,u,v));
@@ -22,7 +90,7 @@ function summary(s){
   metric('Площадь основания','Footprint',s.floorArea),
   metric('Пол со сводом от 2,2 м','Floor with 2.2 m headroom',s.standingArea),
   metric(s.beforeOpening?'Объём до выреза входа':'Объём оболочки',s.beforeOpening?'Volume before door cut':'Shell volume',s.volume,1,'м³'),
-  s.glassCount?fact('Окна с рамами','Windows with frames',detail(s.glassCount)+' · '+measure(s.glassArea)):'',
+  s.glassCount?metric('Остекление с рамами','Glazing with frames',s.glassArea):'',
   s.cover!=='panels'?metric(s.cover==='film'?'Плёнка с пологом':'Ткань с пологом',s.cover==='film'?'Film with flap':'Fabric with flap',s.coverArea):'',
   s.terrace>0?metric('Ширина террасы','Deck width',s.terrace,1,'м'):'',
   s.hasSeating?fact('На террасе','On the deck',t('Два кресла и столик','Two chairs and table')):'',
@@ -99,14 +167,12 @@ function panelPicker(sheets,targets,frame){
 
 export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,version=''}){
  const q=version?'?v='+version:'',key=projectKey(item),inside=interiors.includes(item);
- const asset='../../assets/',stories=asset+'stories/',view=stories+item.id,art=asset+'plates/'+key;
+ const asset='../../assets/';
  const folder='../files/'+key+'/',hasPlan=!!plans,empty=s.purpose==='empty',tent=s.cover!=='panels';
- const from=inside?'interiors':'houses',another=otherView(item);
- const list=inside?interiors:houses;
- const index=list.indexOf(item);
- const next=list[(index+1)%list.length];
+ const from=inside?'interiors':'houses',home=storyHome(item.id);
+ const next=houseStories[(houseStories.indexOf(home)+1)%houseStories.length];
  const planTitle=empty?['Схема тента','Tent plan']:['Планировка','Floor plan'];
- const title=escape(item.title[0]),projectName='Геосатва · '+title;
+ const title=escape(rooms[item.id][0]),projectName='Геосатва · '+escape(home.code)+' · '+title;
  const projectHref=exampleLink(item,inside).replace('./','../../');
  const fit=inside?fitLink(item).replace('./','../../'):'';
  const diagram=tent?'':airDrawing(model);
@@ -130,7 +196,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
  <link rel="stylesheet" href="../../src/project-reader.css${q}">
  <script type="module" src="../../src/project-reader.js${q}"></script>
 </head>
-<body class="reader" data-key="${key}" data-id="${item.id}" data-cover="${item.cover??''}" data-pair="${item.pair?'1':'0'}">
+<body class="reader" data-path="../${storyPath(item.id)}" data-key="${key}" data-id="${item.id}" data-cover="${item.cover??''}" data-pair="${item.pair?'1':'0'}">
  <header class="mast"><div class="page mast-inner">${brand}
   <nav aria-label="Разделы проекта" data-label="Project sections">
    <a href="../../#${from}">${t('Каталог','Catalogue')}</a>
@@ -142,23 +208,19 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
   <button id="language" type="button" lang="en" aria-label="English">EN</button>
  </div></header>
  <main>
-  <section class="opening" aria-labelledby="project-title">
-   <button type="button" class="opening-image frame" data-zoom="photo" aria-label="Фотография целиком" data-label="Full image">
-    <img alt="" width="1536" height="1024" fetchpriority="high" src="${view}.jpg${q}" data-small="${view}-s.jpg${q}">
-   </button>
-   <div class="page opening-type">
-    <div class="overline">${escape(item.code)} · ${t(...item.detail)}</div>
-    <h1 id="project-title">${t(...item.title)}</h1>
-   </div>
-  </section>
+  ${gallery(item,s,asset,q)}
   <div class="page opening-tools">
    <div class="tool-group">
     <a class="primary" id="open-design" href="${projectHref}">${t('Открыть в 3D','Explore in 3D')}</a>
     ${fit?`<a id="fit-design" href="${fit}" hidden>${t('В мой купол','Fit to my dome')}</a>`:''}
-    ${another?`<a href="../${another.id}/">${inside?t('Вид снаружи','Exterior'):t('Интерьер','Interior')}</a>`:''}
+    <a href="../../?project=${item.id}#contact">${t('Обсудить сборку','Discuss assembly')}</a>
     <a class="all-files" href="#files">${t('Файлы проекта','Project files')}</a>
    </div>
-   <small>${t('Визуализация ИИ','AI visualisation')}</small>
+   <div class="share-project">
+    <button id="copy-project" type="button">${t('Поделиться','Share')}</button>
+    <span role="status" class="share-status"></span>
+    <input type="text" readonly hidden aria-label="Ссылка на проект" data-label="Project link">
+   </div>
   </div>
   <section class="page chapter structure" id="structure" aria-labelledby="structure-title">
    <div class="chapter-heading">
@@ -167,8 +229,8 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
    </div>
    <div class="drawing" data-switcher>
     <div class="spec-view">
-     <img src="${art}-shell.jpg${q}" data-layer-view="shell" width="800" height="600" alt="${title}" decoding="async">
-     <img src="${art}-cut.jpg${q}" data-layer-view="cut" width="800" height="600" alt="${title}" decoding="async" hidden>
+     <img src="${asset}sites/${key}.jpg${q}" data-layer-view="shell" width="1200" height="900" alt="${title}" decoding="async" loading="lazy">
+     <img src="${folder}section.svg${q}" data-layer-view="cut" width="800" height="800" alt="Разрез ${title}" data-alt="Section · ${escape(rooms[item.id][1])}" decoding="async" loading="lazy" hidden>
      ${diagram?`<div class="currents" data-layer-view="air" hidden>${diagram}</div>`:''}
     </div>
     <div class="drawing-mode" role="group" aria-label="Слои" data-label="Layers">
@@ -176,17 +238,20 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     </div>
     <small data-air-note hidden>${t('Схема направления воздуха. Расход и скорости не рассчитаны.','Illustrative air paths. No flow rate or velocity simulation.')}</small>
    </div>
+   ${moreExteriors(item,asset,q)}
   </section>
   ${hasPlan?`<section class="page chapter plan" id="plan" aria-labelledby="plan-title">
    <div class="chapter-heading">
     <h2 id="plan-title">${t(...planTitle)}</h2>
     <p>${t(...item.caption)}</p>
+    ${layoutFacts(s)}
     <a class="text-action" href="${folder}interior.pdf${q}" download="GeoSatva-${key}-interior.pdf">${t('Скачать план PDF','Download plan PDF')}</a>
    </div>
    <button class="floor-print" data-zoom="plan" type="button" aria-label="Увеличить схему" data-label="Enlarge floor plan">
     <span class="ru-plan">${plans[0]}</span><span class="en-plan">${plans[1]}</span>
    </button>
   </section>`:''}
+  ${familyDetails(home,item,asset,q)}
   <section class="page chapter plan technology" id="systems" aria-labelledby="systems-title">
    <div class="chapter-heading">
     <h2 id="systems-title">${sheets.length>1?t('Устройство','Construction'):t(...sheets[0].title)}</h2>
@@ -194,7 +259,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
      ${sheets.map((s,i)=>`<button type="button" data-system="${s.kind}" aria-pressed="${i===0}">${t(...s.title)}</button>`).join('')}
     </div>`:''}
     <div class="sheet-notes" aria-live="polite">
-     ${sheets.map((s,i)=>`<p data-system-note="${s.kind}" aria-hidden="${i!==0}">${s.modules?.length?t('Увеличьте раскладку и выберите панель, чтобы открыть её чертёж. Окна отмечены штриховкой.','Enlarge the elevations and select a panel to open its drawing. Hatching marks the windows.'):t(...s.note)}</p>`).join('')}
+     ${sheets.map((s,i)=>`<p data-system-note="${s.kind}" aria-hidden="${i!==0}">${s.modules?.length?t('Увеличьте раскладку и выберите панель, чтобы открыть её чертёж. Окна показаны чёрным.','Enlarge the elevations and select a panel to open its drawing. Black panels show the windows.'):t(...s.note)}</p>`).join('')}
     </div>
     <a class="text-action" href="${folder}systems.pdf${q}" download="GeoSatva-${key}-systems.pdf">${t('Скачать схемы PDF','Download diagrams PDF')}</a>
    </div>
@@ -202,31 +267,11 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
     ${sheets.map((s,i)=>`<span data-system-plate="${s.kind}"${i?' hidden':''}>${technologySvg(s)}</span>`).join('')}
    </button>
   </section>
-  <section class="page chapter compare" aria-labelledby="compare-title">
-   <div class="chapter-heading">
-    <h2 id="compare-title">${t('Ракурс','Perspective')}</h2>
-    ${hasPlan?'':`<p>${t(...item.caption)}</p>`}
-   </div>
-   <div class="prints">
-    <figure>
-     <button class="frame" type="button" data-zoom="photo" aria-label="Увеличить визуализацию" data-label="Enlarge visualisation">
-      <img alt="" loading="lazy" decoding="async" width="720" height="480" src="${view}-s.jpg${q}">
-     </button>
-     <figcaption>${t('Визуализация ИИ','AI visualisation')}</figcaption>
-    </figure>
-    <figure>
-     <button class="raw-print" type="button" data-zoom="model" aria-label="Увеличить кадр 3D" data-label="Enlarge editor view">
-      <img alt="" loading="lazy" decoding="async" width="1280" height="853" src="${view}-model.jpg${q}">
-     </button>
-     <figcaption>${t('Кадр из редактора','Editor view')}</figcaption>
-    </figure>
-   </div>
-  </section>
   ${budget(s)}
   <section class="page chapter files" id="files">
    <div class="chapter-heading">
     <h2>${t('Файлы проекта','Project files')}</h2>
-    <p class="note">${t('Эскизный проект. До строительства проверьте нагрузки, узлы и основание с инженером.','Concept design. Have an engineer check loads, joints and foundations before building.')}</p>
+    <p class="note">${t('Это эскизный проект. Размеры и узлы смотрите в чертежах. До строительства проверьте проект с инженером.','Concept design. Refer to drawings for dimensions and joints. Have an engineer review the project before building.')}</p>
    </div>
    <div class="file-grid">
     <div>
@@ -248,7 +293,7 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
  </main>
  <footer class="page reader-footer">
   <a href="../../#${from}">${t('Все проекты','All projects')}</a>
-  <a class="next-project" href="../${next.id}/"><small>${t('Далее','Next')}</small> ${t(...next.title)}</a>
+  <a class="next-project" href="../${next.id}/"><small>${t('Следующий дом','Next home')}</small> ${t(...next.title)}</a>
  </footer>
  <dialog id="enlarge" aria-label="Просмотр" data-label="Larger view">
   <div class="detail-body"></div>

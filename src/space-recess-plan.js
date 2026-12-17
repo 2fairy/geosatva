@@ -18,8 +18,8 @@ export function reserved(plan,box,lo,hi){
 // Use a single datum for fixtures, their openings and the servicing view.
 export function wetRoom(plan){
  const {sign:s,bath,jamb,tub,showerLength}=plan.best;
- const [L,R,A,B]=mirror(s,bath),l=L+.065,r=R-.065,a=A+.065,b=B-.065;
- const split=Math.min(jamb-.054,r-.92);
+ const [L,R,A,B]=mirror(s,plan.best.familyBath?.hall??bath),l=L+.065,r=R-.065,a=A+.065,b=B-.065;
+ const split=plan.best.familyBath?.split??Math.min(jamb-.054,r-.92);
  const dry=a+(tub?1.69:showerLength??Math.min(.82,b-a-.59));
  const radius=Math.min(.348,(split-l)/2-.048);
  return {s,L,R,A,B,l,r,a,b,split,dry,radius};

@@ -1,7 +1,9 @@
-// 1000-unit square shared between the bilingual web plates and A4 pages.
-import {bounds,decimal,oval} from './project-plan-geometry.mjs';
+// One drawing in 1000-unit coordinates for the bilingual plates and A4 pages.
+// Strokes, including the engraving, are plain paths in both formats.
+import {bounds,decimal,oval,lerp,center} from './project-plan-geometry.mjs';
 
-const dark='#121310',paper='#ffffff',ink='#454640',grey='#898a81',light='#c7c8bf';
+const dark='#090a08',paper='#ffffff',ink='#272923',grey='#61635b';
+const family='Manrope, sans-serif';
 const metres=(n,d=2)=>[decimal(n,d)+' м',decimal(n,d,true)+' m'];
 const pair=(n,ru,en)=>[n+' '+ru,n+' '+en];
 const format=(n,d=1)=>[decimal(n,d)+' м²',decimal(n,d,true)+' m²'];
@@ -16,19 +18,20 @@ function chart(kind,title,note){
  };
  const polygon=(p,w=1,color=dark,fill=paper,kind)=>line(p,w,color,kind,null,fill,true);
  const dotAt=(p,r=5,color=dark,fill=color)=>polygon(oval(p,r,r,16),1.6,color,fill);
- function text(p,words,size=27,align='left',hand=false,limit=220){
-  sheet.labels.push({p,words,size,align,hand,limit});
+ function text(p,words,align='left',accent=false,limit=220){
+  sheet.labels.push({p,words,align,limit,size:accent?28:18,weight:accent?650:500});
  }
  function tag(y,right,name,measure,from){
-  const x=right?973:27,d=right?-1:1;
-  const end=x+d*198,align=right?'right':'left';
-  text([x,y-9],name,38,align,true,197);
-  text([x,y+34],measure,24,align,false,197);
-  line([[x,y],[end,y]],1.8);
-  if(from){
-   line([[end,y],[end+17*d,y],from],1.3,ink);
-   dotAt(from,4,dark,paper);
-  }
+  const x=right?970:30,d=right?-1:1;
+  const end=x+d*182,align=right?'right':'left';
+  text([x,y-11],name,align,true,182);
+  text([x,y+26],measure,align,false,182);
+  const rule=[[x,y],[end,y]];
+  if(from)rule.push([end+16*d,y],from);
+  line(rule,4.6,paper);
+  line(rule,1.3,ink);
+  line([[x,y],[x+24*d,y]],3.6,dark);
+  if(from)dotAt(from,4.5,dark,paper);
  }
  return {sheet,line,polygon,dotAt,text,tag};
 }
@@ -39,21 +42,121 @@ function project(points,[x,y,w,h]){
  return {at,scale};
 }
 
-// Engraved reflections clipped to the actual polygon, with clear white gaps.
-function hatch(p,pen,spacing=8,darkFill=true){
- const p0=p.map(([x,y])=>[x+y,y-x]);
- const [lo,hi]=bounds(p0);
- for(let u=lo+spacing;u<hi;u+=spacing){
+// Sweep parallel strokes over the polygon in a local orthonormal basis.
+// Pairing the intersections also handles the concave section of the basin.
+function sweep(p,angle,paint){
+ const c=Math.cos(angle),s=Math.sin(angle);
+ const shape=p.map(([x,y])=>[x*c+y*s,y*c-x*s]);
+ const [lo,hi]=bounds(shape);
+ const cut=(u,visit)=>{
   const crossings=[];
-  for(const [i,[x,y]] of p0.entries()){
-   const [a,b]=p0.at(i-1);
-   if((a<=u)===(x<=u))continue;
-   crossings.push(y+(u-x)*(b-y)/(a-x));
+  for(const [i,[x,y]] of shape.entries()){
+   const [a,b]=shape.at(i-1);
+   if((a<=u)!==(x<=u))crossings.push(y+(u-x)*(b-y)/(a-x));
   }
   crossings.sort((a,b)=>a-b);
   for(let i=1;i<crossings.length;i+=2){
-   const a=crossings[i-1]+2,b=crossings[i]-2;
-   if(b>a)pen.line([[(u-a)/2,(u+a)/2],[(u-b)/2,(u+b)/2]],darkFill?1.55:1,darkFill?paper:grey,'hatch');
+   const a=crossings[i-1],b=crossings[i];
+   visit((v)=>[u*c-v*s,u*s+v*c],a,b);
+  }
+ };
+ if(hi>lo)paint(lo,hi,cut);
+}
+
+function hatch(p,pen,spacing=5,angle=.72,color=ink,w=.83){
+ sweep(p,angle,(lo,hi,cut)=>{
+  for(let t=lo+spacing*.5;t<hi;t+=spacing)cut(t,(at,a,b)=>{
+   if(b-a>3)pen.line([at(a+1.1),at(b-1.1)],w,color,'hatch');
+  });
+ });
+}
+
+// Black glass, a white rebate and a pair of glints. Keep the opaque
+// highlight marks separate from the selectable, full-sized cassette.
+function reflections(p,pen){
+ const o=center(p);
+ sweep(p,.71,(lo,hi,cut)=>{
+  const width=hi-lo;
+  if(width<8)return;
+  const inner=p.map(q=>lerp(q,o,Math.min(.2,4.4/width)));
+  pen.polygon(inner,1.2,paper,null,'glazing-rim');
+  const step=Math.min(3.2,width*.048),mid=(hi+lo)/2;
+  for(const sign of [-1,1])cut(mid+sign*step,(at,a,b)=>{
+   if(b-a<12)return;
+   const y=(a+b)*.5+(b-a)*sign*.025;
+   const h=Math.min(width,b-a)*(sign===1?.17:.225);
+   pen.line([at(y-h),at(y+h)],sign===1?1.15:1.75,paper,'reflection');
+  });
+ });
+}
+
+// Side light. Leave most of the paper untouched. The tapered run of
+// cuts hugs the unlit end of the actual face and follows its orientation.
+function shade(p,pen,strength,angle=.63){
+ if(strength<.08)return;
+ sweep(p,angle,(lo,hi,cut)=>{
+  const span=hi-lo;
+  const band=Math.min(28,span*.52)*Math.min(1,strength);
+  for(let i=0,t=hi-2;t>hi-band;t-=2.7,i++)cut(t,(at,a,b)=>{
+   const end=(b-a)*(.75-.45*(hi-t)/band);
+   if(end>3)pen.line([at(a+1.4),at(a+end)],i%3===0?.92:.65,ink,'shade');
+  });
+ });
+}
+
+// Classify real projected edges. A segment belongs to the silhouette if
+// only one side of its midpoint is covered by the projected assembly.
+// This keeps valleys and the opening intact, even on joined domes.
+function outline(polygons){
+ const faces=polygons.map(p=>({p,rect:bounds(p)}));
+ function inside(x,y){
+  return faces.some(({p,rect:[l,r,t,b]})=>{
+   if(x<l||x>r||y<t||y>b)return false;
+   let hit=false;
+   for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const [a,c]=p[i],[d,e]=p[j];
+    if((c>y)!==(e>y)&&x<a+(d-a)*(y-c)/(e-c))hit=!hit;
+   }
+   return hit;
+  });
+ }
+ return ([a,b])=>{
+  const [x,y]=lerp(a,b,.5),dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  if(length<.1)return false;
+  const k=.06/length;
+  return inside(x-dy*k,y+dx*k)!==inside(x+dy*k,y-dx*k);
+ };
+}
+
+// The terrain is below the datum. The grass grows beyond the footprint.
+function ground(pen,l,r,y,margin=76){
+ const span=r-l;
+ for(let j=0;j<6;j++){
+  const t=j/5;
+  const p=Array.from({length:43},(_,i)=>{
+   const q=i/42,x=l-margin*.8+(span+margin*1.6)*q;
+   const d=Math.sin(Math.PI*q);
+   return [x,y+3+d*(6+14*t+2.6*Math.sin(q*15+t*3)+1.4*Math.cos(q*23-t*2))];
+  });
+  pen.line(p,j===0?1.4:.75,ink,'terrain');
+ }
+ for(let x=l;x<r;x+=4.2){
+  const d=2+3.7*Math.sin((x-l)/span*Math.PI);
+  pen.line([[x,y+.8],[x-d,y+d]],.72,ink,'ground-shadow');
+ }
+ for(const sign of [-1,1]){
+  const x=(sign<0?l:r)+sign*margin*.47;
+  for(let i=0;i<16;i++){
+   const tuft=i<8?1:-1,f=i%8/7;
+   const h=margin*(.17+.28*Math.sin(Math.PI*f))*(.78+.22*Math.sin(1.7*i+sign));
+   const u=x+margin*(tuft*.145+(f-.5)*.11);
+   const lean=margin*((f-.5)*.36+.044);
+   const stem=Array.from({length:6},(_,j)=>{
+    const t=j/5;
+    return [u+lean*t*t,y-h*(t+Math.abs(f-.5)*t*(1-t))];
+   });
+   pen.line(stem,i%5===0?1.3:.87,dark,'grass');
+   if(i%5===0)pen.line(stem.slice(-2),2.6,dark,'grass');
   }
  }
 }
@@ -62,4 +165,26 @@ function extremes(p){
  return [edge(-1),edge(1)];
 }
 
-export {dark,paper,ink,grey,light,metres,pair,format,trim,escape,flat,plane,datum,chart,project,hatch,extremes};
+export function strokesSvg(paths){
+ const lines=[];
+ let style='',d='';
+ function flush(){
+  if(!d)return;
+  lines.push('<path '+style+' d="'+d+'"/>');
+  d='';
+ }
+ // Batch adjacent strokes of the same weight. Do not combine white faces
+ // with other fills, or their painter order would be lost.
+ for(const {p,w,color,dash,closed,fill,module} of paths){
+  const next=`stroke="${color}" stroke-width="${w}"${fill?' fill="'+fill+'"':''}${dash?' stroke-dasharray="'+dash.join(' ')+'"':''}`;
+  const attrs=module?next+' data-module="'+escape(module)+'"':next;
+  if(style!==attrs||fill)flush();
+  style=attrs;
+  d+='M'+p.map(q=>q.map(trim).join(',')).join(' ')+(closed?'Z':'');
+ }
+ flush();
+ return lines.join('');
+}
+
+export {dark,paper,ink,grey,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
+ hatch,reflections,shade,outline,ground,extremes};

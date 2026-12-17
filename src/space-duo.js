@@ -5,6 +5,8 @@ import {wardrobeCapacity} from './space-program.js';
 import {annexPlan} from './space-annex.js';
 import {area,cutBox} from './space-contours.js';
 import {circulation} from './space-circulation.js';
+import {familyBath} from './space-family-bath.js';
+import {fluePlan} from './space-flue.js';
 
 // Each half retains its world orientation. Its origin is the centre of
 // the parent dome. The virtual seam is only used for clipping geometry.
@@ -90,6 +92,7 @@ export function planPair(model,settings,entry,single){
  // In a doorless study choose a radial approach clear of the junction.
  const door={...a.entry,connection:a.portal,yaw:a.entry.yaw??a.portal.yaw+Math.PI*.30,
   waterUsers:settings.people+settings.guests};
+ if(home&&!second&&model.design==='twins'&&settings.second==='kids')door.familyDuo=true;
  const first=home?single(a.model,main,door):dayRoom(a,main,door,single);
  if(first.error)return first.error==='fit'?{error:'pair',reason:'access'}:first;
  const c=first.best;
@@ -131,5 +134,15 @@ export function planPair(model,settings,entry,single){
  }
  // Retain the project inputs for a resize, seed change or serialisation.
  first.settings=settings;
+ if(first.familyDuo)for(const variant of first.variants){
+  // Use world-aligned casing and duct positions, after placing both shells.
+  variant.flue=fluePlan(model,first,variant);
+  const bath=familyBath(first,variant);
+  if(!bath)continue;
+  variant.familyBath=bath;
+  // The footprint remains reserved. The new cabins replace the original
+  // low service cabinets, including their contents and storage allowance.
+  variant.bays=variant.bays.filter(q=>!bath.wings.some(wing=>wing.box===q.box));
+ }
  return first;
 }

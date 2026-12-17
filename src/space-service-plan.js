@@ -44,7 +44,7 @@ function waterRiser(plan,q){
 export function serviceStudy(plan){
  const c=plan.best;
  if(!c.studio)return null;
- const [l,r,a]=c.bath,back=[l,r,c.bathBox[2],a];
+ const [l,r,a]=c.familyBath?.hall??c.bath,back=[l,r,c.bathBox[2],a];
  const rear=cutBox(plan.bands.counter,back),q=mirrorAccess(plan);
  const widths=rear.map(([x])=>a-(spanAt(plan.bands.counter,0,x)?.[0]??a));
  const bays=(c.bays??[]).filter(o=>o.name==='utility'||o.name==='laundry');
@@ -59,9 +59,9 @@ export function serviceStudy(plan){
  // A floor-access hatch must never open into a person or their shelving.
  // The lower through-opening in the technical cabinet is the alternative.
  if(wash&&!panel)wash.filters=filterHatch(plan,bay);
- const showerNiches=showerRecesses(plan),riser=waterRiser(plan,q);
+ const showerNiches=c.familyBath?[]:showerRecesses(plan),riser=waterRiser(plan,q);
  const wet=wetRoom(plan),rail=wet.s*(wet.split+wet.r)/2;
- const showerView={eye:[rail,1.435,wet.b-.277],target:[rail,1.24,wet.a+.023],fov:77};
+ const showerView=c.familyBath?.showerView??{eye:[rail,1.435,wet.b-.277],target:[rail,1.24,wet.a+.023],fov:77};
  const gainedArea=shift*(wet.r-wet.l);
  const result={back,rear,area:area(rear),niches,mirror:q,panel,rooms,clearArea,
   shift,gainedArea,gainedVolume:gainedArea*(2.065-.025),showerNiches,showerView,riser,

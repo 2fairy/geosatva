@@ -7,7 +7,8 @@ import {clip,section} from './room-envelope.js';
 import {cutBox,profiles} from './space-contours.js';
 import {mirror,deckTop,soffit,counterTop,mattress} from './space-zones.js';
 import {cassettePanel} from './space-cassette-panel.js';
-import {hammockModel,plywood} from './space-hammock.js';
+import {deckFrame,hammockModel,plywood} from './space-hammock.js';
+import {loftFrame} from './space-loft-model.js';
 import {TABLE,podiumLayout} from './space-podium-layout.js';
 import {byLounger,loungerBoards} from './space-lounger-plan.js';
 import {saunaGeometry,saunaLocal} from './space-sauna-plan.js';
@@ -302,19 +303,42 @@ export function zoneAssembly(plan){
  items('activities',c.items);garden('activities',c.gantry);
  const wood=0xb48057,lightWood=0xe6bb83,wall=0x6dad9d,shadow=0x38625c,linen=0xc9d8fa;
  if(!c.activity){
- const {sign:s,z,edge,bathBox,bed}=c;
+ const {sign:s,z,edge,bathBox,bed,familyBath}=c;
  const rect=(...args)=>mirror(s,args);
  // The service core is closed on all sides, except the sliding doorway.
- const [left,right,rear]=mirror(s,bathBox);
+ const [left,right]=mirror(s,familyBath?.hall??bathBox),rear=bathBox[2];
  fill('bath',rect(left,right,rear,z),0,.025,0xc0e2d5);
+ if(familyBath){
+  for(const q of familyBath.wings){
+   const {inner:u,side,end,a,b,front,door}=q,[,,start,stop]=door.box;
+   const sideBox=(...box)=>mirror(side,box);
+   const far=q.key==='wc'?end:50;
+   fill('bath',q.floor,0,.025,0xc0e2d5);
+   fill('bath',sideBox(u,far,b,front),.025,soffit,wall);
+   fill('bath',sideBox(u-.065,u,rear,start),.025,soffit,wall);
+   fill('bath',sideBox(u-.065,u,stop,z-.065),.025,soffit,wall);
+   block('bath',door.box,door.top,soffit,shadow);
+   if(q.key==='wc')fill('bath',sideBox(end,end+.065,rear,front),.025,soffit,wall);
+   else{
+    fill('bath',sideBox(end,50,rear,b),.025,.451,wood);
+    const rail=(u+end)/2;
+    block('bath',sideBox(rail-.24,rail+.24,a-.04,a),.025,soffit,wall);
+   }
+  }
+  block('bath',familyBath.basin,.025,.86,linen);
+  block('bath',familyBath.wcFixture,.025,.45,linen);
+  block('bath',familyBath.shower,.025,.031,0x53817b,.001);
+  if(familyBath.machine)block('bath',familyBath.machine.box,0,.894,linen);
+ }else{
  fill('bath',rect(left,left+.065,rear,z-.065),.025,soffit,wall);
  fill('bath',rect(right-.065,right,rear,z-.065),.025,soffit,wall);
+ }
  const wallZ=c.bath[2];
  fill('bath',rect(left+.065,right-.065,wallZ,wallZ+.055),.025,soffit,wall);
  block('bath',rect(left,c.jamb,z-.065,z),.025,soffit,wall);
- block('bath',rect(edge-.1,edge,z-.065,z),.025,soffit,wall);
- block('bath',rect(c.jamb,edge-.1,z-.065,z),2,soffit,shadow);
- block('bath',rect(c.jamb+.006,edge-.106,z-.058,z-.023),.03,1.995,shadow);
+ block('bath',rect(edge-.1,right,z-.065,z),.025,soffit,wall);
+ block('bath',rect(c.jamb,edge-.1,z-.065,z),familyBath?2.025:2,soffit,shadow);
+ if(!familyBath)block('bath',rect(c.jamb+.006,edge-.106,z-.058,z-.023),.03,1.995,shadow);
  const range=c.wingBox?[c.kitchenBox,c.wingBox]:[c.kitchenBox];
  for(const box of range){
   fill('kitchen',box,0,counterTop-.055,wood);
@@ -392,8 +416,12 @@ export function zoneAssembly(plan){
  const [l,r,a,b]=bed;
  put('sleep',component('upholstery',r-l-.015,mattress,b-a-.015),linen,[(l+r)/2,base+mattress/2,(a+b)/2]);
  if(c.secondary)block('sleep',c.secondary.bed,0,.214,linen);
- for(const p of c.loft?.posts??[])block('loft',p.box,0,p.hi,wood);
- for(const p of c.loft?.beams??[])block('loft',p.box,p.lo,p.hi,wood);
+ if(c.loft?.extension&&c.hammock){
+  layers.loft.add(loftFrame(c.loft,plan.settings.style==='capsule'),deckFrame(c,c.hammock.panels));
+ }else{
+  for(const p of c.loft?.posts??[])block('loft',p.box,0,p.hi,wood);
+  for(const p of c.loft?.beams??[])block('loft',p.box,p.lo,p.hi,wood);
+ }
  }
  if(plan.annex){
   items('annex',plan.annex.best?.items);
@@ -409,7 +437,10 @@ export function zoneAssembly(plan){
  root.updateMatrixWorld(true);
  return {root,layers,dispose(){
   root.removeFromParent();
-  root.traverse(o=>o.geometry?.dispose());
+  root.traverse(o=>{
+   o.geometry?.dispose();
+   if(o.isInstancedMesh){o.dispose();o.material.dispose()}
+  });
   for(const material of materials.values())material.dispose();
  }};
 }

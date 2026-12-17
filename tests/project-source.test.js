@@ -53,6 +53,11 @@ async function exported(source){
   panelPages:files.panelPages,files:Object.fromEntries(entries.map(n=>[n,1024])),version});
  for(const name of entries)assert.ok(page.includes('../files/'+key+'/'+name+'?v='+version+'"'),name);
  assert.ok(!/undefined|Infinity|NaN/.test(page));
+ assert.equal(/data-zoom="(?:model|photo)"|-model\.jpg|Кадр из редактора|Визуализация ИИ/.test(page),false);
+ assert.ok(page.includes('../../assets/sites/'+key+'.jpg?v='+version+'"'));
+ assert.deepEqual([...page.matchAll(/data-zoom="(\w+)"/g)].map(m=>m[1]),['plan','systems']);
+ assert.ok(page.includes('../../?project='+item.id+'#contact'));
+ assert.ok(page.includes('../files/'+key+'/section.svg?v='+version+'"'));
  assert.deepEqual([...page.matchAll(/data-system-plate="(\w+)"/g)].map(m=>m[1]),sheets.map(s=>s.kind));
  const modules=[...page.matchAll(/<option value="(М\d+)" data-page="(\d+)"/g)];
  for(const [,label,n] of modules)assert.equal(Number(n),files.panelPages[label]);

@@ -33,7 +33,7 @@ export async function assemblePages(target,sha){
   await copyFile(join(root,name),join(target,name));
  };
  for(const name of ['assets','examples']){
-  await cp(join(root,name),join(target,name),{recursive:true,filter:path=>!path.endsWith('.DS_Store')});
+  await cp(join(root,name),join(target,name),{recursive:true,filter:path=>!path.endsWith('.DS_Store')&&!/\/(?:stories\/[\w-]+-model|plates\/[\w-]+-(?:cut|shell))\.jpg$|\/caveat-variable\.ttf$/i.test(path)});
  }
  await copy('icon.svg');
  for(const pkg of vendors)await copy('node_modules/'+pkg+'/LICENSE');

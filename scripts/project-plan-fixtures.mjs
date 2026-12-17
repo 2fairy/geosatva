@@ -55,7 +55,43 @@ function kitchen(d,c){
  g.poly(oval([sink,.328],.029),lead,null);
  d.mark('kitchen',mid(c.kitchen),'Кухня','Kitchen',size(c.kitchen));
 }
+// The Duo has a shared washbasin and independent side doors. Its
+// coordinates have already been mirrored by the family layout solver.
+function familyBathroom(d,c){
+ const f=c.familyBath;
+ d.poly(f.hallShape,warm,lead,.4,null,'washroom');
+ for(const wing of f.wings)d.poly(wing.shape,warm,lead,.4,null,'wet-wing');
+ for(const [i,[l,r,a,b]] of f.dividers.entries()){
+  const [,,start,end]=f.doors[i].box;
+  for(const wall of [[l,r,a,start],[l,r,end,b]])d.poly(box(wall),ink,ink,.18);
+  const x=(l+r)/2;
+  d.line([[x,start],[x,end]],green,.2,[.94,.56],'wet-door');
+ }
+ d.poly(box(f.wc),paper,stone,.17);
+ d.poly(box(f.wcFixture),warm,lead,.18);
+ d.poly(oval(f.wcCenter,.231,.159),paper,lead,.18);
+ d.poly(oval(f.wcCenter,.166,.11),warm,stone,.14);
+ const tray=box(f.shower);
+ d.poly(tray,water,lead,.25,null,'shower-tray');
+ for(const corner of tray)d.line([corner,f.showerDrain],blue,.13);
+ d.poly(oval(f.showerDrain,.036),lead,null);
+ d.poly(oval(f.showerHead,.089),paper,stone,.17,[.5,.4]);
+ d.poly(box(f.basin),wood,lead,.19);
+ d.poly(oval(f.basinCenter,.164,.143),paper,lead,.22);
+ d.poly(oval(f.basinCenter,.023),lead,null);
+ if(f.machine){
+  d.poly(box(f.machine.box),paper,lead,.2);
+  d.poly(oval(mid(f.machine.box),.18),warm,stone,.16);
+ }
+ const entrance=[c.sign*c.jamb,c.sign*(c.jamb+c.door)].sort((a,b)=>a-b);
+ d.poly(box([...entrance,c.z-.072,c.z+.016]),paper,null);
+ d.line(entrance.map(x=>[x,c.z]),green,.2,[1,.6]);
+ d.mark('wc',f.wcCenter,'Туалет','WC',size(f.wc));
+ d.mark('shower',f.showerHead,'Душ','Shower',size(f.shower));
+ d.mark('basin',f.basinCenter,'Раковина','Basin');
+}
 function bathroom(d,plan){
+ if(plan.best.familyBath)return familyBathroom(d,plan.best);
  const c=plan.best,{s,l,r,a,b,split,dry}=wetRoom(plan);
  d.poly(c.bathShape,warm,lead,.4,null,'bath');
  const g=d.local(([x,z])=>[s*x,z]);

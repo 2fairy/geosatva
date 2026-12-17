@@ -4,7 +4,7 @@ import {mean} from '../src/geometry.js';
 import {spanAt,area} from '../src/space-contours.js';
 import {saunaGeometry} from '../src/space-sauna-plan.js';
 import {bounds,decimal} from './project-plan-geometry.mjs';
-import {dark,paper,ink,grey,light,metres,pair,format,chart,project,hatch,datum} from './project-ink.mjs';
+import {dark,paper,ink,grey,metres,pair,format,chart,project,hatch,datum,reflections,outline,shade,ground} from './project-ink.mjs';
 
 const reflect=([x,y])=>[x,-y];
 const quantities=(n,area)=>format(area,1).map(s=>n+' · '+s);
@@ -18,8 +18,8 @@ export function facades({plan,stats:s},{snapshot:m}){
  const pen=chart('facades',['Раскладка','Elevations'],c?
   ['Штриховка показывает полог. Размер проёма дан в проекции. Припуски и крепления не учтены.',
    'Hatching marks the flap. The opening is measured in projection. Seam allowances and fixings are excluded.']:
-  ['Штриховкой выделены окна с рамами. Марки М отсылают к чертежам модулей в PDF каркаса.',
-   'Hatching marks glazing including frames. M references identify module drawings in the frame PDF.']);
+  ['Чёрным показаны окна с рамами. Марки М отсылают к чертежам модулей в PDF каркаса.',
+   'Black panels show glazing including frames. M references identify module drawings in the frame PDF.']);
  const groups=new Map();
  if(!c)for(const g of catalogue(m).groups)for(const f of g.items)groups.set(f.faceKey,g);
  const examples=[],visible=new Set();
@@ -28,13 +28,15 @@ export function facades({plan,stats:s},{snapshot:m}){
   const direction=front.map(v=>sign*v),view=projection(body,direction);
   const {at:map,scale}=project(view.faces.flatMap(f=>f.q.map(reflect)),[108,94+dy,784,346]);
   const at=q=>map(reflect(q));
-  const [l,h,,foot]=bounds(view.faces.flatMap(f=>f.q.map(at)));
-  pen.line([[l-28,foot],[h+28,foot]],2.6,dark,'sill');
-  for(let t=l;t<h;t+=10)pen.line([[t,foot+4],[t-7,foot+11]],1.15,grey);
-  for(const f of view.faces){
+  const polygons=view.faces.map(f=>f.q.map(at));
+  const [l,h,,foot]=bounds(polygons.flat());
+  const exterior=outline(polygons);
+  ground(pen,l,h,foot);
+  pen.line([[l-66,foot],[h+66,foot]],1.9,dark,'sill');
+  for(const [index,f] of view.faces.entries()){
    const glass=c?f.door:m.glassCells.has(f.faceKey);
    if(!c&&f.faceKey==null)continue;
-   const p=f.q.map(at);
+   const p=polygons[index];
    // Suppress lines between pieces of the same clipped cell. Only
    // geometrically visible edges below draw the actual panel boundaries.
    pen.polygon(p,.25,glass?dark:paper,glass?dark:paper,glass?(c?'flap':'glazed-panel'):'cover');
@@ -43,13 +45,22 @@ export function facades({plan,stats:s},{snapshot:m}){
     visible.add(g);
     pen.sheet.paths.at(-1).module=g.label;
    }
-   if(glass)hatch(p,pen,9);
+   if(glass){
+    if(c)hatch(p,pen,5,.72,paper,1.3);
+    else reflections(p,pen);
+   }else{
+    const [side,up]=view.to(f.n);
+    shade(p,pen,side*.94-up*.46,.68+side*.37);
+   }
    if(!c&&!face&&groups.has(f.faceKey)&&area(p)>290){
     const anchor=mean(f.p);
     if(view.visible(anchor))examples.push({p:at(view.to(anchor)),glass,group:groups.get(f.faceKey),area:area(p)});
    }
   }
-  for(const edge of view.lines)pen.line(edge.map(at),2.25,dark,face?'front':'back');
+  for(const edge of view.lines){
+   const p=edge.map(at);
+   pen.line(p,exterior(p)?5.2:2.55,dark,face?'front':'back');
+  }
   if(s.outlet){
    // Hide the rear run behind the real roof. The cut-out on the
    // socket page uses this same centreline and facet identifier.
@@ -64,7 +75,7 @@ export function facades({plan,stats:s},{snapshot:m}){
     pen.line([[x-r,y],[x+r,y]],3.5,dark,'stack-cap');
    }
   }
-  pen.text([500,51+dy],face?['Со входа','Entrance']:['Обратная сторона','Opposite side'],37,'center',true,374);
+  pen.text([500,51+dy],face?['Со входа','Entrance']:['Обратная сторона','Opposite side'],'center',true,374);
  }
  if(c){
   pen.tag(51,false,['Полог','Flap'],format(c.flap,2));
@@ -107,27 +118,35 @@ export function basin({plan,stats:s}){
  const [x,z]=p.center;
  const [lo,hi]=spanAt(p.outer,0,x),[a,b]=spanAt(p.inner,0,x);
  if(g){
-  pen.polygon(g.outer.map(at),3.5,dark,paper,'sauna-outline');
+  pen.polygon(g.outer.map(at),4.8,dark,paper,'sauna-outline');
   for(const wall of g.walls)pen.polygon(wall.map(at),1,dark,dark);
   for(const row of g.benches){
-   pen.polygon(row.map(at),1.8);
-   hatch(row.map(at),pen,7,false);
+   pen.polygon(row.map(at),2.4);
+   hatch(row.map(at),pen,5,.2);
   }
   pen.tag(80,false,['Парная','Sauna'],format(s.saunaArea));
  }else pen.tag(80,false,['По граням','Across flats'],metres(p.across));
  pen.tag(80,true,['Зеркало','Surface'],format(p.waterArea));
- pen.polygon(p.outer.map(at),3.4);
- hatch(p.outer.map(at),pen,9,false);
- pen.polygon(p.inner.map(at),2.6);
+ pen.polygon(p.outer.map(at),5);
+ hatch(p.outer.map(at),pen,4.2);
+ pen.polygon(p.inner.map(at),3.2);
  // A sparse guilloche within the wetted outline.
  const [l,h,,end]=bounds(p.inner);
- for(let v=2;v<16;v++){
-  const t=a+(end-a)*v/17,u=spanAt(p.inner,1,t);
-  const w=(h-l)*.035;
-  const wave=Array.from({length:65},(_,i)=>at([u[0]+w+(u[1]-u[0]-2*w)*i/64,t+Math.sin((i+v)*Math.PI/8)*w*.22]));
-  pen.line(wave,v%3===0?1.7:1,grey,'ripples');
+ for(let v=1;v<33;v++){
+  const t=a+(end-a)*v/33,u=spanAt(p.inner,1,t);
+  const w=Math.min((h-l)*.045,(u[1]-u[0])*.13);
+  const wave=Array.from({length:49},(_,i)=>{
+   const f=i/48;
+   const swell=Math.sin(Math.PI*f)*(Math.cos(f*13+v*.39)*.58+Math.sin(f*8-v*.33)*.45);
+   return at([u[0]+w+(u[1]-u[0]-2*w)*f,t+swell*w*.6]);
+  });
+  pen.line(wave,v%7===0?1.6:.85,ink,'ripples');
  }
- for(const shape of [...p.steps,...p.inside,...p.benches])pen.polygon(shape.map(at),1.8);
+ for(const shape of [...p.steps,...p.inside,...p.benches]){
+  const row=shape.map(at);
+  pen.polygon(row,2.4);
+  shade(row,pen,.54);
+ }
  const last=Math.max(hi,...p.steps.flat().map(q=>q[1]));
  pen.line([at([x,lo]),at([x,last])],1.7,ink,'cut-line',[13,6,2,6]);
  for(const depth of [lo,last])pen.dotAt(at([x,depth]),5.5,dark,paper);
@@ -141,18 +160,22 @@ export function basin({plan,stats:s}){
   pen.line([[u+10*i,level+4],[u+10*i-8,level+13]],1.15,grey);
  const wall=[point(lo,p.bottom),point(hi,p.bottom),point(hi,p.top),point(b,p.top),point(b,p.base),
   point(a,p.base),point(a,p.top),point(lo,p.top)];
- pen.polygon(wall,2.4,dark,paper,'basin-shell');
- hatch(wall,pen,8,false);
- for(let n=1;n<9;n++){
-  const y=p.base+(p.waterY-p.base)*n/9;
-  pen.line([point(a,y),point(b,y)],1.1,light);
+ pen.polygon(wall,4.2,dark,paper,'basin-shell');
+ hatch(wall,pen,4.5);
+ for(let n=1;n<21;n++){
+  const y=p.base+(p.waterY-p.base)*n/21;
+  const wave=Array.from({length:37},(_,i)=>{
+   const t=i/36,depth=a+(b-a)*t;
+   return point(depth,y+.014*Math.sin(t*18+n*.47)*Math.sin(t*Math.PI));
+  });
+  pen.line(wave,n%5===0?1.15:.72,ink,'ripples');
  }
  for(const [list,kind,base] of [[p.parts.benches,'seat',p.base],[p.parts.inside,'wet-step',p.base],[p.parts.steps,'dry-step',0]]){
   for(const q of list){
    const extent=spanAt(q.shape,0,x);
    if(extent){
     const outline=rect(...extent,base,q.top);
-    pen.polygon(outline,1.9,dark,paper,kind);hatch(outline,pen,9,false);
+    pen.polygon(outline,2.6,dark,paper,kind);hatch(outline,pen,5.3,-.74);
    }
   }
  }
@@ -160,7 +183,7 @@ export function basin({plan,stats:s}){
  pen.line([point(a,p.waterY),point(Math.min(b,...firstWet),p.waterY)],3.5,dark,'waterline');
  pen.tag(533,false,['Глубина','Depth'],metres(p.waterDepth),point(a,p.waterY));
  pen.tag(533,true,['Ступени','Wet steps'],pair(p.inside.length,'в воде','underwater'),point(b,p.top));
- pen.text([500,892],['Объём воды','Water volume'],37,'center',true,276);
- pen.text([500,939],[p.litres.toLocaleString('ru-RU')+' л',p.litres.toLocaleString('en-US')+' L'],33,'center');
+ pen.text([500,892],['Объём воды','Water volume'],'center');
+ pen.text([500,933],[p.litres.toLocaleString('ru-RU')+' л',p.litres.toLocaleString('en-US')+' L'],'center',true);
  return pen.sheet;
 }

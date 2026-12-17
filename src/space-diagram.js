@@ -19,6 +19,21 @@ function netDiagram({box:[l,r,a,b]},t){
  return '<g data-hammock="true">'+body+label([(l+r)/2,(a+b)/2],t('Сетка','Net'),sand)+'</g>';
 }
 
+function bathroomDiagram(c,t){
+ const f=c.familyBath;
+ if(!f)return polygon(c.bathShape,mint)+label(mid(c.bath),c.tub?t('Ванна','Tub'):t('Санузел','Bath'),mint);
+ let body=polygon(f.hallShape,mint)+f.wings.map(w=>polygon(w.shape,mint)).join('');
+ for(const [i,[l,r,a,b]] of f.dividers.entries()){
+  const [,,start,end]=f.doors[i].box,x=(l+r)/2;
+  body+=line([[x,a],[x,start]],mint,r-l)+line([[x,end],[x,b]],mint,r-l)
+   +line([[x,start],[x,end]],'#202727',r-l+.012)+line([[x,start],[x,end]],mint,.018,'.09 .04');
+ }
+ if(f.machine)body+=box(f.machine.box,sand);
+ return body+'<g data-wet="wc">'+box(f.wcFixture,light)+label(mid(f.wc),t('Туалет','WC'),mint)+'</g>'+
+  '<g data-wet="shower">'+box(f.shower,blue,t('Душ','Shower'))+'</g>'+
+  '<g data-wet="basin">'+box(f.basin,mint)+label([f.basinCenter[0],f.basin[3]+.15],t('Раковина','Basin'),mint)+'</g>';
+}
+
 function livingPlan(plan,t){
  const c=plan.best,room=podiumLayout(plan);
  if(!room)return polygon(c.loungeShape,mint)+polygon(cutBox(c.loungeShape,c.seatBox),mint,'',.11)
@@ -171,7 +186,7 @@ export function diagram(plan,mode,supply,heat,opt,t,through){
   if(c.sofaBed&&mode==='plan')body+=box(c.sofaBed,blue,'','.065 .043');
   body+=box(c.dressing,sand,t('Холл','Hall'))+polygon(c.storage,sand,'',.35)
    +livingPlan(plan,t)+box(foyer,pale,t('Вход','Entry'))
-   +polygon(c.bathShape,mint)+label(mid(c.bath),c.tub?t('Ванна','Tub'):t('Санузел','Bath'),mint)
+   +bathroomDiagram(c,t)
    +polygon(c.kitchenShape,sand)+label(mid(c.kitchen),t('Кухня','Kitchen'),sand)+polygon(c.wingShape,sand)
    +line([[s*c.jamb,z],[s*(c.jamb+c.door),z]],'#202727',.07)
    +line([[s*c.jamb,z+.03],[s*(c.jamb+c.door),z+.03]],mint,.018,'.09 .04');

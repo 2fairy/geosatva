@@ -2,7 +2,8 @@
  <title id="name">ГЕОСАТВА</title>
  <g>
   <circle cx="768" cy="349.5" r="231.5" fill="#a19c42"/>
-  <path fill="#141510" fill-rule="evenodd" d="M768 164 953 274V492L768 603 583 492V274ZM768 245.5 640.5 468H895.5Z"/>
+  <path fill="#141510" d="M768 164 953 274V492L768 603 583 492V274Z"/>
+  <path fill="#fff" d="M768 245.5 640.5 468H895.5Z"/>
  </g>
  <g id="wordmark" fill="#141510" fill-rule="evenodd" stroke="none">
   <path d="M269 649.5H340V665.5H286.5V749.5H269Z"/>
@@ -16,7 +17,7 @@
  </g>
  <g id="diamond">
   <rect x="735.5" y="827.5" width="65" height="65" rx="3" fill="#141510" transform="rotate(45 768 860)"/>
-  <path fill="#a19c42" d="M768 833 792 872H744Z"/>
+  <path fill="#fff" d="M768 833 792 872H744Z"/>
  </g>
  <use href="#diamond" x="-110"/>
  <use href="#diamond" x="110"/>

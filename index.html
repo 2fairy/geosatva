@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>GeoSatva — конструктор купольных домов</title>
-  <meta name="description" content="Спроектируйте купол в 3D, подберите интерьер и получите чертежи каркаса в PDF и модель для SketchUp.">
+  <title>Геосатва — купольные дома и домокомплекты</title>
+  <meta name="description" content="Подберите купольный дом для жизни или аренды. Сравните формы и планировки, скачайте модели и чертежи, оцените бюджет и обсудите сборку на участке.">
+  <meta property="og:image" content="https://2fairy.github.io/geosatva/assets/sites/example-16.jpg">
   <script>
     // Keep published model and calculation links working, including hash links.
     function openExistingLink(){
@@ -20,13 +21,12 @@
   <link rel="icon" href="./icon.svg">
   <link rel="preload" href="./assets/manrope-variable.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./src/welcome.css">
+  <link rel="stylesheet" href="./src/site-offer.css">
+  <link rel="stylesheet" href="./src/stay-calculator.css">
   <script type="module" src="./src/welcome.js"></script>
 </head>
-<body>
+<body class="landing">
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
-    <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
-    <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-2.5 8.5-2 2a4.25 4.25 0 0 1-6-6l3-3a4.25 4.25 0 0 1 4.5-1m-.5-3 2-2a4.25 4.25 0 0 1 6 6l-3 3a4.25 4.25 0 0 1-4.5 1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
   <header class="mast">
@@ -35,13 +35,24 @@
         <img src="./icon.svg" width="48" height="50" alt="">
         <svg aria-hidden="true" viewBox="268 647 1006 105"><use href="./assets/geosatva.svg#wordmark"/></svg>
       </a>
-      <nav aria-label="Разделы" data-label="Sections">
-        <a href="#houses" data-en="Homes">Дома</a>
-        <a href="#interiors" data-en="Interiors">Интерьеры</a>
-        <a href="#scope" data-en="Calculations">Расчёты</a>
+      <button type="button" id="sections-toggle" aria-controls="sections" aria-expanded="false"><span data-en="Menu" data-es="Menú">Меню</span></button>
+      <nav id="sections" aria-label="Разделы" data-label="Sections" data-label-es="Secciones">
+        <a href="#houses" data-en="Homes" data-es="Casas">Дома</a>
+        <a href="#interiors" data-en="Interiors" data-es="Interiores">Интерьеры</a>
+        <a href="#configurator" data-en="Prices" data-es="Precios">Стоимость</a>
+        <a href="#process" data-en="Assembly" data-es="Montaje">Сборка</a>
+        <a href="#economics" data-en="Rentals" data-es="Alquiler">Для аренды</a>
+        <a href="#origin" data-en="About us" data-es="Nosotros">О нас</a>
+        <a href="#contact" class="mobile-route" data-en="Get in touch" data-es="Contacto">Обсудить</a>
+        <a href="./editor.html" class="mobile-route" data-en="Editor" data-es="Editor">Редактор</a>
       </nav>
-      <a class="editor-link" href="./editor.html"><span data-en="Editor">Редактор</span></a>
-      <button id="language" type="button" lang="en" aria-label="English">EN</button>
+      <a href="./editor.html" class="editor-link" data-en="Editor" data-es="Editor">Редактор</a>
+      <a href="#contact" class="contact-link" data-en="Get in touch" data-es="Contacto">Обсудить</a>
+      <select id="language" aria-label="Язык" data-label="Language" data-label-es="Idioma">
+        <option value="ru" lang="ru" aria-label="Русский">RU</option>
+        <option value="en" lang="en" aria-label="English">EN</option>
+        <option value="es" lang="es" aria-label="Español">ES</option>
+      </select>
     </div>
   </header>
   <main>
@@ -51,141 +62,293 @@
         <img src="./assets/stories/open-frame.jpg" alt="" width="1600" height="900" fetchpriority="high">
       </picture>
       <div class="page intro-copy">
-        <h1 id="intro-title"><span data-en="3D dome">Конструктор</span> <span data-en="home designer">купольных домов</span></h1>
+        <h1 id="intro-title"><span data-en="Dome" data-es="Casas">Купольные</span> <span data-en="homes" data-es="geodésicas">дома</span></h1>
         <div class="lead">
-          <p data-en="Choose a project or design your own dome in 3D. Explore floor plans, material quantities and drawings.">Выберите проект или создайте свой купол в 3D. Изучите планировку, чертежи и расход материалов.</p>
-          <a class="primary" id="enter" href="./editor.html"><span data-en="Open editor">Открыть редактор</span></a>
-          <a href="#selection" class="scope-shortcut" data-en="Explore projects">Выбрать проект</a>
+          <p data-en="We can build on your site or prepare a kit for you to assemble." data-es="Montamos tu casa en el terreno o preparamos un kit para que la construyas tú.">Соберём дом на вашем участке или подготовим комплект для самостоятельной сборки.</p>
+          <a href="#configurator" class="primary" data-en="Choose a dome" data-es="Elegir casa">Подобрать дом</a>
+          <a class="scope-shortcut" id="enter" href="./editor.html"><span>Открыть редактор</span></a>
         </div>
       </div>
     </section>
-    <section class="page selection" id="selection" aria-labelledby="selected-title">
-      <div class="section-head">
-        <h2 id="selected-title" data-en="Inside the domes">Под сводом</h2>
-        <div class="drawing-mode" role="group" aria-label="Вид макетов" data-label="Model view">
-          <button type="button" aria-pressed="true" data-en="Exterior">Снаружи</button>
-          <button type="button" aria-pressed="false" data-en="Section">В разрезе</button>
+    <section class="page selection" id="selection" aria-labelledby="houses-title">
+      <div class="section-head" id="houses">
+        <h2 id="houses-title" data-en="Homes and domes" data-es="Casas y cúpulas">Дома и купола</h2>
+        <div class="drawing-mode" role="group" aria-label="Вид проекта" data-label="Design view" data-label-es="Vista del proyecto">
+          <button type="button" aria-pressed="true"><span data-en="Exterior" data-es="Exterior">Снаружи</span></button>
+          <button type="button" aria-pressed="false"><span data-en="Section" data-es="Sección">В разрезе</span></button>
         </div>
       </div>
-      <div class="studies">
-        <a class="specimen" href="./projects/pair/">
+      <div class="studies" id="house-cards">
+        <a class="specimen" href="./projects/pair/" data-home="pair">
           <span class="engraving">
             <img src="./assets/stories/ink-pair.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-pair-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Family home">Дом с детской</strong><small>HD6 Duo · <span data-en="4 residents">4 человека</span></small></span>
+          <span class="caption"><strong data-en="Family home" data-es="Casa familiar">Дом с детской</strong><small>HD6 Duo · <span data-en="Up to 5 people" data-es="Hasta 5 personas">До 5 человек</span></small></span>
         </a>
-        <a class="specimen" href="./projects/water/">
+        <a class="specimen" href="./projects/water/" data-home="water">
           <span class="engraving">
             <img src="./assets/stories/ink-water.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-water-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Pool and sauna">Бассейн и баня</strong><small>HD8 · <span data-en="8.1 m² sauna">Парная 8,1 м²</span></small></span>
+          <span class="caption"><strong data-en="Pool and sauna" data-es="Piscina y sauna">Бассейн и баня</strong><small>HD8</small></span>
         </a>
-        <a class="specimen" href="./projects/library/">
+        <a class="specimen" href="./projects/library/" data-home="library">
           <span class="engraving">
             <img src="./assets/stories/ink-library.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-library-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Vaulted reading room">Читальня под сводом</strong><small>ZD8 · <span data-en="4 armchairs">4 кресла</span></small></span>
+          <span class="caption"><strong data-en="Vaulted library" data-es="Biblioteca bajo la bóveda">Читальня под сводом</strong><small>ZD8</small></span>
         </a>
-        <a class="specimen" href="./projects/glade/">
+        <a class="specimen" href="./projects/glade/" data-home="glade">
           <span class="engraving">
             <img src="./assets/stories/ink-glade.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-glade-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Home for two">Дом для двоих</strong><small>HD6 · <span data-en="2 residents">2 человека</span></small></span>
+          <span class="caption"><strong data-en="Home for two" data-es="Casa para dos">Дом для двоих</strong><small>HD6 · <span data-en="Up to 3 people" data-es="Hasta 3 personas">До 3 человек</span></small></span>
         </a>
-        <a class="specimen" href="./projects/longhall/">
+        <a class="specimen" href="./projects/longhall/" data-home="longhall">
           <span class="engraving">
             <img src="./assets/stories/ink-longhall.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-longhall-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Oval gallery">Вытянутая галерея</strong><small>TRIA · <span data-en="11 × 7 m">11 × 7 м</span></small></span>
+          <span class="caption"><strong data-en="Long gallery" data-es="Galería alargada">Вытянутая галерея</strong><small>TRIA 11 × 7 · <span data-en="5.5 m vault" data-es="Bóveda de 5,5 m">Свод 5,5 м</span></small></span>
         </a>
-        <a class="specimen" href="./projects/film/">
+        <a class="specimen" href="./projects/film/" data-home="film">
           <span class="engraving">
             <img src="./assets/stories/ink-film.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/stories/ink-film-cut.jpg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Film greenhouse">Оранжерея под плёнкой</strong><small>HD6 · <span data-en="On the ground">На грунте</span></small></span>
+          <span class="caption"><strong data-en="Greenhouse" data-es="Invernadero">Оранжерея</strong><small>HD6 · <span data-en="Film" data-es="Película">Плёнка</span></small></span>
         </a>
       </div>
-    </section>
-    <section class="page stories" id="houses" aria-labelledby="houses-title">
-      <div class="section-head">
-        <h2 id="houses-title" data-en="Homes and domes">Дома и купола</h2>
-        <a href="./editor.html?catalogue=project#group-form"><span data-en="All projects">Все проекты</span></a>
+      <div class="house-expansion">
+        <button type="button" class="more" id="all-houses" aria-controls="house-cards" aria-expanded="false"><span data-en="All designs" data-es="Todas las casas">Все дома</span></button>
+        <a href="#interiors" data-en="By interior" data-es="Por interior">По интерьеру</a>
       </div>
-      <div class="filters" role="group" aria-label="Тип конструкции" data-label="Type of structure"></div>
-      <div class="spread" id="house-cards"></div>
+    </section>
+    <section class="page offer" id="configurator" aria-labelledby="config-title">
+      <div class="offer-presentation">
+        <h2 id="config-title" data-en="Shape and cost" data-es="Forma y precio">Форма и стоимость</h2>
+        <button type="button" id="shape-detail" aria-haspopup="dialog">
+          <img id="shape-view" src="./assets/plates/hexa.svg" width="840" height="604" alt="" loading="lazy">
+          <span data-en="Enlarge diagram" data-es="Ampliar esquema">Увеличить схему</span>
+        </button>
+        <p id="family-note"></p>
+        <a id="family-project" href="./projects/glade/"></a>
+      </div>
+      <div class="offer-fields">
+        <form id="selection-form">
+          <fieldset>
+            <legend data-en="Shape" data-es="Forma">Форма</legend>
+            <div class="options">
+              <label><input type="radio" name="family" value="hexa" checked><span data-en="Hexa" data-es="Hexa">Гекса</span></label>
+              <label><input type="radio" name="family" value="tria"><span data-en="Tria" data-es="Tria">Триа</span></label>
+              <label><input type="radio" name="family" value="zome"><span data-en="Zome" data-es="Zome">Зом</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend data-en="Diameter" data-es="Diámetro">Диаметр</legend>
+            <div class="options">
+              <label><input type="radio" name="diameter" value="4"><span data-en="4 m" data-es="4 m">4 м</span></label>
+              <label><input type="radio" name="diameter" value="6" checked><span data-en="6 m" data-es="6 m">6 м</span></label>
+              <label><input type="radio" name="diameter" value="9"><span data-en="9 m" data-es="9 m">9 м</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend data-en="Layout" data-es="Distribución">Планировка</legend>
+            <div class="options">
+              <label><input type="radio" name="layout" value="bath" checked><span data-en="Bathroom" data-es="Con baño">С санузлом</span></label>
+              <label><input type="radio" name="layout" value="open"><span data-en="Open space" data-es="Planta libre">Свободная</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend data-en="Assembly" data-es="Montaje">Сборка</legend>
+            <div class="options">
+              <label><input type="radio" name="build" value="team" checked><span data-en="GeoSatva" data-es="GeoSatva">Геосатва</span></label>
+              <label><input type="radio" name="build" value="kit"><span data-en="Self-build" data-es="Por tu cuenta">Своими силами</span></label>
+            </div>
+          </fieldset>
+        </form>
+        <div class="offer-price" aria-live="polite" aria-atomic="true">
+          <h3 id="cost-label"></h3>
+          <strong id="cost-value"></strong>
+          <p id="cost-note"></p>
+        </div>
+        <div class="offer-actions">
+          <a href="#contact" class="primary request-choice" data-en="Discuss project" data-es="Consultar proyecto">Обсудить проект</a>
+          <a href="#economics" class="apply-cost" data-en="Use in rental estimate" data-es="Calcular alquiler">В расчёт аренды</a>
+        </div>
+        <details class="method">
+          <summary><span data-en="Price assumptions" data-es="Cómo se calcula">Как считаем</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Our reference is a ₽3.5m Hexa 6 with assembly, a basic kitchen and a bathroom. We assume 20–35% of the budget is fixed. The rest scales with the circular footprint. We use the midpoint in the rental calculator." data-es="Partimos de una Hexa 6 de 3,5 millones de ₽ con montaje, cocina sencilla y baño. Suponemos un 20–35% de coste fijo. El resto varía con la superficie circular. Usamos el punto medio para el cálculo del alquiler.">За основу взяли «Гексу 6» за 3,5 млн ₽ с монтажом, простой кухней и санузлом. Для сравнения диаметров считаем, что 20–35% бюджета не зависит от размера. Остальная часть меняется пропорционально площади круга. В калькулятор переносим середину диапазона.</p>
+          <div class="cost-scale"></div>
+          <p data-en="Foundation, delivery, deck, utility connections, custom furniture and pools are separate. The diameter is your request. Each project lists its actual dimensions." data-es="Los cimientos, el transporte, la terraza, las acometidas, el mobiliario especial y la piscina se calculan aparte. El diámetro es el solicitado. Cada proyecto indica sus medidas reales.">Фундамент, доставку, террасу, внешние сети, сложную мебель и бассейн считаем отдельно. Диаметр в заявке — пожелание. Точные габариты каждой модели указаны в её проекте.</p>
+        </details>
+      </div>
+      <dialog id="shape-sheet" aria-labelledby="shape-name">
+        <form method="dialog"><strong id="shape-name"></strong><button type="submit" autofocus><span data-en="Close" data-es="Cerrar">Закрыть</span></button></form>
+        <img width="840" height="604" alt="">
+      </dialog>
+    </section>
+    <section class="page construction" id="process" aria-labelledby="process-title">
+      <h2 id="process-title" data-en="How we build" data-es="Cómo construimos">Как строим</h2>
+      <div class="build-sequence">
+        <article>
+          <img width="840" height="630" src="./assets/sites/work-bench.jpg" loading="lazy" decoding="async" alt="">
+          <h3 data-en="At the workshop" data-es="En el taller">В мастерской</h3>
+          <p data-en="We agree the layout, windows and finishes, then prepare the frame parts and panels for delivery." data-es="Acordamos la distribución, las ventanas y los acabados. Preparamos las piezas y los paneles para el envío.">Согласуем план, остекление и отделку. Подготовим детали каркаса и панели к отправке.</p>
+        </article>
+        <article>
+          <img width="840" height="630" src="./assets/sites/work-site.jpg" loading="lazy" decoding="async" alt="">
+          <h3 data-en="On site" data-es="En la parcela">На участке</h3>
+          <p data-en="While the kit is in production, we check access, foundations and utility locations. We assemble the dome once the site is ready." data-es="Durante la fabricación comprobamos el acceso, la base y las acometidas. Con el terreno listo montamos la cúpula.">Пока идёт производство, проверяем подъезд, основание и выводы сетей. На готовой площадке собираем купол.</p>
+        </article>
+        <article>
+          <img width="840" height="630" src="./assets/stories/blue.jpg" loading="lazy" decoding="async" alt="">
+          <h3 data-en="Inside the dome" data-es="En el interior">Внутри дома</h3>
+          <p data-en="We fit doors and windows, connect the equipment and hand over the agreed interior. For a self-build we agree the kit contents with you." data-es="Instalamos puertas y ventanas, conectamos los equipos y entregamos la casa según lo acordado. Para el automontaje definimos juntos el contenido del kit.">Ставим окна и двери, подключаем оборудование и сдаём дом в согласованной комплектации. Для самостоятельной сборки состав поставки выберем вместе.</p>
+        </article>
+      </div>
+      <div class="self-build">
+        <h3 data-en="Build it yourself" data-es="Construye tu casa">Собрать самому</h3>
+        <div>
+          <p data-en="Each project comes with a 3D model, drawings and a parts list. Edit the windows and layout in your copy, then share a link with your builder." data-es="Cada proyecto incluye un modelo 3D, planos y una lista de piezas. Ajusta las ventanas y la distribución y comparte el enlace con tu equipo.">В каждом проекте есть 3D-модель, чертежи и ведомость деталей. Откройте копию в редакторе, поменяйте окна и планировку, отправьте ссылку мастеру.</p>
+          <div class="offer-actions">
+            <a href="#houses" data-en="Explore projects" data-es="Ver proyectos">Смотреть проекты</a>
+            <a href="./editor.html#share" data-en="Share your design" data-es="Compartir mi diseño">Поделиться своим проектом</a>
+          </div>
+        </div>
+      </div>
     </section>
     <section class="page stories" id="interiors" aria-labelledby="interiors-title">
       <div class="section-head">
-        <h2 id="interiors-title" data-en="Interiors">Интерьеры</h2>
-        <a href="./editor.html?catalogue=interior#group-space"><span data-en="Fit to my dome">В мой купол</span></a>
+        <h2 id="interiors-title" data-en="Interiors" data-es="Interiores">Интерьеры</h2>
+        <a href="./editor.html?catalogue=interior#group-space"><span>В мой купол</span></a>
       </div>
-      <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use"></div>
+      <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use" data-label-es="Uso del interior"></div>
       <div class="spread" id="room-cards"></div>
+      <button type="button" class="more" id="all-rooms" aria-controls="room-cards" aria-expanded="false"></button>
+    </section>
+    <section class="page" id="economics"></section>
+    <section class="page origin" id="origin" aria-labelledby="origin-title">
+      <img width="1200" height="900" alt="" src="./assets/sites/work-utrish.jpg" loading="lazy" decoding="async">
+      <div>
+        <h2 id="origin-title" data-en="Our beginnings" data-es="El origen de GeoSatva">История Геосатвы</h2>
+        <p data-en="Among the junipers of Utrish on the Black Sea coast, Gregory began to wonder how natural forms could shape a home. That trip inspired GeoSatva." data-es="Entre los enebros de Utrish, en la costa del mar Negro, Gregory empezó a imaginar cómo las formas naturales podrían inspirar una casa. De ese viaje nació GeoSatva.">В можжевеловой роще на Утрише Григорий задумался, как природные формы могут подсказать устройство дома. С этого похода на берегу Чёрного моря началась Геосатва.</p>
+        <p data-en="The idea dates to 2019. The team built the first HD3 in 2020, followed by HD4 three years later. HD6 went on sale in the summer of 2025." data-es="La idea nació en 2019. El equipo montó la primera HD3 en 2020 y la HD4 tres años después. La HD6 salió a la venta en el verano de 2025.">Идея появилась в 2019 году. Первый купол HD3 собрали в 2020-м. Через три года появился HD4, а летом 2025-го команда открыла продажи HD6.</p>
+        <div class="architect"><a href="https://t.me/Bearlove_Gregory" rel="noopener" target="_blank">Gregory Bearlove</a><span data-en="GeoSatva architect" data-es="Arquitecto de GeoSatva">Архитектор Геосатвы</span></div>
+        <div class="offer-actions">
+          <a href="https://t.me/geosatva/4" rel="noopener" target="_blank" data-en="Personal story" data-es="Historia del autor">Рассказ автора</a>
+          <a href="https://t.me/geosatva/17" rel="noopener" target="_blank" data-en="Early prototypes" data-es="Primeros prototipos">Первые купола</a>
+        </div>
+      </div>
     </section>
     <section class="page" id="scope" aria-labelledby="scope-title">
       <div>
-        <h2 id="scope-title" data-en="What the editor calculates">Что считает редактор</h2>
-        <p data-en="The figures are preliminary. Before construction, an engineer needs to check the design for your site.">Расчёты предварительные. Перед строительством инженер должен проверить проект для вашего участка.</p>
+        <h2 id="scope-title" data-en="Before building" data-es="Antes de construir">До начала стройки</h2>
+        <p data-en="The figures are preliminary. Before construction, an engineer needs to check the design for your site." data-es="Los cálculos son orientativos. Antes de construir, un ingeniero debe revisar el proyecto según las características del terreno.">Расчёты предварительные. Перед строительством инженер должен проверить проект для вашего участка.</p>
       </div>
       <div class="answers">
         <details>
-          <summary><span data-en="Frame and cladding">Каркас и обшивка</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="See rib lengths, panel areas and estimated timber weight. Try snow and wind loads on the frame. The foundation, fixings and strength of the whole house need separate checks.">Смотрите длину рёбер, площадь панелей и примерную массу древесины. Задайте снег и ветер для расчёта каркаса. Прочность всего дома, фундамента и креплений нужно проверить отдельно.</p>
+          <summary><span data-en="Which shape should I choose?" data-es="¿Qué forma elegir?">Как выбрать форму?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Hexa has large cells that can form picture windows. Tria can span an elongated room. Zome’s diamond panels rise to a point over the centre." data-es="Las celdas de Hexa se agrupan en ventanales. Tria permite una sala alargada. Los rombos de Zome se unen sobre el centro de la sala.">В «Гексе» крупные ячейки удобно собирать в панорамные окна. «Триа» позволяет вытянуть зал. В «Зоме» ромбы сходятся над центром комнаты.</p>
         </details>
         <details>
-          <summary><span data-en="Usable space">Полезное пространство</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="The planner uses the floor outline, headroom and doorway to place furniture and keep paths clear. It supports a single clear dome or two joined domes with an open passage.">Планировщик учитывает форму пола, высоту свода и положение входа. Для расстановки мебели нужен один купол без внутренних стоек или два купола со свободным переходом.</p>
+          <summary><span data-en="What is in the kit?" data-es="¿Qué incluye el kit?">Что входит в комплект?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="We start with the frame, panels and windows. Insulation, finishes, fixtures, services and furniture are listed individually in your specification." data-es="Primero acordamos la estructura, los paneles y las ventanas. El aislamiento, los acabados, las instalaciones, los sanitarios y los muebles se detallan por separado.">Сначала согласуем каркас, панели и окна. Утепление, отделку, сантехнику, инженерные системы и мебель перечислим отдельными позициями в спецификации.</p>
         </details>
         <details>
-          <summary><span data-en="Windows, finishes and water">Окна, отделка и бассейн</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Window area includes the frames. A daylight study and thermal analysis are separate tasks. Dry rooms offer wood, paint or fabric finishes. The water volume accounts for submerged steps and seats. Waterproofing, ventilation and support for the filled pool need a separate design.">Площадь окон указана вместе с рамами. Освещённость и теплопотери нужно рассчитать отдельно. Для сухих помещений можно выбрать дерево, краску или ткань. Объём воды учитывает ступени и сиденья в чаше. Для бассейна нужен проект гидроизоляции, вентиляции и основания под заполненную чашу.</p>
+          <summary><span data-en="Which costs depend on the site?" data-es="¿Qué costes dependen del terreno?">Что зависит от участка?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Freight distance, truck access, terrain, soil and the location of water, drainage and power connections affect the quote." data-es="Influyen la distancia, el acceso de camiones, la pendiente, el suelo y los puntos de conexión de agua, saneamiento y electricidad.">Влияют расстояние от производства, подъезд грузовой машины, рельеф, грунты и точки подключения воды, канализации и электричества.</p>
         </details>
         <details>
-          <summary><span data-en="Drawings and files">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Each project has an overview, assembly diagrams and a parts list in PDF. A furnished design includes a floor plan. View the GLB model, take the shell into SketchUp or continue editing the JSON project.">У каждого проекта есть паспорт, схемы сборки и ведомость деталей в PDF. Если есть интерьер, к нему приложен план. Объёмную модель можно открыть в формате GLB, корпус — в SketchUp. Файл JSON позволяет продолжить работу в редакторе.</p>
+          <summary><span data-en="How do I get a quote?" data-es="¿Cómo consigo un presupuesto?">Как получить смету?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Tell us the region, number of units and use. You can include an editor link. We’ll confirm dimensions, glazing, fitout and site work before preparing a quote." data-es="Indica la región, el número de casas y el uso. Puedes añadir un enlace del editor. Con las medidas, ventanas, acabados y trabajos de obra acordados, prepararemos el presupuesto.">Укажите регион, количество домов и назначение. Можно приложить ссылку из редактора. После выбора размера, остекления, отделки и объёма работ на участке подготовим смету.</p>
+        </details>
+        <details>
+          <summary><span data-en="Can I start with one dome?" data-es="¿Puedo empezar con una casa?">Можно начать с одного дома?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Yes. At a holiday site you can run a single unit first, then use measured occupancy and expenses to plan the next one." data-es="Sí. Puedes abrir una unidad turística y medir su ocupación y sus gastos antes de ampliar el alojamiento.">Да. Для глэмпинга можно сначала открыть один дом, посмотреть фактическую загрузку и проверить расходы до расширения.</p>
+        </details>
+        <details>
+          <summary><span data-en="When can I move in?" data-es="¿Cuándo estará lista?">Когда можно заехать?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="We confirm timing once we know the specification and site conditions. Fabrication and site work run in parallel, followed by delivery, assembly and connections." data-es="Acordamos los plazos según la configuración y el estado del terreno. La fabricación y la preparación del terreno avanzan en paralelo. Después se programan el transporte, el montaje y las conexiones.">Срок согласуем, когда известны комплектация и готовность площадки. Производство домокомплекта идёт параллельно с подготовкой участка. Затем планируем доставку, сборку и подключения.</p>
+        </details>
+        <details>
+          <summary><span data-en="Frame and cladding" data-es="Estructura y revestimiento">Каркас и обшивка</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="See rib lengths, panel areas and estimated timber weight. Try snow and wind loads on the frame. The foundation, fixings and strength of the whole house need separate checks." data-es="Consulta longitudes de los nervios, superficies y peso de madera. Simula nieve y viento. Hay que verificar por separado la resistencia de la casa, las fijaciones y la cimentación.">Смотрите длину рёбер, площадь панелей и примерную массу древесины. Задайте снег и ветер для расчёта каркаса. Прочность всего дома, фундамента и креплений нужно проверить отдельно.</p>
+        </details>
+        <details>
+          <summary><span data-en="Usable space" data-es="Espacio útil">Полезное пространство</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="The planner uses the floor outline, headroom and doorway to place furniture and keep paths clear. It supports a single clear dome or two joined domes with an open passage." data-es="La distribución se adapta al suelo, a la altura libre y a la entrada. Admite una cúpula libre de pilares o dos conectadas por un paso abierto.">Планировщик учитывает форму пола, высоту свода и положение входа. Для расстановки мебели нужен один купол без внутренних стоек или два купола со свободным переходом.</p>
+        </details>
+        <details>
+          <summary><span data-en="Windows, finishes and water" data-es="Ventanas, acabados y piscina">Окна, отделка и бассейн</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Window area includes the frames. A daylight study and thermal analysis are separate tasks. Dry rooms offer wood, paint or fabric finishes. The water volume accounts for submerged steps and seats. Waterproofing, ventilation and support for the filled pool need a separate design." data-es="La superficie de ventanas incluye marcos. La luz natural y el aislamiento requieren estudios aparte. Las zonas secas admiten madera, pintura o tela. El cálculo de agua descuenta los peldaños y asientos. La impermeabilización, ventilación y cimentación requieren proyecto propio.">Площадь окон указана вместе с рамами. Освещённость и теплопотери нужно рассчитать отдельно. Для сухих помещений можно выбрать дерево, краску или ткань. Объём воды учитывает ступени и сиденья в чаше. Для бассейна нужен проект гидроизоляции, вентиляции и основания под заполненную чашу.</p>
+        </details>
+        <details>
+          <summary><span data-en="Drawings and files" data-es="Planos y archivos">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Each project has an overview, assembly diagrams and a parts list in PDF. A furnished design includes a floor plan. View the GLB model, take the shell into SketchUp or continue editing the JSON project." data-es="Cada proyecto incluye ficha, esquemas y lista de piezas en PDF. Con el interior se adjunta una planta. GLB permite ver el volumen, SKP lleva la estructura a SketchUp y JSON permite editar el proyecto.">У каждого проекта есть паспорт, схемы сборки и ведомость деталей в PDF. Если есть интерьер, к нему приложен план. Объёмную модель можно открыть в формате GLB, корпус — в SketchUp. Файл JSON позволяет продолжить работу в редакторе.</p>
         </details>
       </div>
+    </section>
+    <section id="contact" class="page contact" aria-labelledby="contact-title">
+      <div>
+        <h2 id="contact-title" data-en="Discuss a project" data-es="Consulta tu proyecto">Обсудить проект</h2>
+        <p data-en="Prepare a message for the architect. Review and edit it before sending it on Telegram." data-es="Prepara un mensaje para el arquitecto. Podrás revisarlo y editarlo antes de enviarlo por Telegram.">Составьте сообщение для архитектора. Его можно проверить и изменить перед отправкой в Telegram.</p>
+        <a href="https://t.me/Bearlove_Gregory" target="_blank" rel="noopener">@Bearlove_Gregory</a>
+      </div>
+      <form id="request-form">
+        <label><span data-en="Intended use" data-es="Uso de la casa">Для чего нужен дом</span>
+          <select name="use" required>
+            <option value="" disabled selected data-en="Select use" data-es="Selecciona">Выберите</option>
+            <option value="lodging" data-en="Guest lodging" data-es="Alojamiento turístico">Аренда и глэмпинг</option>
+            <option value="home" data-en="Private use" data-es="Uso particular">Для себя</option>
+            <option value="wellness" data-en="Wellness and retreats" data-es="Bienestar y retiros">Отдых и спа</option>
+            <option value="events" data-en="Public space and events" data-es="Espacio público y eventos">Встречи и события</option>
+          </select>
+        </label>
+        <label><span data-en="Units" data-es="Casas">Домов</span>
+          <input name="units" required type="number" min="1" step="1" value="1" inputmode="numeric">
+        </label>
+        <label class="wide"><span data-en="Location of the site" data-es="Ubicación de la parcela">Где находится участок</span>
+          <input name="region" type="text" required maxlength="120" pattern=".*\S.*" autocomplete="address-level1">
+        </label>
+        <label class="wide"><span data-en="Design" data-es="Proyecto">Проект</span>
+          <input name="choice" type="text" required maxlength="200" pattern=".*\S.*">
+        </label>
+        <div class="request-mode wide">
+          <label><span data-en="Assembly by" data-es="Quién monta la casa">Кто собирает</span>
+            <select name="build">
+              <option value="team" data-en="GeoSatva" data-es="GeoSatva">Геосатва</option>
+              <option value="kit" data-en="Self-build" data-es="Por tu cuenta">Своими силами</option>
+            </select>
+          </label>
+          <a href="#configurator" id="change-selection" data-en="Change design" data-es="Cambiar proyecto">Подобрать заново</a>
+        </div>
+        <label class="wide"><span data-en="Notes or an editor link" data-es="Notas o enlace del editor">Пожелания или ссылка из редактора</span>
+          <textarea name="note" rows="2" maxlength="5100"></textarea>
+        </label>
+        <label class="with-stay wide"><input type="checkbox" name="withStay"><span data-en="Include rental estimate" data-es="Adjuntar el cálculo de alquiler">Приложить расчёт аренды</span></label>
+        <div class="wide"><button class="primary" type="submit"><span data-en="Prepare message" data-es="Preparar mensaje">Составить сообщение</span></button></div>
+        <div class="wide" id="draft" hidden>
+          <label><span data-en="Your message" data-es="Mensaje">Текст сообщения</span>
+            <textarea name="message" rows="8" maxlength="7300"></textarea>
+          </label>
+          <div class="offer-actions">
+            <a class="primary" id="telegram" target="_blank" rel="noopener noreferrer" data-en="Open Telegram" data-es="Abrir Telegram">Открыть Telegram</a>
+            <button id="copy-message" type="button" data-en="Copy message" data-es="Copiar mensaje">Скопировать текст</button>
+          </div>
+          <p role="status" id="send-status"></p>
+        </div>
+      </form>
     </section>
   </main>
   <footer class="page foot">
     <a class="signature" href="#top"><img src="./assets/geosatva.svg" width="140" height="110" alt="Геосатва" loading="lazy"></a>
-    <small data-en="The cover is a concept image. Compare the AI visualisations in each project with the original 3D views.">На обложке — концепция каркаса. В карточках можно сравнить ИИ-визуализации с кадрами из 3D-редактора.</small>
-    <a class="primary" href="./editor.html"><span data-en="Open editor">Открыть редактор</span></a>
+    <small data-en="Images made with AI. Refer to the project drawings for dimensions and specifications." data-es="Imágenes realizadas con IA. Consulta los planos de cada proyecto para ver las medidas y las especificaciones.">Изображения созданы с помощью ИИ. Размеры и состав каждого проекта смотрите в чертежах.</small>
+    <a href="https://t.me/geosatva" target="_blank" rel="noopener">Telegram</a>
+    <a href="./assets/geosatva-horizontal.svg" download="GeoSatva.svg" data-en="SVG logo" data-es="Logo SVG">Логотип SVG</a>
   </footer>
-
-  <dialog id="story" aria-labelledby="story-title">
-    <div class="scene">
-      <img class="shot" alt="">
-      <span class="shot-loading" role="status" data-en="Loading image…" hidden>Загружаем кадр…</span>
-      <button type="button" class="lens retry-shot" data-en="Reload image" hidden>Загрузить кадр ещё раз</button>
-      <div class="scene-switch lens" role="group" aria-label="Вид" data-label="View">
-        <button type="button" data-plate="photo" aria-pressed="true" data-en="Visualisation">Визуализация</button>
-        <button type="button" data-plate="model" aria-pressed="false" data-en="3D view">Кадр 3D</button>
-      </div>
-      <button type="button" aria-label="Закрыть" data-label="Close" class="lens round dismiss" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
-      <button type="button" class="lens other-view" hidden><span></span></button>
-      <button type="button" aria-label="Предыдущий" data-label="Previous" class="lens round previous"><svg aria-hidden="true"><use href="#next"/></svg></button>
-      <button type="button" aria-label="Следующий" data-label="Next" class="lens round next"><svg aria-hidden="true"><use href="#next"/></svg></button>
-    </div>
-    <div class="story-info">
-      <div aria-live="polite" class="copy">
-        <small class="project-facts"></small>
-        <h2 id="story-title"></h2>
-        <p></p>
-      </div>
-      <div class="story-links">
-        <button type="button" class="copy-link" aria-label="Скопировать ссылку" data-label="Copy link"><svg aria-hidden="true"><use href="#link"/></svg></button>
-        <a id="example"></a>
-        <a id="place" class="primary"><span data-en="Fit to my dome">В мой купол</span></a>
-      </div>
-    </div>
-    <div class="share-result" role="status" hidden></div>
-  </dialog>
 </body>
 </html>

@@ -1,11 +1,11 @@
 import {deckTop} from '../src/space-zones.js';
+import {family} from './project-ink.mjs';
 import {drawing} from './project-plan-drawing.mjs';
 import {bounds,box,decimal,green,ink,lead,stone,paper} from './project-plan-geometry.mjs';
 
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 const num=v=>Math.round(v*100)/100;
 const point=p=>p.map(num).join(',');
-const script='Caveat, cursive',sans='Arial, Helvetica, sans-serif';
 const levelOf=plan=>plan.best.upper?'loft':plan.best.gantry?'garden':null;
 
 export function projection(view,[x,y,w,h],print=false){
@@ -25,10 +25,10 @@ function svgPath({p,stroke,w,fill,dash,closed,kind},at,weight=5.1){
 }
 const line=(p,stroke=stone,width=1)=>'<polyline points="'+p.map(point).join(' ')+'" fill="none" stroke="'+stroke+'" stroke-width="'+width+'"/>';
 const dot=([x,y],r=4)=>'<circle cx="'+num(x)+'" cy="'+num(y)+'" r="'+r+'" fill="'+green+'" stroke="'+paper+'" stroke-width="1.7"/>';
-function label([x,y],value,size,fill=lead,align='middle',hand=false,turn=0){
+function label([x,y],value,size,fill=lead,align='middle',strong=false,turn=0){
  const rotation=turn?' transform="rotate('+turn+' '+point([x,y])+')"':'';
  return '<text x="'+num(x)+'" y="'+num(y)+'" font-size="'+num(size)+'" fill="'+fill+'" font-family="'+
-  (hand?script:sans)+'" font-weight="'+(hand?500:400)+'" text-anchor="'+align+'"'+rotation+'>'+escape(value)+'</text>';
+  family+'" font-weight="'+(strong?650:500)+'" text-anchor="'+align+'"'+rotation+'>'+escape(value)+'</text>';
 }
 function dimensions(g,en){
  const {at,extents:[l,r,a,b]}=g,[x,y]=at([l,a]),[u,v]=at([r,b]);
@@ -37,13 +37,13 @@ function dimensions(g,en){
  for(const i of [x,u])out+=line([[i,y-49],[i,y+3]])+line([[i-5,y-30],[i+5,y-40]],lead,1.8);
  for(const j of [y,v])out+=line([[x-46,j],[x+3,j]])+line([[x-39,j+5],[x-29,j-5]],lead,1.8);
  out+=line([[x-10,y-35],[u+10,y-35]])+line([[x-34,y-46],[x-34,v+10]]);
- return out+label([(x+u)/2,y-46],fmt(r-l),21,lead)+label([x-12,(y+v)/2],fmt(b-a),21,lead,'middle',false,-90);
+ return out+label([(x+u)/2,y-46],fmt(r-l),18,lead)+label([x-12,(y+v)/2],fmt(b-a),18,lead,'middle',false,-90);
 }
 function scaleBar(k,en){
  const n=k>71?1:2,x=31,y=708,w=k*n,s=w/4;
  let out='';
  for(let i=0;i<4;i++)out+=svgPath({p:box([x+i*s,x+(i+1)*s,y-6,y]),stroke:ink,w:.19,closed:true,fill:i%2?paper:ink},p=>p);
- return out+label([x,y-15],'0',17,lead,'start')+label([x+w,y-15],n+(en?' m':' м'),17,lead,'end');
+ return out+label([x,y-15],'0',18,lead,'start')+label([x+w,y-15],n+(en?' m':' м'),18,lead,'end');
 }
 function leaders(view,g,en,inset){
  const {at,bounds:[l,r,a,b]}=g,mid=(l+r)/2,joined=view.floors.length===2;
@@ -83,8 +83,8 @@ function leaders(view,g,en,inset){
    const near=side?823:165,edge=side?974:26,elbow=side?815:175;
    const end=side?Math.min(r+13,elbow):Math.max(l-8,elbow);
    const p=[[x,y],[end,h],[edge,h]];
-   out+='<g data-zone="'+escape(m.key)+'">'+line(p,paper,3.8)+line(p,'#7c8476',1.25)+dot([x,y]);
-   out+=label([side?edge-3:edge+3,h-9],name,Math.min(36,(Math.abs(edge-near)+8)/(.59*name.length)),ink,side?'end':'start',true)+'</g>';
+   out+='<g data-zone="'+escape(m.key)+'">'+line(p,paper,3.8)+line(p,lead,1.28)+dot([x,y]);
+   out+=label([side?edge-3:edge+3,h-9],name,Math.min(28,(Math.abs(edge-near)+6)/(.63*name.length)),ink,side?'end':'start',true)+'</g>';
   }
  }
  return out;
@@ -92,7 +92,7 @@ function leaders(view,g,en,inset){
 function loftInset(plan,en){
  const view=drawing(plan,'loft'),g=projection(view,[791,23,186,164]);
  const body=view.shapes.map(s=>svgPath(s,g.at,2.7)).join('');
- return '<g data-layer="loft"'+(plan.annex?' transform="translate(0 463)"':'')+'>'+body+label([884,212],en?'Loft':'Антресоль',31,ink,'middle',true)+
+ return '<g data-layer="loft"'+(plan.annex?' transform="translate(0 463)"':'')+'>'+body+label([884,212],en?'Loft':'Антресоль',24,ink,'middle',true)+
   label([884,235],'+'+decimal(deckTop,2,en)+(en?' m':' м'),18,green)+'</g>';
 }
 
@@ -108,7 +108,7 @@ export function planSvg({item,plan},en=false){
  if(view.door){
   const [x,y]=g.at(view.door.at(0,.40)),m=view.marks.find(m=>m.key==='entry'||m.key==='flap');
   const baseline=Math.min(710,y+33);
-  body+='<g data-zone="'+m.key+'">'+label([x,baseline],en?m.en:m.ru,33,green,'middle',true)+
+  body+='<g data-zone="'+m.key+'">'+label([x,baseline],en?m.en:m.ru,24,green,'middle',true)+
    label([x,baseline+24],decimal(view.door.width,plan.opening?3:2,en)+t(' м',' m'),18,lead)+'</g>';
  }
  return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+escape(title)+'" viewBox="0 0 1000 750" stroke-linejoin="round" stroke-linecap="round"><title>'+

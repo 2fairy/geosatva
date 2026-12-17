@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectSource,projectDetails} from '../scripts/project-source.mjs';
 import {engineeringSheets,technologySvg,systemsPdf} from '../scripts/project-systems.mjs';
+import {airDrawing,sectionOf} from '../scripts/project-section.mjs';
+import {drawing} from '../scripts/project-plan-drawing.mjs';
 import {relief} from '../src/terrain.js';
 import {deckGround} from '../src/deck.js';
 import {area,cutBox,pointInside} from '../src/space-contours.js';
@@ -17,6 +19,9 @@ async function fixture(t,id){
    assert.ok(svg.startsWith('<svg'));
    assert.ok(!/undefined|Infinity|NaN|\[object /.test(svg));
    assert.ok(svg.includes(sheet.title[+en]));
+   assert.ok(svg.includes('font-family="Manrope, sans-serif"'));
+   assert.ok(!/Caveat|Arial|cursive/.test(svg));
+   assert.deepEqual(new Set([...svg.matchAll(/font-size="(\d+)" font-weight="(\d+)"/g)].map(m=>m[1]+'/'+m[2])),new Set(['18/500','28/650']));
   }
   for(const {p} of sheet.paths)for(const [x,y] of p){
    assert.ok(Number.isFinite(x)&&x>=0&&x<=1000&&Number.isFinite(y)&&y>=0&&y<=1000,[sheet.kind,x,y].join(' '));
@@ -25,6 +30,8 @@ async function fixture(t,id){
  const pdf=Buffer.from(await systemsPdf(source,sheets));
  assert.equal(pdf.toString('ascii',0,4),'%PDF');
  assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,sheets.length);
+ assert.ok(/\/BaseFont\s+\/Manrope/.test(pdf.toString('latin1')));
+ assert.ok(!/\/BaseFont\s+\/(Caveat|Arial)/.test(pdf.toString('latin1')));
  return {source,detail:projectDetails(source),sheets};
 }
 
@@ -39,11 +46,28 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.ok(sheets.find(x=>x.kind==='socket').note[0].includes(flue.key));
  const facade=sheets.find(x=>x.kind==='facades');
  assert.ok(facade.paths.some(q=>q.kind==='visible-stack'));
+ assert.ok(facade.paths.some(q=>q.kind==='reflection'&&q.color==='#ffffff'));
+ assert.ok(facade.paths.some(q=>q.kind==='shade'&&q.w<1));
+ assert.ok(facade.paths.some(q=>q.kind==='front'&&q.w>4));
+ assert.equal(facade.paths.some(q=>q.module&&!['glazed-panel','cover'].includes(q.kind)),false);
  const modules=new Set(facade.modules.map(m=>m.label));
  assert.ok(modules.size>=2);
  for(const label of modules)assert.ok(technologySvg(facade).includes('data-module="'+label+'"'));
  assert.deepEqual(new Set(facade.paths.map(p=>p.module).filter(Boolean)),modules);
  assert.equal(sheets[0].paths.filter(p=>p.kind==='rib').length,source.stats.ribCount);
+});
+
+test('air currents keep the true section, both languages and animated stream selectors',async t=>{
+ const source=await projectSource(catalogue.find(x=>x.id==='duet'));
+ t.after(source.dispose);
+ const section=sectionOf(source.model),svg=airDrawing(source.model);
+ assert.ok(section.edges.length>4);
+ assert.equal((svg.match(/class="stream"/g)??[]).length,3);
+ assert.match(svg,/data-en="Inlet">Приток/);
+ assert.match(svg,/data-en="Extract">Вытяжка/);
+ assert.match(svg,/font-family="Manrope, sans-serif"/);
+ assert.doesNotMatch(svg,/NaN|undefined|Infinity|Caveat|Arial/);
+ assert.equal(airDrawing(source.model),svg);
 });
 
 test('the short library porch has its own outline and never inherits a gas or water route',async t=>{
@@ -76,6 +100,9 @@ for(const example of [11,12,13])test('the split house '+example+' clears the per
  assert.equal(q.lanes.length,2);
  const sheet=engineeringSheets(source).find(s=>s.kind==='routes');
  assert.equal(sheet.paths.filter(p=>p.kind==='service-lane').length,2);
+ const walls=sheet.paths.filter(p=>p.kind==='perimeter');
+ assert.equal(walls.length,drawing(source.plan).shapes.filter(p=>p.kind==='wall').length);
+ assert.ok(walls.every(p=>!p.closed),'the threshold and the connection must remain open');
  assert.ok(sheet.paths.some(p=>p.kind==='level-change'));
  const {shell}=source.plan,r=q.reserveWidth/2;
  const [x,,z]=q.lanes[0][0];

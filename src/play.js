@@ -29,7 +29,8 @@ import {findDesign,makeDesign} from './gallery.js';
 import {layout,append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
 import {makeDemo,newProject} from './design-state.js';
-import {defaults,projectFile,readProject,restoreScene} from './project-file.js';
+import {defaults,projectFile,restoreScene} from './project-file.js';
+import {projectSession,createProjectShare,isProjectLink,readProjectLink,readProjectDocument} from './project-share.js';
 import {defaultBearing} from './docking.js';
 import {dist, season} from './geometry.js';
 import {buildFrame,jointConflict} from './model.js';
@@ -44,19 +45,20 @@ bindLanguage();
 const $ = selector => document.querySelector(selector);
 const format = (n, digits = 2) => Number.isFinite(n)
   ? n.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU', {maximumFractionDigits: digits}) : '—';
-const demo = new URLSearchParams(location.search).get('demo');
-const trial=findTrial(new URLSearchParams(location.search).get('trial'));
-let openSeam=!!trial && new URLSearchParams(location.search).get('inspect')==='seam';
-let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect')==='sill';
-const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
+const session=projectSession(location);
+const {linkedCopy,launch}=session;
+const demo=launch.get('demo');
+const trial=findTrial(launch.get('trial'));
+let openSeam=!!trial && launch.get('inspect')==='seam';
+let openSill=demo==='branch'&&launch.get('inspect')==='sill';
+const caseId=Number(launch.get('case'))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
 const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','twins','unequal','shifted','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
-const launch=new URLSearchParams(location.search);
 const exampleId=launch.get('example');
 const example=!sample&&projectExample(exampleId);
 const shape=!sample&&!example&&linkedShape(launch.get('shape'));
 let opening, intent;
-try{intent=readIntent(sessionStorage,location.href)}catch{}
+try{if(!linkedCopy)intent=readIntent(sessionStorage,location.href)}catch{}
 if(!shape&&!sample&&!example){
  const number=launch.get('fit'),mode=launch.get('catalogue');
  if(projectExample(number)){
@@ -85,19 +87,32 @@ let structuralUI;
 let waterView=['rain','catchment'].includes(demo);
 const history = [];
 c.stock = {...defaults, compensate: ['joints','depth','bridge','blend'].includes(demo), ...c.stock};
-if(demo==='mixed'&&new URLSearchParams(location.search).get('roof')==='1'){
+if(demo==='mixed'&&launch.get('roof')==='1'){
   c.nodes[0].h=3.2;c.nodes[1].depth=1;c.nodes[1].h=1.45;c.nodes[2].h=2.5;
   const next=rebuild(c);
   if(next){history.push(JSON.stringify({c,active,material}));c=next;active=1;$('#undo').disabled=false}
 }
-if(experiment&&new URLSearchParams(location.search).get('after')==='1'){
+if(experiment&&launch.get('after')==='1'){
  const next=rebuild(c);
  if(next){history.push(JSON.stringify({c,active,material}));next.change=footprintChange(c,next);c=next;active=1;$('#undo').disabled=false}
+}
+// Never bootstrap a link from the recipient's project. Build off-thread,
+// just like a file import, without auto-fitting a second, different frame.
+let sharedFrame;
+if(linkedCopy){
+ const job={};
+ try{
+  $('#calculation').textContent=tr('Открываем проект…','Opening project…');
+  const saved=await readProjectLink(location.hash);
+  sharedFrame=await new Promise((resolve,reject)=>startProjectWorker(job,saved.c,resolve,reject));
+  ({c,active,material}=saved);
+ }catch{session.state='error'}
+ finally{clearTimeout(job.timer);job.worker?.terminate()}
 }
 const defaultState = JSON.stringify({c, active, material});
 
 try {
-  if(!sample&&!example&&!shape)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
+  if(!linkedCopy&&!sample&&!example&&!shape)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
 } catch {}
 
 const node = () => c.nodes.find(n => n.id === active);
@@ -111,7 +126,7 @@ if(intent==='create'&&(example||shape)){
   }catch{}
 }
 function store() {
-  try { localStorage.setItem(storageKey, stamp()); } catch {}
+  try { session.store(localStorage,storageKey,stamp); } catch {}
 }
 let refitModel=false, focusedLink=null, editingGlass=false;
 // Face numbers are local to a grid. Never apply an old pick to a different subdivision.
@@ -223,8 +238,11 @@ $('#resetModel').onclick=()=>{
   update();store();$('#resetNote').hidden=false;
 };
 const more=$('#moreActions'),actions=$('#panelActions');
+const shareButton=$('#shareProject'),linkField=$('#projectLinkField'),projectLink=$('#projectLink');
+let sharing=false;
 function showActions(open,focus=false){
   actions.hidden=!open;
+  if(!open){linkField.hidden=true;projectLink.value=''}
   more.setAttribute('aria-expanded',String(open));
   if(focus)more.focus({preventScroll:true});
 }
@@ -408,7 +426,11 @@ tabs.forEach((t,i)=>{
   };
 });
 function revealAnchor(){
- const group=groups.findIndex(g=>'#'+g.id===location.hash);
+ if(location.hash==='#share'){
+  panel(true);showActions(true,true);return;
+ }
+ if(session.state==='error'){panel(true);return}
+ const group=groups.findIndex(g=>linkedCopy?g.id==='group-house':'#'+g.id===location.hash);
  if(group>=0){
   panel(true);switchTab(group,true);
   if(['#group-form','#group-space'].includes(location.hash))scrollPanel.scrollTop=0;
@@ -416,7 +438,13 @@ function revealAnchor(){
  }
  const target=location.hash==='#group-frame'?$('#structuralStage'):stages.find(d=>'#'+d.id===location.hash);if(target){panel(true);showSection(target);
   requestAnimationFrame(()=>target.scrollIntoView({block:'start'}))}}
-window.addEventListener('hashchange',revealAnchor);revealAnchor();
+window.addEventListener('hashchange',()=>{
+ // Pasting a different snapshot while already in the editor can be a
+ // same-document navigation. A fresh session resets undo and storage.
+ if(linkedCopy||isProjectLink(location.hash))location.reload();
+ else revealAnchor();
+});
+revealAnchor();
 for(const section of stages)section.addEventListener('toggle',()=>{
   if(!section.open||!section.getClientRects().length)return;
   // Reveal the expanded content with the smallest possible scroll.
@@ -1934,6 +1962,7 @@ function exportState(){
   renderExport();
   $('#hd6Room').disabled=pending;
   $('#openProjectFile').disabled=$('#saveProject').disabled=$('#loadProject').disabled=pending;
+  shareButton.disabled=pending||sharing;
   $('#rebuild').disabled=pending;
   for(const field of document.querySelectorAll('#accessoryControls input,#accessoryControls select,#profileComparison select'))field.disabled=pending;
   $('#boardPdf').disabled=$('#sheetsPdf').disabled=$('#saveModel').disabled=exporting||pending||pendingLayout();
@@ -1961,6 +1990,49 @@ $('#saveProject').onclick=()=>{
   const file=projectFile({c,active,material});
   download(new Blob([file],{type:'application/json'}),'gran-project.json');
 };
+function copyLabel(){
+  const note=$('#projectCopyNote');
+  note.hidden=!session.state;
+  if(!session.state)return;
+  note.querySelector('span').textContent=session.state==='error'?
+   tr('Ссылка не открылась. Показан пример без автосохранения.','Could not open this link. Showing a sample without autosave.'):
+   tr('Это копия. Сохраните изменения в файл через меню «Ещё».','This is a copy. Save changes to a file from More.');
+}
+projectLink.onclick=()=>projectLink.select();
+shareButton.onclick=async()=>{
+  if(pendingFrame()||sharing)return;
+  sharing=shareButton.disabled=true;
+  try{
+    const {url,file,reason}=await createProjectShare({c,active,material},location.href);
+    if(file){
+      download(new Blob([file],{type:'application/json'}),'gran-project-copy.json');
+      calculationNotice(()=>reason==='size'?
+       tr('Ссылка слишком длинная. Скачивается копия в JSON.','The link is too long. Downloading a JSON copy.'):
+       tr('Ссылка недоступна в этом браузере. Скачивается копия в JSON.','Links are unavailable in this browser. Downloading a JSON copy.'));
+      return;
+    }
+    try{
+      await navigator.clipboard.writeText(url);
+      calculationNotice(()=>tr('Ссылка на копию проекта скопирована.','Project copy link copied.'));
+    }catch{
+      // Some browsers deny clipboard access after async compression.
+      panel(true);showActions(true);
+      projectLink.value=url;linkField.hidden=false;
+      projectLink.focus();projectLink.select();
+    }
+  }catch{
+    calculationNotice(()=>tr('Ссылку создать не удалось. Выберите «Сохранить проект».','Could not create a link. Choose Save project.'));
+  }finally{
+    sharing=false;shareButton.disabled=pendingFrame();
+  }
+};
+function startProjectWorker(job,position,ready,fail){
+  const worker=job.worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
+  worker.onerror=worker.onmessageerror=fail;
+  job.timer=setTimeout(fail,120000);
+  worker.onmessage=({data})=>data?.frame?.strictPanels?ready(data.frame):fail();
+  worker.postMessage({position});
+}
 const fileInput=$('#projectFile');
 $('#loadProject').onclick=()=>fileInput.click();
 $('#openProjectFile').onclick=()=>{
@@ -1981,18 +2053,15 @@ fileInput.onchange=async()=>{
   };
   try{
     if(file.size>1024*1024)return fail();
-    const saved=readProject(await file.text());
+    const {project:saved,copy}=readProjectDocument(await file.text());
     if(positionWorker!==job)return;
     // Build the imported frame before replacing the current scene or its autosave.
-    const worker=job.worker=new Worker(new URL('./frame-worker.js',import.meta.url),{type:'module'});
-    worker.onerror=worker.onmessageerror=fail;
-    job.timer=setTimeout(fail,120000);
-    worker.onmessage=({data})=>{
+    startProjectWorker(job,saved.c,current=>{
       if(positionWorker!==job)return;
-      if(!data.frame?.strictPanels)return fail();
       cancelPosition();
       remember();
       navigation.cancel();stage?.exitInterior();
+      session.openFile(copy);copyLabel();
       ({c,active,material}=saved);
       spaceUI.startProject(tentActive()?'outside':'orbit');
       selectedRail=focusedLink=null;
@@ -2002,11 +2071,10 @@ fileInput.onchange=async()=>{
       $('#sizeError').hidden=true;
       $('#scrollPanel').scrollTop=0;
       valid=stamp();
-      sync();showFrame(data.frame);store();
-      if(data.frame.strictPanels.complete)calculationNotice(()=>tr('Проект открыт','Project opened'));
+      sync();showFrame(current);store();
+      if(current.strictPanels.complete)calculationNotice(()=>session.state?tr('Открыта копия проекта.','Project copy opened.'):tr('Проект открыт','Project opened'));
       else checkResult();
-    };
-    worker.postMessage({position:saved.c});
+    },fail);
   }catch{fail()}
 };
 $('#saveEdges').onclick = () => {
@@ -2242,7 +2310,7 @@ for (const [id, key, method, initial=false] of [
     try { const saved=localStorage.getItem(preference()); if(saved!==null)on=saved==='1'; } catch {}
   }
   restore();
-  if(id==='surfaceView'&&location.hash==='#group-'+tabs[activeTab].id.slice(4))on=tabs[activeTab].id==='tab-house';
+  if(id==='surfaceView'&&(linkedCopy||location.hash==='#group-'+tabs[activeTab].id.slice(4)))on=tabs[activeTab].id==='tab-house';
   if(id==='scaleView')refreshScale=()=>{restore();apply()};
   function apply() {
     stage?.[method](on);
@@ -2277,6 +2345,7 @@ function renderPortHint(){
   if(portTarget!=null)$('#portHint').textContent=tr('Нажмите грань купола ')+portTarget+tr(' в сцене. Esc отменяет выбор.');
 }
 function localizePanel(){
+  copyLabel();
   catalogue.label();
   walkLabels();
   structuralUI?.localize();
@@ -2307,4 +2376,8 @@ for(const button of document.querySelectorAll('[data-lang]'))button.onclick=()=>
   localizePanel();
 };
 localizePanel();
-syncWaterView();update();
+syncWaterView();
+if(sharedFrame){
+  showFrame(sharedFrame);sharedFrame=null;
+  exportState();checkResult();
+}else update();

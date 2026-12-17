@@ -52,6 +52,7 @@ export function viewpoints(plan,layers){
  if(divider)views.partition=jointView(divider);
  if(layers.sleep.userData.fromBed)views.pillow=layers.sleep.userData.fromBed;
  const wet=layers.bath.userData;
+ if(wet.wcView)views.wc=wet.wcView;
  if(wet.showerView){
   const {eye,target}=wet.showerView;
   views.shower=c.services?.showerView??{eye:[eye[0]-c.sign*.115,1.51,eye[2]+.11],target:[target[0],1.22,target[2]],fov:89};
@@ -333,12 +334,13 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
   const d=world(pose.target).sub(eye.position).normalize();
   pan=Math.atan2(d.x,-d.z);tilt=Math.asin(d.y);fov=pose.fov;framed=pose.aspect??1;
  }
- let parts=Array(21).fill(0),slot=0;
+ let parts=Array(23).fill(0),slot=0;
  function adjust(animate=true){
   cancelAnimationFrame(animation);
   const desired=[+!!state.kitchen,state.slide??0,+!!state.door,+!!state.pantry,+!!state.fridge,+!!state.drawer,+!!state.project,+!!state.tray,+!!state.chairs,+!!state.mirror,+!!state.tent];
   if(state.lift)slot=state.lift;
   desired.push(+!!state.lift,+!!state.shade,+!!state.partition,+!!state.overhead,+!!state.chest,+!!state.table,state.laundry??0,state.utility??0,+!!state.cassette,+!!state.saunaClosed);
+  desired.push(+!!state.wc,+!!state.shower);
   const previous=parts,begin=performance.now();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shield=previous[6]&&(desired[0]||desired[4])||(previous[0]||previous[4])&&desired[6];
@@ -353,7 +355,7 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
   if(mirror)mirror.visible=state.camera==='bath'||state.camera!=='orbit'&&state.camera!=='living'&&!!state.door;
   // A closed wet room is completely lined. Avoid submitting an entire
   // second home (including its joinery) for a small bathroom reflection.
-  const isolated=state.camera==='bath'&&!state.door&&state.area!=='laundry';
+  const isolated=state.camera==='bath'&&!c.familyBath&&!state.door&&state.area!=='laundry';
   for(const [name,layer] of Object.entries(layers)){
    if(name==='bath'||name==='guest')continue;
    layer.visible=(!isolated||name==='bays'||name==='services')&&!(state.camera==='orbit'&&state.lower&&
@@ -406,7 +408,10 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
    if(layers.pantry)openPantry(layers.pantry,service);
    if(layers.cassette)setHeatCassette(layers.cassette,parts[19]);
    sauna?.set(1-parts[20],state.camera==='orbit');
-   for(const o of leaves)o.position.x=door*o.userData.slideX;
+   for(const o of leaves){
+    const {bathDoor,slideX}=o.userData;
+    o.position.x=(bathDoor==='wc'?parts[21]:bathDoor==='shower'?parts[22]:door)*slideX;
+   }
    light.fittings(open,slide,k===1);
    if(mounted&&(k===1||previous[10]!==desired[10]||previous[20]!==desired[20]))stage.r.shadowMap.needsUpdate=true;
    invalid=true;draw();

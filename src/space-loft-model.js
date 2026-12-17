@@ -27,6 +27,13 @@ export function loftFrame(loft,modern){
   part('stem',steel,x,(hi+lo)/2,z,w,h,d-.012,0,0,0,'metal');
   for(const s of [-1,1])part('stem',wood,x,(hi+lo)/2,z+s*(d/2-.003),w,h-.014,.006);
  }
+ // The window bench runs all the way to the shell. Tie the projecting
+ // end back to the existing wall post, above the seated clearance.
+ for(const {from:[x,y,z],to:[u,v,w],width} of loft.extension?.braces??[]){
+  const dx=u-x,dy=v-y,dz=w-z,length=Math.hypot(dx,dy,dz);
+  part('stem',steel,(x+u)/2,(y+v)/2,(z+w)/2,width,length,width,
+   Math.atan2(Math.hypot(dx,dz),dy),Math.atan2(dx,dz),0,'metal');
+ }
  return build();
 }
 

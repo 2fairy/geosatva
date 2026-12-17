@@ -49,15 +49,19 @@ export function canOccupy(plan,X,Z,state={}){
   if(state.saunaMoving&&saunaSweep(c.sauna,x,z,radius))return false;
   if(c.items?.some(q=>!q.low&&activityTouch(q,x,z,radius,state.saunaClosed||state.saunaMoving?0:1)))return false;
   if(c.activity)return true;
+  const bath=c.familyBath;
   for(const box of c.occupied){
-   if(box===c.bathBox&&state.door)continue;
+   if(box===c.bathBox&&(state.door||bath)||bath?.wings.some(q=>q.box===box))continue;
 
    const room=c.services?.rooms?.find(q=>q.box===box);
    if(room?room.blocks.some(o=>touching(x,z,o)):touching(x,z,box))return false;
   }
   if(c.tea&&touching(x,z,c.tea.box))return false;
   if(state.chairs&&c.chairs?.some(q=>touching(x,z,q.open.box)))return false;
-  if(state.door&&wetBlocks(c).some(q=>touching(x,z,q)))return false;
+  if(bath){
+   if(bath.blocks.some(q=>touching(x,z,q))||
+     bath.doors.some(q=>!state[q.key]&&touching(x,z,q.box)))return false;
+  }else if(state.door&&wetBlocks(c).some(q=>touching(x,z,q)))return false;
   if(c.podium&&(state.table||state.folding)&&touching(x,z,c.podium.sweep))return false;
   if(!c.classic&&!c.podium&&state.drawer&&!state.night&&touching(x,z,sofaBox(c.sofa,-c.sofa.width/2,c.sofa.width/2,-.295,0)))return false;
   if(state.tray&&c.wardrobe?.pose){
@@ -120,7 +124,12 @@ export function spaceHome(stage,plan,state={},options={}){
   targets.push({key,box:new T.Box3(new T.Vector3(l,bottom,a),new T.Vector3(r,top,b)),on,off});
  }
  action('kitchen',c.kitchen,.16,2.1,['Открыть кухню','Open kitchen'],['Скрыть кухню','Hide kitchen']);
- action('door',mirror(c.sign,[c.jamb,c.jamb+c.door,c.z-.065,c.z]),.02,2,
+ if(c.familyBath)for(const d of c.familyBath.doors){
+  const wc=d.key==='wc';
+  action(d.key,d.box,.025,d.top,wc?['Открыть туалет','Open WC']:['Открыть душ','Open shower'],
+   wc?['Закрыть туалет','Close WC']:['Закрыть душ','Close shower']);
+  targets.at(-1).cabin=d;
+ }else action('door',mirror(c.sign,[c.jamb,c.jamb+c.door,c.z-.065,c.z]),.02,2,
   ['Открыть санузел','Open bathroom'],['Закрыть санузел','Close bathroom']);
  if(c.tech)action('pantry',c.tech,.16,2.1,['Открыть техшкаф','Open service cabinet'],['Закрыть техшкаф','Close service cabinet']);
  const w=c.wardrobe;
@@ -200,7 +209,7 @@ export function spaceHome(stage,plan,state={},options={}){
   if(layers.cinema)setCinema(layers.cinema,+!!state.project);
   light.intensity=state.project?.37:3.8;
   if(layers.pantry)openPantry(layers.pantry,+!!state.pantry);
-  for(const o of leaves)o.position.x=state.door?o.userData.slideX:0;
+  for(const o of leaves)o.position.x=state[o.userData.bathDoor??'door']?o.userData.slideX:0;
   setSofa(layers,state);
   if(c.podium)setTable(layers.living,+!!state.table);
   if(layers.cassette)setHeatCassette(layers.cassette,+!!state.cassette);
@@ -258,8 +267,13 @@ export function spaceHome(stage,plan,state={},options={}){
     else if(q.room){
      const [l,r,a,b]=q.room.box;
      if(p.x<l-.08||p.x>r+.08||p.z<a||p.z>b+.08)continue;
+    }else if(q.cabin){
+     if(p.z>c.z||state[q.key]&&touching(p.x,p.z,q.cabin.box))continue;
+     const [l,h]=c.familyBath.hall;
+     if(q.cabin.side>0?p.x<l:p.x>h)continue;
     }else if(q.key==='mirror'){
-     if(p.z>=c.z||!state.door)continue;
+     if(p.z>=c.z||!c.familyBath&&!state.door)continue;
+     if(c.familyBath&&(p.x<c.familyBath.hall[0]||p.x>c.familyBath.hall[1]))continue;
     }else if(q.key!=='door'&&p.z<c.z)continue;
     if(q.unfolded&&!state.table||q.key==='pantry'&&state.cassette)continue;
     if(q.key==='tray'&&state.slide!==-1)continue;

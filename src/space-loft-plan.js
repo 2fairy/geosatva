@@ -2,6 +2,7 @@ import {area,cutBox,spanAt} from './space-contours.js';
 import {floorSweep} from './space-circulation.js';
 import {mirror,overlaps,deckTop,soffit} from './space-zones.js';
 import {hammockPlan} from './space-hammock-plan.js';
+import {familyLoft} from './space-loft-family.js';
 
 const size=([l,r,a,b])=>(r-l)*(b-a);
 const within=(ring,box)=>area(cutBox(ring,box))>=size(box)-1e-7;
@@ -10,11 +11,11 @@ const pad=([l,r,a,b],d)=>[l-d,r+d,a-d,b+d];
 // Keep the full roof of the wet and service bays. Only take back the free
 // front edge. The 160 mm includes the moving bed screen and the deck rail.
 // The shaft deduction still belongs to accountFlue, after glazing selection.
-function plateFit(plan,c){
+function plateFit(plan,c,extension){
  if(!c?.upper)return null;
  const {bands}=plan,{bed,landing,deckBox,deck}=c;
  const beds=[bed,...c.extraBeds??[]];
- const front=Math.min(deckBox[3],Math.max(
+ const front=extension?.front??Math.min(deckBox[3],Math.max(
   landing[3]+.16,c.kitchen[3]+.12,...beds.map(b=>b[3]+.16),
   (c.cinema?.projector?.[2]??-Infinity)+.133,
   (c.services?.panel?.box[3]??-Infinity)+.10,(c.flue?.hole?.[3]??-Infinity)+.12
@@ -44,7 +45,7 @@ function floorAreas(plan,c,fit,loft){
 }
 
 export function loftFit(plan,c=plan.best){
- const fit=plateFit(plan,c);
+ const fit=plateFit(plan,c,c?.loft?.extension);
  return fit&&floorAreas(plan,c,fit,c.loft);
 }
 
@@ -68,12 +69,20 @@ function reservations(plan,c){
 export function loftPlan(plan,c=plan.best){
  const fit=plateFit(plan,c);
  if(!fit)return null;
+ if(plan.familyDuo&&plan.settings.railMode==='net'){
+  const rear=loftFramePlan(plan,c,fit,true);
+  const frame=familyLoft(plan,c,rear,reservations(plan,c));
+  if(frame){
+   frame.fit=floorAreas(plan,c,plateFit(plan,c,frame.extension),frame);
+   if(frame.fit.hammock)return frame;
+  }
+ }
  const frame=loftFramePlan(plan,c,fit);
  frame.fit=floorAreas(plan,c,fit,frame);
  return frame;
 }
 
-function loftFramePlan(plan,c,fit){
+function loftFramePlan(plan,c,fit,outerFirst=false){
  const front=fit.deckBox[3],core=c.bath[3],projection=Math.max(0,front-core);
  const base={fit,trim:c.deckBox[3]-front,projection,posts:[],beams:[],walk:c.walk,
   footprint:0,overhang:projection,span:null};
@@ -107,7 +116,7 @@ function loftFramePlan(plan,c,fit){
   const wall=Math.min(limit,axis===1?wet[1]:-wet[0]);
   // A cut edge can leave a narrow strip beyond the service cabinet.
   // The last position still keeps the complete shoe 14 mm inside.
-  for(const inset of [.132,.083,.194,.257,.056]){
+  for(const inset of outerFirst?[.056,.083,.132,.194,.257]:[.132,.083,.194,.257,.056]){
    const x=wall-inset;
    if(x-half<end+.004||x<limit-.35)continue;
    const outer=pad([axis*x,axis*x,z,z],half);

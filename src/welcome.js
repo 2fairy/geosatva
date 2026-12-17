@@ -1,319 +1,193 @@
-import {draftKey,saveIntent} from './project-intent.js';
-import {houses,interiors,exampleLink,fitLink,canOfferFit,filtersFor,chaptersFor,otherView} from './showcase.js';
+import {draftKey} from './project-intent.js';
+import {interiors} from './showcase.js';
+import {houseStories,rooms,storyHome,storyPath} from './house-stories.js';
+import {mountOffer} from './site-offer.js';
 
 const one=selector=>document.querySelector(selector);
-const dialog=one('#story'),photo=one('.shot'),language=one('#language');
-const example=one('#example'),place=one('#place');
-const version=new URL(import.meta.url).search;
-const source=(item,suffix='')=>'./assets/stories/'+item.id+suffix+'.jpg'+version;
-const retryURL=url=>url+(url.includes('?')?'&':'?')+'retry=1';
-const swap=one('.other-view');
-let english=false,hasProject=false,parts,cover,current,list,shown,model=false;
-const tr=(a,b)=>english?b:a;
-try{english=localStorage.getItem('gran-language')==='en'}catch{}
-
-for(const node of document.querySelectorAll('[data-en]'))node.dataset.ru=node.textContent;
-for(const node of document.querySelectorAll('[data-label]'))node.dataset.ruLabel=node.getAttribute('aria-label');
+const all=selector=>[...document.querySelectorAll(selector)];
+const language=one('#language'),version=new URL(import.meta.url).search;
+const original=new Map(all('[data-en]').map(n=>[n,n.textContent]));
+const labels=new Map(all('[data-label]').map(n=>[n,n.getAttribute('aria-label')]));
+const url=()=>new URL(location.href);
+const legacy=url().searchParams.get('story');
+// Old shared URLs open the house and selected view. The photo viewer was retired.
+if(storyHome(legacy))location.replace('./projects/'+storyPath(legacy));
+function readLanguage(){
+ try{
+  if(localStorage.getItem('geosatva-landing-language')==='es')return 'es';
+  if(localStorage.getItem('gran-language')==='en')return 'en';
+ }catch{}
+ return 'ru';
+}
+let lang=readLanguage();
+const tr=(a,b,c)=>lang==='en'?b:lang==='es'?c:a;
+const offer=mountOffer(lang);
 function ownProject(){
+ let parts=0;
  try{
   const c=JSON.parse(localStorage.getItem(draftKey))?.c;
-  parts=Array.isArray(c?.nodes)?c.nodes.length:0;
-  hasProject=parts>0;
-  cover=c?.space?.cover??'panels';
- }catch{hasProject=false}
+  if(Array.isArray(c?.nodes))parts=c.nodes.length;
+ }catch{}
  const browse=one('#interiors .section-head a');
- const unsupported=hasProject&&parts>2;
- browse.querySelector('span').textContent=unsupported?tr('Готовые проекты','Project gallery'):
-  hasProject?tr('В мой купол','Fit to my dome'):tr('Подобрать интерьер','Browse interiors');
- browse.href=unsupported?'./editor.html?catalogue=project#group-form':'./editor.html?catalogue=interior#group-space';
- const label=one('#enter span');
- label.textContent=hasProject?tr('Продолжить проект','Continue project'):tr('Открыть редактор','Open editor');
+ browse.querySelector('span').textContent=parts>2?tr('Готовые проекты','Project gallery','Proyectos'):
+  parts?tr('В мой купол','Fit to my dome','En mi cúpula'):tr('Подобрать интерьер','Browse interiors','Elegir interior');
+ browse.href=parts>2?'./editor.html?catalogue=project#group-form':'./editor.html?catalogue=interior#group-space';
+ one('#enter span').textContent=parts?tr('Продолжить проект','Continue project','Continuar proyecto'):
+  tr('Открыть редактор','Open editor','Abrir editor');
 }
-function makeGallery(group,selector,parameter){
- const section=one(selector),target=section.querySelector('.spread');
- const bar=section.querySelector('.filters'),filters=filtersFor(group);
- const choices=new Map(),cards=new Map();
- let selected,items;
- const headings=new Map();
- for(const key of Object.keys(filters)){
-  const button=document.createElement('button');
-  button.type='button';
-  button.dataset.filter=key;
-  button.setAttribute('aria-controls',target.id);
-  button.onclick=()=>{
-   if(selected===key)return;
-   const url=new URL(location.href);
-   if(key==='all')url.searchParams.delete(parameter);
-   else url.searchParams.set(parameter,key);
-   url.hash=selector;
-   history.replaceState(history.state,'',url);
-   render();
-  };
-  bar.append(button);
-  choices.set(key,button);
- }
- const count=document.createElement('span');
- count.className='count';
- count.setAttribute('role','status');
- bar.append(count);
 
- function makeCard(item){
-  const card=document.createElement('a');
-  card.href='./projects/'+item.id+'/';
-  card.dataset.story=item.id;
-  card.innerHTML='<span class="frame"><img alt="" width="720" height="480"></span>'+
-   '<span class="caption"><strong></strong><small></small></span>';
-  const img=card.querySelector('img');
-  img.loading='lazy';
-  img.decoding='async';
-  img.onerror=()=>{
-   img.onerror=null;
-   img.src=retryURL(source(item,'-s'));
-  };
-  img.src=source(item,'-s');
-  cards.set(item,card);
-  return card;
- }
-
- function render(){
-  const requested=new URL(location.href).searchParams.get(parameter);
-  const key=choices.has(requested)?requested:'all';
-  for(const [id,button] of choices){
-   button.textContent=tr(...filters[id]);
-   button.setAttribute('aria-pressed',String(key===id));
-  }
-  if(key!==selected){
-   selected=key;
-   items=key==='all'?group:group.filter(item=>item.kind===key);
-   const nodes=[];
-   headings.clear();
-   const chapters=key==='all'?chaptersFor(group):[{items}];
-   for(const chapter of chapters){
-    if(chapter.title){
-     const h=document.createElement('h3');
-     headings.set(h,chapter.title);
-     nodes.push(h);
-    }
-    for(const item of chapter.items)nodes.push(cards.get(item)??makeCard(item));
-   }
-   target.replaceChildren(...nodes);
-  }
-  for(const [h,title] of headings)h.textContent=tr(...title);
-  count.textContent=items.length+tr(' из ',' of ')+group.length;
-  for(const item of items){
-   const card=cards.get(item);
-   card.querySelector('strong').textContent=tr(...item.title);
-   card.querySelector('small').textContent=facts(item);
-  }
- }
- return Object.assign(render,{selection:()=>items});
+const menu=one('#sections-toggle'),sections=one('#sections');
+function showMenu(open){
+ menu.setAttribute('aria-expanded',String(open));
+ sections.classList.toggle('open',open);
 }
-const modeButtons=one('.drawing-mode').querySelectorAll('button');
-modeButtons.forEach((choice,index)=>{
+menu.onclick=()=>showMenu(!sections.classList.contains('open'));
+sections.onclick=()=>showMenu(false);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&sections.classList.contains('open')){showMenu(false);menu.focus()}
+});
+function closeOutside(e){
+ if(!sections.contains(e.target)&&!menu.contains(e.target))showMenu(false);
+}
+document.addEventListener('pointerdown',closeOutside);
+document.addEventListener('focusin',closeOutside);
+
+const modelViews=all('.drawing-mode button');
+modelViews.forEach((choice,index)=>{
  choice.onclick=()=>{
   one('.selection').classList.toggle('show-sections',index===1);
-  modeButtons.forEach(button=>button.setAttribute('aria-pressed',String(choice===button)));
+  modelViews.forEach(button=>button.setAttribute('aria-pressed',String(choice===button)));
  };
 });
-// A still photograph has a single grazing reflection. Only update the
-// photograph under the pointer. Touch, keyboard and reduced motion stay still.
-const paperMotion=matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
-one('main').addEventListener('pointermove',event=>{
- if(!paperMotion.matches)return;
+const homes=one('#house-cards'),expandHomes=one('#all-houses');
+const moreHomes=new Map();
+for(const home of houseStories.slice(6)){
+ const card=document.createElement('a');
+ card.href='./projects/'+storyPath(home.id);
+ card.className='specimen';card.dataset.home=home.id;
+ card.innerHTML='<span class="engraving"></span><span class="caption"><strong></strong><small></small></span>';
+ for(const suffix of ['','-cut']){
+  const img=document.createElement('img');
+  img.width=img.height=800;img.alt='';img.loading='lazy';img.decoding='async';
+  img.src='./assets/plates/ink-'+home.id+suffix+'.svg'+version;
+  card.firstElementChild.append(img);
+ }
+ moreHomes.set(home,card);card.hidden=true;homes.append(card);
+}
+function setParam(key,value){
+ const target=url();
+ if(value)target.searchParams.set(key,value);
+ else target.searchParams.delete(key);
+ history.replaceState(history.state,'',target);
+}
+function showHomes(){
+ const filters=url().searchParams,key=filters.get('forms');
+ const filtered=['joined','light','single'].includes(key);
+ const allHomes=key==='all'||filtered;
+ for(const home of houseStories){
+  const card=moreHomes.get(home)??one('[data-home="'+home.id+'"]');
+  card.hidden=filtered?key!==home.kind:!allHomes&&moreHomes.has(home);
+  if(moreHomes.has(home)){
+   card.querySelector('strong').textContent=tr(...home.title);
+   card.querySelector('small').textContent=home.code+(home.detail?' · '+tr(...home.detail):'');
+  }
+ }
+ expandHomes.setAttribute('aria-expanded',String(allHomes));
+ expandHomes.textContent=allHomes&&!filtered?tr('Свернуть','Show fewer','Ver menos'):tr('Все дома','All designs','Todas las casas');
+ expandHomes.onclick=()=>{
+  const collapse=allHomes&&!filtered;
+  setParam('forms',collapse?'':'all');
+  showHomes();
+  if(collapse||filtered)one('#houses').scrollIntoView();
+  else moreHomes.values().next().value.focus({preventScroll:true});
+ };
+}
+
+const container=one('#room-cards'),roomBar=one('#interiors .filters'),moreRooms=one('#all-rooms');
+const kinds={all:['Все','All','Todo'],home:['Дом','Home','Casa'],studio:['Работа','Work','Trabajo'],
+ wellness:['Йога и спа','Yoga & spa','Yoga y spa'],garden:['Сады','Gardens','Jardines']};
+const filters=new Map();
+for(const key of Object.keys(kinds)){
+ const control=document.createElement('button');
+ control.type='button';
+ control.dataset.filter=key;
+ control.setAttribute('aria-controls',container.id);
+ control.onclick=()=>{
+  setParam('rooms',key==='all'?'':key);
+  setParam('more','');
+  showRooms();
+ };
+ roomBar.append(control);filters.set(key,control);
+}
+const openingRooms=['blue','water','yoga','music','library','plants'];
+const cards=new Map();
+function makeCard(item){
+ const card=document.createElement('a');
+ card.href='./projects/'+storyPath(item.id);
+ card.dataset.story=item.id;
+ card.innerHTML='<span class="frame"><img alt="" width="720" height="480" loading="lazy" decoding="async"></span>'+
+  '<span class="caption"><strong></strong></span>';
+ const img=card.querySelector('img');
+ img.onerror=()=>{img.onerror=null;img.src+=(version?'&':'?')+'retry=1'};
+ img.src='./assets/stories/'+item.id+'-s.jpg'+version;
+ cards.set(item,card);
+ return card;
+}
+function showRooms(){
+ const params=url().searchParams;
+ const key=filters.has(params.get('rooms'))?params.get('rooms'):'all';
+ const expanded=params.get('more')==='rooms';
+ for(const [id,button] of filters){
+  button.textContent=tr(...kinds[id]);
+  button.setAttribute('aria-pressed',String(key===id));
+ }
+ const choices=key==='all'?[...openingRooms.map(id=>interiors.find(item=>item.id===id)),...interiors.filter(item=>!openingRooms.includes(item.id))]:
+  interiors.filter(item=>item.kind===key);
+ const shown=expanded?choices:choices.slice(0,6);
+ container.replaceChildren(...shown.map(item=>{
+  const card=cards.get(item)??makeCard(item);
+  card.querySelector('strong').textContent=tr(...rooms[item.id]);
+  return card;
+ }));
+ moreRooms.hidden=choices.length<=6;
+ moreRooms.setAttribute('aria-expanded',String(expanded));
+ moreRooms.textContent=expanded?tr('Свернуть','Show fewer','Ver menos'):tr('Все варианты','All options','Ver todo');
+ moreRooms.onclick=()=>{
+  setParam('more',expanded?'':'rooms');
+  showRooms();
+  if(expanded)one('#interiors').scrollIntoView();
+  else container.children[6]?.focus({preventScroll:true});
+ };
+}
+const motion=matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
+container.addEventListener('pointermove',event=>{
+ if(!motion.matches)return;
  const frame=event.target.closest('.frame');
  if(!frame)return;
  const box=frame.getBoundingClientRect();
  frame.style.setProperty('--glint',Math.round(100*(event.clientX-box.x)/box.width)+'%');
 });
 
-const drawForms=makeGallery(houses,'#houses','forms');
-const drawRooms=makeGallery(interiors,'#interiors','rooms');
-const facts=item=>item.code+(item.code.includes('×')?tr(' м',' m'):'')+' · '+tr(...item.detail);
-
-function storyURL(item,view,share=false){
- const url=new URL(location.href);
- if(share)url.search='';
- if(item){
-  url.searchParams.set('story',item.id);
-  if(view)url.searchParams.set('view','model');
-  else url.searchParams.delete('view');
-  url.hash=interiors.includes(item)?'#interiors':'#houses';
- }else{
-  url.searchParams.delete('story');
-  url.searchParams.delete('view');
- }
- return url;
-}
-function restoreStory(){
- const params=new URL(location.href).searchParams;
- const item=[...houses,...interiors].find(it=>it.id===params.get('story'));
- if(!item){
-  if(dialog.open)dialog.close();
-  return;
- }
- const inside=interiors.includes(item);
- list=(inside?drawRooms:drawForms).selection();
- if(!list.includes(item))list=inside?interiors:houses;
- current=list.indexOf(item);
- model=params.get('view')==='model';
- present(item);
- if(!dialog.open)dialog.showModal();
-}
-window.addEventListener('popstate',()=>{drawForms();drawRooms();restoreStory()});
-
 function translate(){
- document.documentElement.lang=english?'en':'ru';
- document.title=tr('GeoSatva — конструктор купольных домов','GeoSatva — 3D dome home designer');
- language.textContent=tr('EN','RU');
- language.lang=tr('en','ru');
- language.setAttribute('aria-label',tr('English','Русский'));
- for(const node of document.querySelectorAll('[data-en]'))node.textContent=tr(node.dataset.ru,node.dataset.en);
- for(const node of document.querySelectorAll('[data-label]'))node.setAttribute('aria-label',tr(node.dataset.ruLabel,node.dataset.label));
- ownProject();
- drawForms();
- drawRooms();
+ document.documentElement.lang=lang;
+ document.title=tr('Геосатва — купольные дома и домокомплекты','GeoSatva — Dome homes and kits','GeoSatva — Casas geodésicas y kits');
+ language.value=lang;
+ for(const [node,ru] of original)node.textContent=tr(ru,node.dataset.en,node.dataset.es);
+ for(const [node,ru] of labels)node.setAttribute('aria-label',tr(ru,node.dataset.label,node.dataset.labelEs??node.dataset.label));
+ ownProject();showHomes();showRooms();offer.setLanguage(lang);
 }
-language.onclick=()=>{
- english=!english;
- try{localStorage.setItem('gran-language',english?'en':'ru')}catch{}
+language.onchange=()=>{
+ lang=language.value;
+ try{
+  if(lang==='es')localStorage.setItem('geosatva-landing-language','es');
+  else localStorage.removeItem('geosatva-landing-language');
+  // Project sheets and the editor support Russian and English.
+  localStorage.setItem('gran-language',lang==='ru'?'ru':'en');
+ }catch{}
  translate();
 };
-swap.onclick=()=>present(otherView(shown));
-function present(item=shown){
- shown=item;
- const inside=interiors.includes(item);
- swap.hidden=!otherView(item);
- swap.querySelector('span').textContent=inside?tr('Вид снаружи','See outside'):tr('Заглянуть внутрь','See inside');
- one('#story-title').textContent=tr(...item.title);
- one('.story-info p').textContent=tr(...item.caption);
- example.href=exampleLink(item,inside);
- const fitting=inside&&hasProject&&canOfferFit(item,parts,cover);
- example.textContent=hasProject?tr('Открыть пример','View example'):tr('Начать проект','Start a project');
- example.classList.toggle('primary',!fitting);
- place.hidden=!fitting;
- if(fitting)place.href=fitLink(item);
- else place.removeAttribute('href');
- showPlate();
-}
-let revision=0,loadingTimer;
-const retryShot=one('.retry-shot'),loadingShot=one('.shot-loading');
-retryShot.onclick=()=>{
- one('.scene-switch [aria-pressed=true]').focus({preventScroll:true});
- showPlate();
-};
-function resetShot(){
- clearTimeout(loadingTimer);
- retryShot.hidden=loadingShot.hidden=true;
-}
-async function showPlate(){
- const item=shown,id=++revision;
- shareResult.hidden=true;
- if(dialog.open)history.replaceState(history.state,'',storyURL(item,model));
- for(const btn of dialog.querySelectorAll('[data-plate]')){
-  btn.setAttribute('aria-pressed',String((btn.dataset.plate==='model')===model));
- }
- const url=source(item,model?'-model':'');
- one('.project-facts').textContent=facts(item)+' · '+(model?tr('Кадр редактора','Editor view'):tr('Визуализация ИИ','AI visualisation'));
- photo.alt=tr(...item.title)+' · '+(model?tr('Кадр редактора','Editor view'):tr('Визуализация','Visualisation'));
- resetShot();
- photo.setAttribute('aria-busy','true');
- photo.hidden=model;
- if(model)photo.removeAttribute('src');
- else photo.src=source(item,'-s');
- loadingTimer=setTimeout(()=>loadingShot.hidden=false,450);
- // A project preview can show another camera. Retry the requested shot
- // once with a fresh URL, and never label a substitute as an editor view.
- for(const path of [url,retryURL(url)]){
-  if(id!==revision)return;
-  const full=new Image();
-  full.src=path;
-  try{
-   await full.decode();
-  }catch{
-   if(id!==revision)return;
-   if(path===url){
-    await new Promise(resolve=>setTimeout(resolve,300));
-    continue;
-   }
-   resetShot();
-   retryShot.hidden=false;
-   photo.setAttribute('aria-busy','false');
-   return;
-  }
-  if(id!==revision)return;
-  resetShot();
-  photo.src=path;
-  photo.hidden=false;
-  photo.setAttribute('aria-busy','false');
-  return;
- }
-}
-function handoff(event,action){
- if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
- try{saveIntent(sessionStorage,event.currentTarget.href,action)}catch{}
-}
-example.onclick=e=>{if(!hasProject)handoff(e,'create')};
-place.onclick=e=>handoff(e,'fit');
-function step(n){
- current=(current+n+list.length)%list.length;
- present(list[current]);
-}
-dialog.querySelectorAll('[data-plate]').forEach(button=>{
- button.onclick=()=>{
-  const requested=button.dataset.plate==='model';
-  if(requested!==model){model=requested;showPlate()}
- };
-});
-one('.previous').onclick=()=>step(-1);
-one('.next').onclick=()=>step(1);
-one('.dismiss').onclick=()=>dialog.close();
-dialog.onkeydown=e=>{
- if(e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
- e.preventDefault();step(e.key==='ArrowRight'?1:-1);
-};
-let outside=false;
-dialog.onpointerdown=e=>{outside=e.target===dialog};
-dialog.onclick=e=>{if(e.target===dialog&&outside)dialog.close()};
-dialog.onclose=()=>{
- if(dialog.open)return;
- ++revision;resetShot();photo.removeAttribute('src');photo.alt='';
- if(!new URL(location.href).searchParams.has('story'))return;
- if(history.state?.gallery)history.back();
- else{
-  // A shared link has no underlying gallery history entry.
-  history.replaceState(history.state,'',storyURL());
-  const sourceCard=one('[data-story="'+shown.id+'"]');
-  sourceCard?.focus({preventScroll:true});
-  sourceCard?.scrollIntoView({block:'center',behavior:'instant'});
- }
-};
-const shareResult=one('.share-result');
-let shareTimer;
-one('.copy-link').onclick=async()=>{
- const url=storyURL(shown,model,true).href,id=revision;
- clearTimeout(shareTimer);
- try{
-  await navigator.clipboard.writeText(url);
-  if(id!==revision)return;
-  shareResult.textContent=tr('Ссылка скопирована','Link copied');
-  shareResult.hidden=false;
-  shareTimer=setTimeout(()=>shareResult.hidden=true,2400);
- }catch{
-  if(id!==revision)return;
-  const input=document.createElement('input');
-  input.readOnly=true;
-  input.setAttribute('aria-label',tr('Ссылка на проект','Project link'));
-  input.value=url;
-  shareResult.replaceChildren(input);shareResult.hidden=false;
-  input.select();
- }
-};
 window.addEventListener('pageshow',e=>{
- if(e.persisted){
-  try{english=localStorage.getItem('gran-language')==='en'}catch{}
-  translate();
-  if(dialog.open)present();
- }
+ if(e.persisted){lang=readLanguage();translate()}
 });
+window.addEventListener('popstate',()=>{showHomes();showRooms()});
 translate();
-restoreStory();

@@ -21,7 +21,12 @@ function translate(){
  lang.textContent=tr('EN','RU');
  lang.lang=tr('en','ru');
  lang.setAttribute('aria-label',tr('English','Русский'));
- document.title='GeoSatva · '+one('#project-title').textContent;
+ for(const img of all('[data-alt]')){
+  img.dataset.ruAlt??=img.alt;
+  img.alt=tr(img.dataset.ruAlt,img.dataset.alt);
+ }
+ const choice=one('.room-links [aria-current]');
+ document.title='GeoSatva · '+one('#project-title').textContent+(choice?' · '+choice.textContent:'');
  for(const {input} of rows){
   const n=readRate(input.value);
   if(!Number.isNaN(n))input.value=decimal(n);
@@ -33,6 +38,17 @@ lang.onclick=()=>{
  try{localStorage.setItem('gran-language',english?'en':'ru')}catch{}
  translate();
 };
+
+// Connect the uncaptioned photographs to the same choices in the room list.
+// Native links retain back/forward history and work without scripts.
+for(const photo of all('a.opening-image')){
+ const room=all('.room-links a').find(link=>link.href===photo.href);
+ if(!room)continue;
+ for(const [from,to] of [[photo,room],[room,photo]]){
+  const sync=()=>to.classList.toggle('related',from.matches(':hover,:focus-visible'));
+  for(const name of ['pointerenter','pointerleave','focus','blur'])from.addEventListener(name,sync);
+ }
+}
 
 // A direct visit is a preview. Forward an editable draft only on an
 // intentional click, using the editor's one-use handoff.
@@ -61,15 +77,12 @@ window.addEventListener('storage',e=>{
 });
 
 const drawing=one('[data-switcher]');
-const motion=matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
 const view=one('.spec-view');
 const layers=all('[data-layer-view]',view),choices=all('[data-choice]',drawing);
-let selected='shell';
-function showLayer(key,preview=false){
+function showLayer(key){
  for(const figure of layers)figure.hidden=figure.dataset.layerView!==key;
  one('[data-air-note]').hidden=key!=='air';
  for(const button of choices)button.setAttribute('aria-pressed',String(key===button.dataset.choice));
- if(!preview)selected=key;
 }
 for(const btn of choices)btn.onclick=()=>showLayer(btn.dataset.choice);
 
@@ -94,27 +107,34 @@ for(const button of systems)button.onclick=()=>{
 };
 readSheet();
 window.addEventListener('popstate',readSheet);
-view.onpointerenter=e=>{
- if(motion.matches&&e.pointerType==='mouse'&&selected==='shell')showLayer('cut',true);
+
+const share=one('#copy-project'),shareStatus=one('.share-status');
+const shareInput=one('.share-project input');
+let shareTimer;
+share.onclick=async()=>{
+ const url=new URL(info.path,location.href);
+ clearTimeout(shareTimer);
+ shareInput.hidden=true;
+ shareStatus.textContent='';
+ try{
+  await navigator.clipboard.writeText(url.href);
+  shareStatus.textContent=tr('Ссылка скопирована','Link copied');
+  shareTimer=setTimeout(()=>shareStatus.textContent='',2600);
+ }catch{
+  shareInput.value=url.href;
+  shareInput.hidden=false;
+  shareInput.focus();
+  shareInput.select();
+ }
 };
-view.onpointerleave=()=>showLayer(selected);
-view.onpointercancel=()=>showLayer(selected);
 
-for(const node of all('.frame')){
- node.onpointermove=e=>{
-  if(!motion.matches||e.pointerType!=='mouse')return;
-  const box=node.getBoundingClientRect();
-  node.style.setProperty('--glint',Math.round((e.clientX-box.x)/box.width*100)+'%');
- };
-}
-
-// Only the requested plate can be retried. Never replace a measured 3D
-// view with a similar-looking illustration when a CDN request fails.
+// On a failed request retry only the same view at its published URL.
 function enableRetry(img){
  let attempts=0;
  function recover(){
   if(!img.isConnected)return;
   if(!attempts++){
+   img.removeAttribute('srcset');
    const url=new URL(img.src);url.searchParams.set('retry','1');
    img.src=url.href;
   }else if(img.dataset.small){
@@ -128,7 +148,6 @@ function enableRetry(img){
  img.addEventListener('error',recover);
  if(img.complete&&!img.naturalWidth&&img.hasAttribute('src'))recover();
 }
-const imageUrl=one('.opening-image img').src;
 for(const img of all('main img'))enableRetry(img);
 
 const popup=one('#enlarge'),contents=one('.detail-body'),zoom=one('#bigger');
@@ -159,18 +178,9 @@ function scaleDetail(on){
 }
 for(const btn of all('[data-zoom]'))btn.onclick=()=>{
  trigger=btn;
- if(btn.dataset.zoom==='plan'||btn.dataset.zoom==='systems'){
-  const svg=btn.dataset.zoom==='systems'?one('[data-system-plate]:not([hidden]) svg',btn):
-   one(english?'.en-plan svg':'.ru-plan svg',btn);
-  contents.replaceChildren(svg.cloneNode(true));
- }else{
-  const img=new Image();
-  img.alt=btn.getAttribute('aria-label');
-  contents.replaceChildren(img);
-  enableRetry(img);
-  img.src=btn.dataset.zoom==='photo'?imageUrl:one('.raw-print img').src;
-  img.className=btn.dataset.zoom==='photo'?'photograph':'';
- }
+ const svg=btn.dataset.zoom==='systems'?one('[data-system-plate]:not([hidden]) svg',btn):
+  one(english?'.en-plan svg':'.ru-plan svg',btn);
+ contents.replaceChildren(svg.cloneNode(true));
  if(picker){
   picker.hidden=!one('[data-module]',contents);
   if(!picker.hidden)selectPanel('');

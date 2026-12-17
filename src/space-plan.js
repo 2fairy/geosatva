@@ -99,6 +99,7 @@ function solve(model,input,entry,dna,rotation,cache){
  const plan={shell,cells,width,rotation,seed:input.seed,settings:input,variants:[],tested:0,
   waterUsers:entry.waterUsers??input.people+input.guests,
   opening:entry.z==null?null:{width:entry.width??1,height:entry.height??2.1,side:entry.side??0,tip:entry.tip??0}};
+ if(entry.familyDuo)plan.familyDuo=true;
  if(entry.width!=null&&entry.width<width-1e-6||entry.height!=null&&entry.height<2)return {...plan,error:'door'};
  if(depth>15||span>15)return {...plan,error:'size'};
  const fits=(rect,h)=>ceiling(rect)>=h;

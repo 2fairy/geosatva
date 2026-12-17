@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {pdfTools} from '../src/pdf-runtime.js';
 import {deckTop,soffit,mattress,mid} from '../src/space-zones.js';
 import {spanAt,cutBox} from '../src/space-contours.js';
@@ -12,7 +13,9 @@ function pageTools(doc){
   const w=doc.getTextWidth(t);
   if(w>max)doc.setFontSize(size*max/w);
   doc.setTextColor(color);
-  doc.text(t,x,y,{align});
+  doc.setDrawColor(color);
+  doc.setLineWidth(doc.getFontSize()*25.4/72*(size>=12?.04:.022));
+  doc.text(t,x,y,{align,renderingMode:'fillThenStroke'});
  }
  function path({p,stroke,w,fill,dash,closed}){
   if(!p.length||(!stroke&&!fill))return;
@@ -48,7 +51,7 @@ function dimensions({doc,line,text},view,g){
  line([left,y-2],[left,v+2],stone,.17);
  text(decimal(r-l,3)+' м',(x+u)/2,top-1.7,8.5,lead,'center');
  const h=decimal(b-a,3)+' м';
- doc.text(h,left-1.8,(y+v+doc.getTextWidth(h))/2,{angle:90});
+ doc.text(h,left-1.8,(y+v+doc.getTextWidth(h))/2,{angle:90,renderingMode:'fillThenStroke'});
 }
 function ruler({path,text},g){
  const step=g.k>16?.5:1,x=14,y=186.1,w=step*g.k;
@@ -154,11 +157,25 @@ function section(sheet,plan,view){
   stroke([x,pool.waterY],[z,pool.waterY],green,.24);
  }else if(loft){
   const span=spanAt(c.deckShape,k,position);
-  if(span)domain(box([...span,soffit,deckTop]),wood);
+  if(span){
+   let edge=span[0];
+   const cuts=(c.hammock?.nets??[]).filter(n=>n.box[0]<position&&position<n.box[1]).sort((a,b)=>a.box[2]-b.box[2]);
+   for(const {box:[L,R,A,B],sag} of cuts){
+    if(A>edge)domain(box([edge,A,soffit,deckTop]),wood);
+    const t=Math.max(0,Math.min(1,(position-L-.019)/(R-L-.038)));
+    const atWeb=q=>[A+.019+(B-A-.038)*q,deckTop-.019-sag*16*t*(1-t)*q*(1-q)];
+    for(let i=0;i<16;i++)stroke(atWeb(i/16),atWeb((i+1)/16),ink,.28);
+    edge=B;
+   }
+   if(edge<span[1])domain(box([edge,span[1],soffit,deckTop]),wood);
+  }
   const q=c.bed;
   domain(box([q[2],q[3],deckTop,deckTop+mattress]),leaf,green);
-  const core=spanAt(c.bathShape,k,position);
-  if(core)domain(cutBox(profile,[...core,0,soffit]),null,stone);
+  const parts=c.familyBath?[c.familyBath.hallShape,...c.familyBath.wings.map(w=>w.shape)]:[c.bathShape];
+  for(const part of parts){
+   const core=spanAt(part,k,position);
+   if(core)domain(cutBox(profile,[...core,0,soffit]),null,stone);
+  }
   stroke([l,deckTop],[r,deckTop],sage,.15,[1,.75]);
   text('+'+decimal(deckTop),281,at([0,deckTop])[1]+.9,7,green,'right');
  }else{
@@ -198,6 +215,7 @@ function notes(sheet,plan,view){
  if(view.marks.length<=6)section(sheet,plan,view);
  const pool=plan.best.items?.find(i=>i.pool)?.pool;
  if(pool)text('Глубина воды '+decimal(pool.waterDepth)+' м',x,185.9,9,green);
+ else if(plan.best.hammock&&view.level==='loft')text('Сетка для отдыха · '+decimal(plan.best.hammock.area)+' м²',x,185.9,8.3,green);
  else if(plan.best.upper&&view.level==='floor')text('На листе 02 показана антресоль',x,185.9,8.3,green);
  else if(plan.best.gantry&&view.level==='floor')text('На листе 02 показаны подвесные лотки',x,185.9,8.3,green);
 }
@@ -224,12 +242,14 @@ function page(doc,item,plan,view,g,i,count){
  text(note,14,198.8,8,lead);
  text('План 1 : '+g.denominator+'     /     Печать А4 в масштабе 100 %',283,198.8,8,green,'right');
 }
+let manrope;
 export async function printPlans(item,plan,views,project){
- const [PDF,font]=await pdfTools();
+ const [PDF]=await pdfTools();
  const doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
- doc.addFileToVFS('DejaVuSans.ttf',font);
- doc.addFont('DejaVuSans.ttf','DejaVuSans','normal');
- doc.setFont('DejaVuSans');
+ manrope??=readFile(new URL('../assets/manrope-variable.ttf',import.meta.url),'base64');
+ doc.addFileToVFS('Manrope.ttf',await manrope);
+ doc.addFont('Manrope.ttf','Manrope','normal');
+ doc.setFont('Manrope','normal');
  doc.setProperties({author:'GeoSatva',title:'Геосатва · '+item.title[0],subject:'Схема планировки и расстановка мебели'});
  for(const [i,view] of views.entries()){
   if(i)doc.addPage();
