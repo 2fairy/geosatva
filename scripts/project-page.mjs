@@ -325,7 +325,10 @@ export function projectPage({item,stats:s,model,plans,sheets,panelPages,files,ve
  const dl=(file,base,ru,en,format)=>download(folder+file+q,'GeoSatva-'+key+'-'+base,ru,en,format,files[file]);
  const brand=`<a class="brand" href="../../" aria-label="Геосатва" data-label="GeoSatva">
    <img src="../../icon.svg${q}" width="48" height="50" alt="">
-   <svg aria-hidden="true" viewBox="268 647 1006 105"><use href="${asset}geosatva.svg${q}#wordmark"/></svg>
+   <svg aria-hidden="true" viewBox="268 647 1006 105">
+     <use class="wordmark-ru" href="${asset}geosatva.svg${q}#wordmark"/>
+     <use class="wordmark-latin" href="${asset}geosatva.svg${q}#wordmark-latin"/>
+   </svg>
   </a>`;
  return `<!doctype html>
 <html lang="ru" id="top">

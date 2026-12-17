@@ -44,6 +44,7 @@ test('All room routes lead with the selected photograph, show the full house, an
   assert.ok(!/room-links|data-zoom|id="enlarge"|id="shape-detail"/.test(html));
   assert.ok(html.includes('sites/series-'+home.id+'.jpg'));
   assert.ok(html.includes('files/'+storyKey(item)+'/shell.svg'));
+  for(const name of ['wordmark','wordmark-latin'])assert.ok(html.includes('assets/geosatva.svg#'+name+'"'));
   assert.ok(html.indexOf('id="structure"')<html.indexOf('sites/series-'));
   assert.ok(html.indexOf('id="files"')<html.lastIndexOf('id="contact"'));
   assert.ok(html.includes('href="#contact"'));

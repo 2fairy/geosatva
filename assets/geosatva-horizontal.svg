@@ -4,7 +4,7 @@
  <g transform="translate(-534 -116)">
   <circle cx="768" cy="349.5" r="231.5" fill="#a19c42"/>
   <path fill="#141510" d="M768 164 953 274V492L768 603 583 492V274Z"/>
-  <path fill="#fff" d="M768 245.5 640.5 468H895.5Z"/>
+  <path fill="#fff" d="M768 275 666 453H870Z"/>
  </g>
  <g id="wordmark" transform="translate(618 154.2) scale(1.716) translate(-268 -647)" fill="#141510" fill-rule="evenodd" stroke="none">
   <path d="M269 649.5H340V665.5H286.5V749.5H269Z"/>

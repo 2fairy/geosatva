@@ -33,7 +33,10 @@
     <div class="page mast-inner">
       <a class="brand" href="#top" aria-label="Геосатва" data-label="GeoSatva">
         <img src="./icon.svg" width="48" height="50" alt="">
-        <svg aria-hidden="true" viewBox="268 647 1006 105"><use href="./assets/geosatva.svg#wordmark"/></svg>
+        <svg aria-hidden="true" viewBox="268 647 1006 105">
+          <use class="wordmark-ru" href="./assets/geosatva.svg#wordmark"/>
+          <use class="wordmark-latin" href="./assets/geosatva.svg#wordmark-latin"/>
+        </svg>
       </a>
       <button type="button" id="sections-toggle" aria-controls="sections" aria-expanded="false"><span data-en="Menu" data-es="Menú">Меню</span></button>
       <nav id="sections" aria-label="Разделы" data-label="Sections" data-label-es="Secciones">
@@ -270,7 +273,14 @@
     </div>
   </main>
   <footer class="page foot">
-    <a class="signature" href="#top"><img src="./assets/geosatva.svg" width="140" height="110" alt="Геосатва" loading="lazy"></a>
+    <a class="signature" href="#top" aria-label="Геосатва" data-label="GeoSatva">
+      <svg aria-hidden="true" viewBox="266 116 1009 792">
+        <use href="./assets/geosatva.svg#symbol"/>
+        <use class="wordmark-ru" href="./assets/geosatva.svg#wordmark"/>
+        <use class="wordmark-latin" href="./assets/geosatva.svg#wordmark-latin"/>
+        <use href="./assets/geosatva.svg#ornament"/>
+      </svg>
+    </a>
     <button class="data-link" type="button" data-privacy data-en="Data & cookies" data-es="Datos y cookies">Данные и cookie</button>
     <a href="https://t.me/geosatva" target="_blank" rel="noopener">Telegram</a>
   </footer>

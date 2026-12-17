@@ -19,6 +19,15 @@ test('published runtime includes the interior, worker graph, preview images and 
  const query='?v=123456abcdef';
  assert.ok(front.includes('./src/welcome.js'+query));
  assert.ok(front.includes('./src/welcome.css'+query));
+ // Both the masthead and the signature use the versioned vector master.
+ const logo=await read('assets/geosatva.svg');
+ for(const id of ['wordmark','wordmark-latin']){
+  assert.ok(logo.includes('id="'+id+'"'));
+  assert.equal(front.split('./assets/geosatva.svg'+query+'#'+id+'"').length-1,2);
+ }
+ const triangle=(await read('icon.svg')).match(/fill="#fff" d="([^"]+)"/)[1];
+ assert.ok(logo.includes('d="'+triangle+'"'));
+ assert.ok((await read('assets/geosatva-horizontal.svg')).includes('d="'+triangle+'"'));
  assert.ok(!front.includes('src/entry.js')&&!front.includes('modulepreload')&&!front.includes('<canvas'));
  assert.ok(front.includes('id="houses"')&&front.includes('id="interiors"'));
  assert.equal((front.match(/class="specimen"/g)||[]).length,6);
