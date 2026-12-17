@@ -28,7 +28,7 @@ function face(vertices,points,normal){
 // Caps are triangulated independently. Retain intermediate seam vertices
 // even when a panel fan is collinear on the cutting plane. Otherwise a T
 // junction survives at every discarded diagonal.
-function stitch(points){
+export function stitch(points){
  const nodes=new Map(),vertices=[];
  for(let i=0;i<points.length;i+=3){
   const key=points.slice(i,i+3).map(v=>Math.round(v*1e8)).join('/');

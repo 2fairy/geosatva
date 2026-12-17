@@ -54,6 +54,16 @@ for(const id of [11,16])test('Dome outlet #'+id+' shares the panel, world axis a
  t.after(()=>stack.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}));
  const skin=rings(root),full=rings(stack);
  assert.deepEqual(skin,full.slice(-skin.length));
+ // A connected jacket can still fold into itself at a tight elbow. All
+ // 48 longitudinal edges must advance with the axis, even on the inside.
+ const centres=full.map(loop=>new T.Vector3(...mean(loop)));
+ for(let i=1;i<full.length;i++){
+  const tangent=centres[i].clone().sub(centres[i-1]).normalize();
+  for(let j=0;j<full[i].length;j++){
+   const step=new T.Vector3(...full[i][j]).sub(new T.Vector3(...full[i-1][j]));
+   assert.ok(step.dot(tangent)>1e-6,'Reversed jacket at ring '+i+', edge '+j);
+  }
+ }
  const indices=root.getObjectByName('Канал через центр панели').geometry.index.array;
  assert.equal(indices.length,(skin.length-1)*48*6);
  assert.ok(indices.every(i=>i<skin.length*48));

@@ -19,6 +19,9 @@ function infill(run,color){
  }
  blank.dispose();
  const g=new T.BufferGeometry();
+ // Keep one draw call, but retain the end of each closed Sculta blank.
+ // Welding neighbouring bands together would duplicate the joint faces.
+ g.userData.scultaCuts=run.profile.map((_,i)=>(i+1)*p.count);
  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
  g.computeVertexNormals();g.name='Sculta · stem · joint lining';
  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.82}));

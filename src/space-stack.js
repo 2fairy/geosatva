@@ -24,7 +24,7 @@ function jacket(route,r,outsideOnly){
  const blank=component('capsuleRim'),p=blank.attributes.position,polar=new Set();
  for(let i=0;i<p.count;i++)polar.add((Math.round(Math.atan2(p.getZ(i),p.getX(i))*24/Math.PI)+48)%48);
  const angles=[...polar].sort((a,b)=>a-b).map(i=>i*Math.PI/24);
- const points=[route[0]],len=angles.length,index=[],xyz=[],uv=[];
+ const points=[route[0]],tangents=[],len=angles.length,index=[],xyz=[],uv=[];
  for(let i=1;i<route.length-1;i++){
   const prev=route[i-1],q=route[i],next=route[i+1];
   // The straight collar contains both panel centres. The stove has
@@ -32,8 +32,19 @@ function jacket(route,r,outsideOnly){
   if(i===route.length-4||i===route.length-3){points.push(q);continue}
   const a=q.distanceTo(prev),b=q.distanceTo(next),d=Math.min(.126,a*.46,b*.46);
   if(Math.abs(prev.distanceTo(next)-a-b)<1e-8){points.push(q);continue}
-  const arc=new T.QuadraticBezierCurve3(q.clone().lerp(prev,d/a),q,q.clone().lerp(next,d/b));
-  points.push(...arc.getPoints(8));
+  // A quadratic fillet tightens at mid-span. At the boiler its inner
+  // surface ran backwards. Sweep a true circular elbow with exact tangent
+  // frames, leaving a short straight between neighbouring bends.
+  const start=q.clone().sub(prev).normalize(),end=next.clone().sub(q).normalize();
+  const axis=start.clone().cross(end).normalize(),turn=start.angleTo(end);
+  const radius=d/Math.tan(turn/2);
+  const radial=start.clone().cross(axis).multiplyScalar(radius);
+  const centre=q.clone().addScaledVector(start,-d).sub(radial);
+  for(let j=0;j<=8;j++){
+   const angle=turn*j/8;
+   tangents[points.length]=start.clone().applyAxisAngle(axis,angle);
+   points.push(radial.clone().applyAxisAngle(axis,angle).add(centre));
+  }
  }
  points.push(route.at(-1));blank.dispose();
  // Keep transporting the profile through all bends. Only emit vertices
@@ -42,7 +53,7 @@ function jacket(route,r,outsideOnly){
  let x=new T.Vector3(1,0,0),tangent=up.clone(),travel=0;
  for(const [i,o] of points.entries()){
   const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
-  const dir=b.clone().sub(a).normalize();
+  const dir=tangents[i]??b.clone().sub(a).normalize();
   x.applyQuaternion(new T.Quaternion().setFromUnitVectors(tangent,dir));
   const z=dir.clone().cross(x).normalize();x=z.clone().cross(dir).normalize();
   tangent=dir;travel+=a.distanceTo(o);
@@ -103,7 +114,7 @@ export function spaceStack(plan,{outsideOnly=false}={}){
    part('Обод','barrel',.084,.019,bronze,foot.clone().setY(y));
   }
  }
- if(!outsideOnly)for(const [d,r,h,color] of [[0,.078,.024,ink],[.024,.071,.016,bronze],[.095,.059,.009,enamel]]){
+ if(!outsideOnly)for(const [d,r,h,color] of [[0,.078,.024,ink],[.024,.071,.016,bronze],[.065,.059,.009,enamel]]){
   part('Соединение с корпусом','barrel',r,h,color,place(base,up,d));
  }
  if(!outsideOnly&&wood){

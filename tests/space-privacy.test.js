@@ -141,6 +141,11 @@ test('Twins · the lined arch is opaque when closed and the planned route opens 
  t.after(()=>release(root));validate(root);
  const [run]=item.runs,{seam}=p.pair;
  const screen=root.children.find(o=>o.userData.privacyKey==='partition');
+ const lining=screen.getObjectByName('Обрамление по граням куполов').geometry;
+ const vertices=lining.attributes.position.count/run.profile.length;
+ assert.equal(vertices%3,0);
+ assert.deepEqual(lining.userData.scultaCuts,run.profile.map((_,i)=>vertices*(i+1)),
+  'Sculta must keep the touching boards of the arch separate');
  screen.traverse(o=>{if(o.isMesh)assert.notEqual(o.userData.finish,'FABRIC')});
  assert.ok(item.clearWidth>=seam.routeWidth&&item.head>=2);
  for(const d of [-1,0,1]){

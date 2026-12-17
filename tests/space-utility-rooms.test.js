@@ -56,7 +56,13 @@ function inspect(plan,q,parts,bath){
  const back=unit.getObjectByName('Спинка по обшивке');
  assert.ok(back);
  // A washer occupies the first 922 mm. Do not put joinery through its feet.
- if(q.rows.some(row=>row.lo<.1))assert.ok(unit.getObjectByName('Общий цоколь'));
+ if(q.rows.some(row=>row.lo<.1)){
+  const g=unit.getObjectByName('Общий цоколь').geometry;
+  const cuts=g.userData.scultaCuts;
+  assert.ok(cuts?.length,'Each plinth blank keeps an independent Sculta range');
+  assert.equal(cuts.at(-1),g.attributes.position.count);
+  assert.ok(cuts.every((end,i)=>end%3===0&&end>(cuts[i-1]??0)));
+ }
  else assert.ok(q.machine&&q.rows.every(row=>row.lo>=.922)&&!unit.getObjectByName('Общий цоколь'));
  for(const {box:[l,r,a,b],lo,hi,kind} of q.rows){
   // The cutaway cannot see the towels through the exterior. From the

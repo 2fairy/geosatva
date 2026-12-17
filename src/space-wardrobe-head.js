@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {clip} from './room-envelope.js';
 import {cabinetPoint} from './space-modules.js';
-import {fittedSolid} from './space-model.js';
+import {fittedSolid,stitch} from './space-model.js';
 import {cutBox,area} from './space-contours.js';
 import {soffit} from './space-zones.js';
 import {capsule,ash,reed,ink,paper} from './space-capsule.js';
@@ -98,7 +98,9 @@ function pitch(g,ceiling){
    }
   }
  }
- g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ // Projected roof facets may split a crease which is still one edge
+ // on the return below it. Match both sides before emitting the blank.
+ g.setAttribute('position',new T.Float32BufferAttribute(stitch(points),3));
  g.deleteAttribute('normal');g.computeVertexNormals();
 }
 

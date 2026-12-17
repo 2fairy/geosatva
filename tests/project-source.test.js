@@ -137,3 +137,22 @@ test('unknown or ambiguous catalogue keys cannot silently become a default house
   await assert.rejects(projectSource(item),/project/i);
  }
 });
+
+test('The sloping HD6 wardrobe head remains one closed blank beneath the window',async t=>{
+ const {wallStorage}=await import('../src/space-wall.js');
+ const {plan}=await load(t,'glade');
+ const room=wallStorage(plan);
+ t.after(()=>room.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}));
+ const p=room.getObjectByName('Добор над шкафом').geometry.attributes.position;
+ const vertex=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*1e6)).join('/');
+ const edges=new Map();
+ for(let i=0;i<p.count;i+=3)for(let k=0;k<3;k++){
+  const a=vertex(i+k),b=vertex(i+(k+1)%3);
+  assert.notEqual(a,b);
+  const key=[a,b].sort().join(':');
+  if(!edges.has(key))edges.set(key,[]);
+  edges.get(key).push(a<b?1:-1);
+ }
+ const open=[...edges.values()].filter(v=>v.length!==2||v[0]+v[1]!==0);
+ assert.equal(open.length,0,'The scribed top must meet each edge of both returns');
+});

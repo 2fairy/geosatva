@@ -29,8 +29,8 @@ function mill(plan){
  const groups=new Map();
  function cut(name,color,box,lo,hi,skin=false){
   const g=fittedSolid(plan,box,lo,hi),p=g.attributes.position.array;
-  if(!groups.has(name))groups.set(name,{points:[],color});
-  const out=groups.get(name).points;
+  if(!groups.has(name))groups.set(name,{points:[],color,cuts:[]});
+  const {points:out,cuts}=groups.get(name),first=out.length;
   if(!skin)for(const value of p)out.push(value);
   else for(let j=0;j<p.length;j+=9){
    // Exclude the two end caps, sides and front of the fitted volume.
@@ -46,12 +46,16 @@ function mill(plan){
     for(const k of reverse?[j,j+6,j+3]:[j,j+3,j+6])out.push(p[k],p[k+1],p[k+2]+dz);
    }
   }
+  // A single visible run still consists of scribed blanks. Sculta must
+  // not weld the end faces of adjacent columns into a non-manifold solid.
+  if(out.length>first)cuts.push(out.length/3);
   g.dispose();
  }
  function finish(unit){
-  for(const [name,{points,color}] of groups){
+  for(const [name,{points,color,cuts}] of groups){
    if(!points.length)continue;
    const g=new T.BufferGeometry();
+   g.userData.scultaCuts=cuts;
    g.setAttribute('position',new T.Float32BufferAttribute(points,3));
    g.computeVertexNormals();
    const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.72}));
