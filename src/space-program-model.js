@@ -30,7 +30,7 @@ export function programmeModel(room){
   root.add(group);
  }
  cultureLight(root,room);
- if(room.best.publicWC)root.add(publicWCModel(room.best.publicWC,wallWC));
+ if(room.best.publicWC)root.add(publicWCModel(room.best.publicWC,wallWC,room));
  if(room.best.lounger)root.add(loungerModule(room.best.lounger));
  const sauna=room.best.sauna;
  if(sauna){

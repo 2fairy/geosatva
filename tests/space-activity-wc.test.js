@@ -9,6 +9,10 @@ import {buildEntry} from '../src/entry-preview.js';
 import {spaceEntry,spacePlan} from '../src/space-plan.js';
 import {inside,intersects,rect,strip} from '../src/space-footprint.js';
 import {canOccupy} from '../src/space-site.js';
+import {area,cutBox} from '../src/space-contours.js';
+import {readingCabinPlan} from '../src/space-public-wc-plan.js';
+import {wcLocal} from '../src/space-wc-lining.js';
+import {packStudy,restoreStudy} from '../src/space-transfer.js';
 
 function fixture(id){
  const sample=projectExample(String(id)),config=exampleDesign(sample),model=buildFrame(config);
@@ -19,7 +23,28 @@ function fixture(id){
  return (changes={})=>spacePlan(model,{...sample.settings,...changes},entry);
 }
 
+function overlap(shape,o){
+ return area(cutBox(shape.map(p=>wcLocal(o,p)),[-o.w/2,o.w/2,-o.d/2,o.d/2]));
+}
+function checkFitted(plan){
+ const [left,right]=plan.opening.returns;
+ for(const c of plan.variants){
+  const q=c.publicWC;
+  assert.ok(area(q.serviceShape)>.01);
+  assert.ok(Math.abs(area(q.builtInShape)-area(q.shape)-area(q.serviceShape))<1e-8);
+  assert.equal(!!q.bevel,!q.radial);
+  const frame=[left[0],right[0],Math.min(left[1],right[1]),Infinity];
+  assert.ok(area(cutBox(q.builtInShape,frame))<1e-8);
+  assert.ok(overlap(q.serviceShape,strip([0,0],plan.entry,plan.width))<1e-8);
+  for(const item of c.items.concat(c.gantry?.columns??[],c.gantry?.trays??[])){
+   for(const box of [item,item.turn,item.route,item.access].filter(Boolean)){
+    assert.ok(overlap(q.serviceShape,box)<1e-8,item.role??item.kind);
+   }
+  }
+ }
+}
 function check(plan){
+ checkFitted(plan);
  const c=plan.best,q=c.publicWC;
  assert.equal(c.wcStatus,'placed',c.wcReason);
  assert.ok(q&&q.h>=2.14&&q.d>=1.19&&q.door.width>=.85);
@@ -45,6 +70,16 @@ function check(plan){
  for(let i=1;i<points.length;i++){path(points[i-1],points[i]);path(points[i],points[i-1])}
  for(const route of c.paths)for(let i=1;i<route.length;i++)path(route[i-1],route[i]);
 }
+
+test('a low fixed object at the very end of the library bay prevents the return, not just the WC core',()=>{
+ const plan=fixture(26)(),aisle=strip([0,0],plan.entry,plan.width);
+ checkFitted(restoreStudy(structuredClone(packStudy(plan))));
+ const first=readingCabinPlan(plan,[],aisle);
+ const item={kind:'station',low:true,...rect(-1.35,4.32,.19,.16)};
+ assert.ok(!intersects(item,first)&&overlap(first.serviceShape,item)>.02);
+ const next=readingCabinPlan(plan,[item],aisle);
+ assert.ok(next&&!intersects(next,item)&&overlap(next.serviceShape,item)<1e-8);
+});
 
 test('sound studio retains three distinct stations and has an independent WC on the dry route',()=>{
  const solve=fixture(24);

@@ -121,6 +121,14 @@ export function mill(name,finish){
   }
   mark(start);
  }
+ // A panel clipped against the measured dome is still one blank.
+ // Keep the cuts separate when batching so Sculta won't weld two boards.
+ function fitted(g,tint){
+  const pos0=pos.length/3,attr=g.attributes.position;
+  const point=i=>[attr.getX(i),attr.getY(i),attr.getZ(i)];
+  for(let i=0;i<attr.count;i+=3)triangle(point(i),point(i+1),point(i+2),tint);
+  mark(pos0);
+ }
  function build(root){
   if(!pos.length){geometry.dispose();return}
   const glass=finish==='GLASS',glow=finish==='GLOW',wash=finish==='WASH';
@@ -146,5 +154,5 @@ export function mill(name,finish){
   if(glass)mesh.renderOrder=1;
   root.add(mesh);return mesh;
  }
- return {triangle,rail,run,board,slab,wash,build};
+ return {triangle,rail,run,board,slab,wash,fitted,build};
 }

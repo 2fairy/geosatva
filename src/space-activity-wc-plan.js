@@ -1,6 +1,7 @@
 import {rect,inside,strip,intersects,polar} from './space-footprint.js';
 import {cabin,byPublicWC,publicWCShade} from './space-public-wc-plan.js';
 import {reserved} from './space-recess-plan.js';
+import {fitWCWall,publicWCHeight,wcIntersects} from './space-wc-lining.js';
 
 // On a small yoga floor the diagonal gaps between radial mats can use
 // the whole entrance bay. Try one aligned class facing a common aisle.
@@ -16,7 +17,7 @@ export function matRow(plan,guard,wc,mat){
    const q=rect(x*u+z*v,z*u-x*v,mat.w,mat.d,yaw);
    const approach=[x*u,-x*v],route=strip([0,0],approach,width);
    if(!inside(ring,rect(q.x,q.z,q.w+.128,q.d+.128,yaw))||!inside(bands.standing,route)||
-    guard.some(b=>intersects(b,q,.024))||intersects(wc,route,.023))break;
+    guard.some(b=>intersects(b,q,.024))||wcIntersects(wc,q,.024)||wcIntersects(wc,route,.023))break;
    row.push({...mat,...q,index,angle:Math.atan2(q.x,q.z),approach,route});
   }
   if(row.length===places)return row;
@@ -31,7 +32,7 @@ export function activityWCSearch(plan){
  const front=Math.atan2(...entry),u=Math.cos(front),v=Math.sin(front);
  const aisle=strip([0,0],entry,width),portal=strip(entry,threshold,width);
  const bridge=link&&strip([0,0],link.end,link.width);
- const w=1.90,h=2.18,ring=bands.profile.clear(0,h),positions=[];
+ const w=1.90,h=publicWCHeight,ring=bands.profile.clear(0,h),positions=[];
  const limit=Math.max(...ring.map(p=>Math.hypot(...p)));
  let reason='headroom';
  function row(yaw,at,d,radial){
@@ -53,7 +54,10 @@ export function activityWCSearch(plan){
    const approach=byPublicWC(q,.395,d/2+width/2+.06);
    const route=strip([0,0],approach,width,0),landing=rect(...approach,width,width,yaw);
    if(intersects(q,route,.02)||!inside(bands.standing,route)||!inside(bands.standing,landing))continue;
-   positions.push({...q,h,radial,route,landing});
+   const site={...q,h,radial,route,landing};
+   Object.assign(site,fitWCWall(plan,site));
+   if(wcIntersects(site,aisle,.03)||wcIntersects(site,portal,.03)||bridge&&wcIntersects(site,bridge,.03))continue;
+   positions.push(site);
   }
  }
  for(const d of [1.25,1.19])for(const side of [-1,1]){
@@ -82,7 +86,7 @@ export function activityWCSearch(plan){
    if(score>=best||!allowed(q))continue;
    pick=q;best=score;
   }
-  return pick&&cabin(pick,width);
+  return pick&&cabin(pick,width,plan);
  }
  // Do not let a circulation repair delete a workstation, a console or
  // the garden bridges to pay for a WC. Fit it to the finished room and
@@ -90,8 +94,8 @@ export function activityWCSearch(plan){
  function fit(items,gantry,sweep){
   const choices=[],fixed=gantry?.columns??[];
   for(const q of positions){
-   const hit=o=>intersects(q,o,.04)||o.route&&intersects(q,o.route,.03)||
-    o.turn&&intersects(q,o.turn,.03)||o.access&&intersects(q,o.access,.03)||
+   const hit=o=>wcIntersects(q,o,.04)||o.route&&wcIntersects(q,o.route,.03)||
+    o.turn&&wcIntersects(q,o.turn,.03)||o.access&&wcIntersects(q,o.access,.03)||
     intersects(q.route,o,.025)||intersects(q.landing,o,.025);
    if(fixed.some(hit))continue;
    const dropped=items.filter(hit);
@@ -107,12 +111,14 @@ export function activityWCSearch(plan){
   for(const {q,dropped,trays,lost} of choices){
    if(!allowed(q))continue;
    const kept=items.filter(i=>!dropped.includes(i));
-   const shapes=[...kept.filter(i=>!i.low),...fixed,q].map(i=>i.shape);
+   const wc=cabin(q,width,plan);
+   const shapes=[...kept.filter(i=>!i.low),...fixed].map(i=>i.shape);
+   shapes.push(wc.builtInShape);
    const walk=sweep({occupied:[],shapes});
    if(walk.unusable||walk.reachable<=.9)continue;
    if(lost)gantry={...gantry,trays:trays.map((t,index)=>({...t,index})),
     plantArea:trays.reduce((sum,t)=>sum+(t.w-.04)*(t.d-.04),0)};
-   return {wc:cabin(q,width),kept,walk,gantry};
+   return {wc,kept,walk,gantry};
   }
  }
  return {find,fit,reason:positions.length?'programme':reason};

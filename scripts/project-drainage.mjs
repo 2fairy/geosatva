@@ -52,8 +52,8 @@ export function wasteSheet(source,data){
  if(!q||!q.floor.length)return null;
  const ok=!q.issues.length;
  const pen=chart('wastewater',['Стоки','Drainage'],ok?[
-  'Эскиз общего выпуска под полом. Место на участке, проходки, уклон и глубину уточняют отдельно.',
-  'Combined underfloor outlet study. Site location, penetrations, fall and depth need a separate design.'
+  'Точки спуска проверены по плану опор и лаг. Диаметр проходок, уклон, глубину и место на участке рассчитывают отдельно.',
+  'Drop points checked against supports and joists in plan. Size penetrations, fall, depth and the site connection separately.'
  ]:[
   'Показаны приборы. Для общего выпуска не подтверждён свободный путь. Нужна проверка на месте.',
   'Fixtures only. No clear shared route has been confirmed. A site check is needed.'
@@ -70,7 +70,7 @@ export function wasteSheet(source,data){
  }
  const c=source.plan.best,family=c.familyBath;
  const wet=family?[family.hallShape,...family.wings.map(wing=>wing.shape)]:
-  [c.publicWC?.shape??c.bathShape];
+  [c.publicWC?.builtInShape??c.publicWC?.shape??c.bathShape];
  for(const footprint of wet.filter(Boolean)){
   const zone=footprint.map(p=>at(source.plan.shell.world(...p)));
   pen.polygon(zone,1.8,grey,paper,'washroom');
@@ -87,10 +87,13 @@ export function wasteSheet(source,data){
    pen.line(path.map(at),width,ink,kind);
   }
   pen.dotAt(at(q.branch.at(-1)),4.8);
+  pen.line([at(q.wc),at(q.drop)],2.2,ink,'wc-drop');
+  pen.dotAt(at(q.drop),5.4,dark,paper);
+  pen.dotAt(at(q.drop),2.6);
  }
  // Place the leader on the side nearest each fixture and put the
  // perimeter outlet below both. The labels stay clear of long spans.
- const wc={p:at(q.wc),title:['Унитаз','WC'],name:['Центр чаши','Pan centre']};
+ const wc={p:at(ok?q.drop:q.wc),title:['Унитаз','WC'],name:ok?['Спуск у стены','Drop at wall']:['Центр чаши','Pan centre']};
  const sink={p:at(q.basin),title:['Раковина','Basin'],name:['Слив','Drain']};
  const left=wc.p[0]<sink.p[0]?wc:sink,right=left===wc?sink:wc;
  const columns=[[left],[right]];
@@ -111,6 +114,7 @@ export function wasteSheet(source,data){
    pen.tag(ys[i],side,point.title,point.name,point.p);
    pen.dotAt(point.p,point.outlet?6:8,dark,point.outlet?dark:paper);
    if(!point.outlet)pen.dotAt(point.p,3);
+   if(ok&&point===wc)pen.dotAt(at(q.wc),3.2);
   }
  }
  pen.text([500,676],ok?['Общий выпуск под полом','Combined underfloor outlet']:

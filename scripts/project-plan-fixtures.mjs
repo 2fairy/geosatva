@@ -326,7 +326,9 @@ function station(d,item){
 }
 // The same cabin, door axis and fixtures are used for walking and print.
 function publicWashroom(d,w){
- d.poly(w.shape,warm,lead,.25,null,'public-wc');
+ d.poly(w.builtInShape??w.shape,warm,lead,.25,null,'public-wc');
+ if(w.serviceShape?.length)d.poly(w.serviceShape,stone,lead,.18,null,'wc-service');
+ if(w.towels)d.poly(w.towels.shape,warm,lead,.18,null,'wc-towels');
  for(const strip of w.walls)d.poly(strip,ink,ink,.12);
  d.line([w.door.a,w.door.b],lead,.22,[1,.6],'wc-door');
  d.poly(w.wcShape,paper,lead,.16);

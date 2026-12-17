@@ -49,7 +49,9 @@ const dryPath=(p,width)=>line(p,'#c4cbcc12',width)+line(p,'#d7e1dfac',.018,'.06 
 function publicWCShape(q,t,map){
  const {door}=q;
  let body='<g data-purpose="public-wc"><title>'+escape(t('Санузел','Washroom'))+'</title>';
- body+=polygon(q.shape.map(map),mint,.09,0);
+ body+=polygon((q.builtInShape??q.shape).map(map),mint,.09,0);
+ if(q.serviceShape?.length)body+=polygon(q.serviceShape.map(map),mint,.23,.015);
+ if(q.towels)body+=polygon(q.towels.shape.map(map),paper,.32,.014);
  for(const p of q.walls)body+=polygon(p.map(map),paper,.63,.016);
  body+=polygon(q.wcShape.map(map),glass,.29)+polygon(q.basinShape.map(map),glass,.29);
  body+=line([q.approach,door.center,q.stance].map(map),mint,.022,'.066 .043');

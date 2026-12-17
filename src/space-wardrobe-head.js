@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {clip} from './room-envelope.js';
 import {cabinetPoint} from './space-modules.js';
-import {fittedSolid,stitch} from './space-model.js';
+import {fittedSolid,pitchStock} from './space-cut-stock.js';
 import {cutBox,area} from './space-contours.js';
 import {soffit} from './space-zones.js';
 import {capsule,ash,reed,ink,paper} from './space-capsule.js';
@@ -80,30 +80,6 @@ function overheadProfile(plan,pose,width,d,h,rear){
  return {top,fall,cuts,height,depth};
 }
 
-// Split at the hood line before lowering the high part. The projected
-// roof keeps every intersection with the lining, even on a fan diagonal.
-function pitch(g,ceiling){
- const pos=g.attributes.position,points=[];
- for(let i=0;i<pos.count;i+=3){
-  const tri=[i,i+1,i+2].map(j=>{
-   const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j);
-   return [x,y,z,y-ceiling(x,z)];
-  });
-  for(const side of [-1,1]){
-   if(side>0&&!tri.some(p=>p[3]>0))continue;
-   const ring=clip(tri,3,0,side).map(([x,y,z])=>new T.Vector3(x,side>0?ceiling(x,z):y,z));
-   for(let j=2;j<ring.length;j++){
-    const t=new T.Triangle(ring[0],ring[j-1],ring[j]);
-    if(t.getArea()>1e-10)points.push(...t.a,...t.b,...t.c);
-   }
-  }
- }
- // Projected roof facets may split a crease which is still one edge
- // on the return below it. Match both sides before emitting the blank.
- g.setAttribute('position',new T.Float32BufferAttribute(stitch(points),3));
- g.deleteAttribute('normal');g.computeVertexNormals();
-}
-
 // Three offset planes telescope behind a fixed scribed valance. Each
 // panel has its own groove, so it never sweeps through the aisle or bins.
 function doors(head,bays,h,d,height,modern,compact){
@@ -158,7 +134,7 @@ export function wardrobeHead(root,plan,{width,d,height:h,bays,local}){
   const offset=back===undefined&&profile.rear<0&&front<d-.017?plywood:0;
   const g=profile.local(l,r,lo,hi,front-offset,back);
   if(offset)g.translate(0,0,offset);
-  if(hi===top)for(const cut of fit.cuts)pitch(g,cut);
+  if(hi===top)for(const cut of fit.cuts)pitchStock(g,cut);
   if(!g.attributes.position.count){g.dispose();return}
   const panel=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.72}));
   panel.name=name;panel.userData.finish='WOOD';

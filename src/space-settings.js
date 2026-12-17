@@ -71,8 +71,15 @@ export function spaceEntry(stage){
  const glass=new Set(stage?.glassCells);
  const blocked=new Set([...glass,...(e?.userData.entryCells??[])]);
  if(!e)return {blocked,glass};
- const {x,z}=e.position,{dimensions,thresholdSpan}=e.userData;
- return {blocked,glass,entryCells:e.userData.entryCells,recess:e.userData.recess,yaw,x:x*Math.cos(yaw)-z*Math.sin(yaw)+thresholdSpan[0]+dimensions.width/2,
+ const {x,z}=e.position,{dimensions,thresholdSpan,railCut,postWidth}=e.userData;
+ const centre=thresholdSpan[0]+dimensions.width/2;
+ // Keep numeric jamb limits relative to the leaf centre for the worker.
+ // On HD6 the stock returns sit outside both the leaf and the sidelight.
+ const outer=railCut?.starterSpan?.map((x,i)=>(i?1:-1)*
+  (Math.max(Math.abs(x),Math.abs(railCut.cassetteLimit?.(dimensions.height)??0))+(postWidth??0)/2))??
+  (railCut?[-railCut.half,railCut.half]:thresholdSpan);
+ const frameSpan=outer.map((x,i)=>(i?Math.max:Math.min)(x,thresholdSpan[i])-centre);
+ return {blocked,glass,entryCells:e.userData.entryCells,recess:e.userData.recess,yaw,frameSpan,x:x*Math.cos(yaw)-z*Math.sin(yaw)+centre,
   z:x*Math.sin(yaw)+z*Math.cos(yaw),width:dimensions.width-.114,side:dimensions.sidelightWidth??0,tip:e.userData.seat??0,
   height:dimensions.height==null?undefined:dimensions.height-.052};
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from 'three';
 import {catalogDesign} from '../src/house-catalog.js';
 import {buildFrame} from '../src/model.js';
 import {spacePlan} from '../src/space-plan.js';
@@ -9,6 +10,10 @@ import {pointInside,area,cutBox} from '../src/space-contours.js';
 import {activityTouch as hitsRect,inside} from '../src/space-footprint.js';
 import {publicWCTouch} from '../src/space-public-wc-door.js';
 import {poolWCPlan} from '../src/space-pool-wc.js';
+import {poolPlan} from '../src/space-pool-plan.js';
+import {wcLocal} from '../src/space-wc-lining.js';
+import {poolTowels} from '../src/space-pool-towels-model.js';
+import {floorSweep} from '../src/space-circulation.js';
 
 function sample(key,options={},entry={}){
  const {id,settings}=projectExample(key);
@@ -28,14 +33,19 @@ function verify(plan,c){
  assert.equal(q.publicWC,wc);
  assert.ok(wc.w===1.90&&wc.d>=1.19&&wc.h>=2.14);
  assert.ok(inside(plan.bands.profile.clear(0,wc.h),wc));
+ const rear=cutBox(plan.shell.floor.map(p=>wcLocal(wc,p)),[-wc.w/2,wc.w/2,-Infinity,-wc.d/2]);
+ assert.ok(area(rear)>.1);
+ assert.ok(Math.abs(area(wc.serviceShape)-area(rear))<1e-8);
+ assert.ok(Math.abs(area(wc.builtInShape)-area(rear)-wc.w*wc.d)<1e-8);
+ assert.ok(Math.abs(area(wc.shape)-wc.w*wc.d)<1e-8);
  assert.equal(wc.door.width,.85);
  assert.ok(pointInside(wc.shape,...wc.wcCenter)&&pointInside(wc.shape,...wc.basinCenter));
  assert.ok(c.lounger?.length>=2&&c.lounger.width>=.64);
  assert.equal(q.lounger,c.lounger);
  assert.equal(c.places,2);
  for(const poly of [c.pool.outer,c.pool.landing,c.pool.parts.stairs?.shape,c.sauna?.shape,c.lounger.shape].filter(Boolean)){
-  const local=poly.map(([x,z])=>[(x-wc.x)*wc.u-(z-wc.z)*wc.v,(x-wc.x)*wc.v+(z-wc.z)*wc.u]);
-  assert.equal(area(cutBox(local,[-wc.w/2-.01,wc.w/2+.01,-wc.d/2-.01,wc.d/2+.01])),0);
+  const local=poly.map(p=>wcLocal(wc,p));
+  assert.equal(area(cutBox(local,[-wc.w/2-.01,wc.w/2+.01,-Infinity,wc.d/2+.01])),0);
  }
  assert.equal(c.walk.unusable,false);
  assert.equal(c.walk.stranded+c.walk.enclosed,0);
@@ -52,6 +62,9 @@ function verify(plan,c){
     assert.ok(pointInside(plan.bands.standing,x,z));
     assert.ok(!activityTouch(q,x,z,r,0),'blocked by the bathing programme');
     assert.ok(!hitsRect(wc,x,z,r),'blocked by the WC');
+    const [u,v]=wcLocal(wc,[x,z]);
+    assert.ok(Math.hypot(Math.max(0,Math.abs(u)-wc.w/2),Math.max(0,v-wc.d/2))>=r-1e-6,
+     'blocked by the scribed return');
    });
   }
  }
@@ -71,11 +84,72 @@ test('HD7 #18 keeps the original steps, landing and recliner on either side of t
   const p=sample('18',{seed});
   for(const c of p.variants){
    verify(p,c);
+   assert.equal(c.publicWC.towels,undefined);
    assert.equal(c.pool.parts.steps.length,4);
    assert.ok(c.pool.litres>0&&area(c.pool.landing)>=.999);
   }
   if(!seed)assert.equal(p.best.pool.litres,1035);
  }
+});
+test('a passage behind the rectangular core rules out that entire wall bay',()=>{
+ const p=sample('18'),original=p.best.publicWC;
+ const rear=original.serviceShape;
+ const x0=rear.reduce((best,v)=>v[0]<best[0]?v:best);
+ const [x,z]=x0.map((v,i)=>.75*v+.25*rear.reduce((a,b)=>a+b[i]/rear.length,0));
+ assert.ok(pointInside(rear,x,z));
+ const blocks=([l,r,a,b])=>x>l&&x<r&&z>a&&z<b;
+ assert.ok(!blocks(original.box));
+ const plan=poolPlan({...p},p.settings);
+ plan.link={blocks};
+ const next=poolWCPlan(plan,p.settings).best;
+ assert.equal(next.pool.litres,p.best.pool.litres);
+ assert.notEqual(next.publicWC.x,original.x);
+ assert.ok(!pointInside(next.publicWC.builtInShape,x,z));
+ verify(plan,next);
+});
+test('HD8 #22 keeps both towel bays inside the dry wedge and visible from the approach',()=>{
+ const plan=sample('22'),sweep=floorSweep(plan);
+ const hands=new Set();
+ for(const c of plan.variants.slice(0,2)){
+  const q=c.publicWC,t=q.towels;
+  assert.ok(t);hands.add(t.side);
+  assert.ok(c.paths.some(path=>path.at(-1)===t.approach));
+  assert.ok(t.frontX-t.left>=.244&&t.front<=q.d/2);
+  assert.ok(t.shape.every(p=>!pointInside(c.sauna.shape,...p)&&!pointInside(q.builtInShape,...p)));
+  const before=sweep({occupied:[],shapes:[c.pool.outer,c.sauna.shape,c.lounger.shape,q.builtInShape]});
+  assert.equal(c.walk.reachable,before.reachable);
+  assert.equal(c.walk.enclosed+c.walk.stranded,0);
+  const root=poolTowels(q);
+  try{
+   const matrix=new T.Matrix4(),v=new T.Vector3(),eps=1e-6;
+   root.updateMatrixWorld(true);
+   root.traverse(o=>{
+    if(!o.isMesh)return;
+    assert.match(o.geometry.name,/^Sculta/);
+    const points=o.geometry.attributes.position;
+    for(let i=0;i<(o.isInstancedMesh?o.count:1);i++){
+     if(o.isInstancedMesh)o.getMatrixAt(i,matrix);else matrix.identity();
+     matrix.premultiply(o.matrixWorld);
+     for(let j=0;j<points.count;j++){
+      v.fromBufferAttribute(points,j).applyMatrix4(matrix);
+      const x=v.x*t.side,R=t.backX+(v.z-t.back)*(t.frontX-t.backX)/(t.front-t.back);
+      assert.ok(v.y>=-eps&&v.y<=t.h+eps&&v.z>=t.back-eps&&v.z<=t.front+eps&&
+       x>=t.left-eps&&x<=R+eps,'part crosses the fitted towel bay');
+     }
+    }
+   });
+   const [u,z]=wcLocal(q,t.approach),eye=new T.Vector3(u,1.52,z);
+   const visible=(y,x=u)=>{
+    const aim=new T.Vector3(x,y,t.front-.016).sub(eye).normalize();
+    return new T.Raycaster(eye,aim).intersectObject(root,true)[0]?.object;
+   };
+   assert.equal(visible(1.005)?.userData.finish,'FABRIC');
+   assert.equal(visible(1.295,t.side*(t.left+.055))?.parent.name,'Банные принадлежности');
+  }finally{
+   root.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose()});
+  }
+ }
+ assert.equal(hands.size,2);
 });
 test('HD8 #22 adds the WC without shrinking the bowl, sauna or the two reclining places',()=>{
  for(const seed of [0,71]){

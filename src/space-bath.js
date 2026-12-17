@@ -263,7 +263,7 @@ function vanity(root,s,l,split,a,b,modern,wcFace=l){
  if(wcFace!=null)wallWC(root,s,wcFace,b-.318,modern);
 }
 
-export function wallWC(root,s,l,wc,modern){
+export function wallWC(root,s,l,wc,modern,linen=true){
  const fixtures=batch(root,s,'Подвесной унитаз',modern?'LAMINATE':'STONE');
  const {disc,pipe,trim,pad}=fixtures;
  if(modern){
@@ -289,7 +289,7 @@ export function wallWC(root,s,l,wc,modern){
   disc(0xf5ebda,l+.317,.439,wc,.246,.035,0,'matte',.17);
   trim(0x292724,l+.065,1.019,wc,.13,.021,.542);
  }
- for(let i=0;i<3;i++)pad(i===1?0xb3a38e:cream,l+.078,1.049+i*.038,wc+.079,.151,.039,.249,0,i*.025);
+ if(linen)for(let i=0;i<3;i++)pad(i===1?0xb3a38e:cream,l+.078,1.049+i*.038,wc+.079,.151,.039,.249,0,i*.025);
  pipe([l,.591,wc-.364],[l+.092,.591,wc-.364],.016,bronze);
  disc(cream,l+.092,.591,wc-.448,.056,.112,pi/2,'matte');
  pipe([l+.092,.591,wc-.364],[l+.092,.591,wc-.521],.018,bronze);

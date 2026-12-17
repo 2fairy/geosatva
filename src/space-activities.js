@@ -5,6 +5,7 @@ import {floorSweep} from './space-circulation.js';
 import {gardenGantry} from './space-garden.js';
 import {readingCabinPlan} from './space-public-wc-plan.js';
 import {activityWCSearch,matRow} from './space-activity-wc-plan.js';
+import {wcIntersects} from './space-wc-lining.js';
 export {intersects};
 export function activityTouch(q,x,z,r,saunaOpen=1){
  return q.pool?poolTouch(q,x,z,r,saunaOpen):boxTouch(q,x,z,r);
@@ -50,10 +51,11 @@ function movingFloor(plan,items,base=[],sweep=floorSweep(plan)){
   if(pool.parts.stairs)shapes.push(pool.parts.stairs.shape);
   if(sauna)shapes.push(sauna.shape);
   if(items[0].lounger)shapes.push(items[0].lounger.shape);
-  if(items[0].publicWC)shapes.push(items[0].publicWC.shape);
+  if(items[0].publicWC)shapes.push(items[0].publicWC.builtInShape??items[0].publicWC.shape);
+  if(items[0].publicWC?.towels)shapes.push(items[0].publicWC.towels.shape);
   return sweep({occupied:base,shapes});
  }
- return sweep({occupied:base,shapes:items.filter(i=>!i.low).map(i=>i.shape)});
+ return sweep({occupied:base,shapes:items.filter(i=>!i.low).map(i=>i.builtInShape??i.shape)});
 }
 function border(plan){
  return Math.max(...plan.shell.floor.map(([u,v])=>Math.hypot(u,v)));
@@ -82,7 +84,6 @@ function furnish(plan,settings,order,sweep,readingRoom,washroom){
   reservedWC=washroom.find(front+angles[order-3]);
   if(reservedWC)guard.push(reservedWC.route,reservedWC.landing);
  }
- if(reservedWC)guard.push(reservedWC);
  const offset=front+(random()-.5)*.49;
  const all=[];
  for(let j=0;j<goal;j++)all.push({purpose:primary,ordinal:j});
@@ -94,6 +95,7 @@ function furnish(plan,settings,order,sweep,readingRoom,washroom){
  }
  if(order>=3&&primary==='garden')reserve(gardenGantry(plan,[],guard,order));
  function aversion(item){
+  if(reservedWC&&wcIntersects(reservedWC,item,.024))return true;
   for(const a of guard)if(intersects(item,a,.024))return true;
   for(const a of items)if(intersects(a,item,.085))return true;
   return false;
@@ -143,10 +145,10 @@ function furnish(plan,settings,order,sweep,readingRoom,washroom){
       via=[offset*island.u,-offset*island.v];
       turn=strip([0,0],via,reach);
       route=strip(via,at,reach);
-      if(reservedWC&&intersects(reservedWC,turn,.023)||items.some(o=>intersects(o,turn,.023))||
+      if(reservedWC&&wcIntersects(reservedWC,turn,.023)||items.some(o=>intersects(o,turn,.023))||
        intersects(probe,turn,.023)||!inside(plan.bands.standing,turn))continue;
      }
-     if(reservedWC&&intersects(reservedWC,route,.023)||items.some(o=>intersects(o,route,.023))||gantry?.columns.some(o=>intersects(o,route,.023))||
+     if(reservedWC&&wcIntersects(reservedWC,route,.023)||items.some(o=>intersects(o,route,.023))||gantry?.columns.some(o=>intersects(o,route,.023))||
       !inside(plan.bands.standing,route))continue;
      const distance=Math.abs(wrap(a-start));
      const value=3.4-difference(distance,rank)+d*.154+(random()-.5)*.08;

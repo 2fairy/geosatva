@@ -88,7 +88,8 @@ function layoutFacts(s,item){
  }
  if(s.publicWC){
   const size=[s.publicWC.width,s.publicWC.depth].map(n=>Math.round(n*100)).join(' × ');
-  return `<dl class="layout-facts">${fact('Санузел с раковиной','WC with hand basin',t(size+' см',size+' cm'))}</dl>`;
+  return `<dl class="layout-facts">${fact('Санузел с раковиной','WC with hand basin',t(size+' см',size+' cm'))}
+   ${s.publicWC.serviceArea?fact('Ниша вдоль стены','Fitted wall recess',measure(s.publicWC.serviceArea,2)):''}</dl>`;
  }
  if(!s.separateBath&&!s.netSize)return '';
  const size=s.netSize?.map(n=>n.toFixed(2)).join(' × ');

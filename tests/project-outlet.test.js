@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {wetRoom} from '../src/space-recess-plan.js';
 import {pointInside} from '../src/space-contours.js';
+import {drainageRoute} from '../src/space-drainage.js';
 import {projectSource,projectDetails} from '../scripts/project-source.mjs';
 import {projectOutlet} from '../scripts/project-outlet.mjs';
 
@@ -11,7 +12,8 @@ function check(q){
  assert.equal(q.hypothesis,true);
  assert.deepEqual(q.issues,[]);
  assert.deepEqual(JSON.parse(JSON.stringify(q)),q);
- near(q.route[0],q.wc);
+ near(q.route[0],q.drop);
+ assert.ok(distance(q.drop,q.wc)>.18);
  near(q.route.at(-1),q.exit);
  near(q.branch[0],q.basin);
  assert.ok(q.route.slice(1,-1).some(p=>distance(p,q.branch.at(-1))<1e-8));
@@ -30,7 +32,7 @@ function check(q){
  }
 }
 
-for(const [example,kind] of [[16,'home'],[11,'family'],[26,'public']]){
+for(const [example,kind] of [[16,'home'],[11,'family'],[26,'public'],[22,'public'],[27,'public']]){
  test('outlet follows the installed fixtures and stops at the house ring · '+example,async()=>{
   const source=await projectSource({example,id:String(example)});
   try{
@@ -39,10 +41,26 @@ for(const [example,kind] of [[16,'home'],[11,'family'],[26,'public']]){
    assert.equal(q.kind,kind);
    check(q);
    const [x,z]=q.branch.at(-1),[u,v]=q.exit;
-   for(const [a,b] of [q.wc,q.basin])assert.ok((x-a)*(u-x)+(z-b)*(v-z)>=-1e-8);
+   for(const [a,b] of [q.drop,q.basin])assert.ok((x-a)*(u-x)+(z-b)*(v-z)>=-1e-8);
    assert.deepEqual(q.floor,plans[0].ring.map(p=>[p.x,p.y]));
    assert.ok(q.supports.length>0);
    assert.ok(q.supports.every(p=>base.piles.some(a=>a.id===p.id)||base.terrace.piles.some(a=>a.id===p.id)));
+   const blocking=p=>base.parts.filter(m=>!['board','layer'].includes(m.kind)&&
+    pointInside(m.p.map(([x,,z])=>[x,z]),...p)).map(m=>m.id);
+   if(example===22)assert.deepEqual(blocking(q.wc),['ЛГ-9']);
+   assert.deepEqual(blocking(q.drop),[]);
+   assert.deepEqual(blocking(q.basin),[]);
+   const single=drainageRoute(plan,{base,plans},true);
+   near(single.drop,q.drop);
+   near(single.route[0],q.drop);
+   assert.deepEqual(single.issues,[]);
+   assert.equal(single.basin,null);
+   assert.deepEqual(single.branch,[]);
+   const [wx,wz]=plan.shell.local(...q.wc),[dx,dz]=plan.shell.local(...q.drop);
+   const [i,j]=c.publicWC?[c.publicWC.u,-c.publicWC.v]:[c.sign,0];
+   const depth=.317+(dx-wx)*i+(dz-wz)*j,side=(dz-wz)*i-(dx-wx)*j;
+   assert.ok(depth>0&&depth<.13&&Math.abs(side)<.265,'outside rear installation');
+   if(example===27||example===11)assert.ok(Math.abs(side)>.005,'avoid the joist along the wall');
    if(example===16){
     const {s,l,a,b,split}=wetRoom(plan);
     const utility=c.services.rooms.find(r=>r.name==='utility'&&r.access==='bath');
@@ -63,7 +81,7 @@ function fixture(){
  const ring=floor.map(([x,y])=>({x,y}));
  const plans=[{ring}],foot=(r)=>({id:'A',x:0,z:0,p:[[r,0,0],[0,0,r],[-r,0,0],[0,0,-r]]});
  const base={piles:[foot(.055)],caps:[foot(.375)]};
- const room={wcCenter:[-1,0],basinCenter:[1,0]};
+ const room={wcCenter:[-1,0],u:1,v:0,basinCenter:[1,0]};
  const plan={shell:{world:(x,z)=>[x,z]},best:{publicWC:room}};
  return {source:{plan},data:{plans,base},room};
 }
@@ -109,6 +127,7 @@ test('a fixture above a support is flagged without moving its centre or inventin
  const outlet=projectOutlet(source,data);
  assert.deepEqual(outlet.wc,room.wcCenter);
  assert.ok(outlet.issues.includes('wc-support'));
+ assert.equal(outlet.drop,null);
  assert.equal(outlet.exit,null);
  assert.deepEqual(outlet.route,[]);
  room.wcCenter=[1,0];room.basinCenter=[.15,0];
@@ -116,6 +135,46 @@ test('a fixture above a support is flagged without moving its centre or inventin
  assert.ok(q.issues.includes('basin-support'));
  assert.ok(q.exit&&q.route.length);
  assert.deepEqual(q.branch,[]);
+});
+
+test('a blocked installation or basin is reported without relocating the appliance',()=>{
+ const {source,data,room}=fixture();
+ const member=(kind,x)=>({kind,p:[[x-.1,0,-.5],[x+.1,0,-.5],[x+.1,0,.5],[x-.1,0,.5]]});
+ data.base.parts=[member('beam',-1.25)];
+ let q=projectOutlet(source,data);
+ assert.deepEqual(q.wc,room.wcCenter);
+ assert.equal(q.drop,null);
+ assert.ok(q.issues.includes('wc-drop'));
+ assert.deepEqual(q.route,[]);
+ assert.equal(q.exit,null);
+ data.base.parts=[member('joist',1)];
+ q=projectOutlet(source,data);
+ assert.ok(q.issues.includes('basin-drop'));
+ assert.deepEqual(q.basin,room.basinCenter);
+ assert.deepEqual(q.branch,[]);
+ assert.ok(q.route.length>1);
+ const wc=drainageRoute(source.plan,data,true);
+ assert.deepEqual(wc.issues,[]);
+ near(wc.drop,q.drop);
+ assert.equal(wc.basin,null);
+});
+
+test('a pool below the rear wall excludes the drop even if the WC centre is clear',()=>{
+ const {source,data}=fixture();
+ source.plan.best.pool={sunken:true,outer:[[-1.45,-.4],[-1.1,-.4],[-1.1,.4],[-1.45,.4]]};
+ const q=projectOutlet(source,data);
+ assert.equal(q.drop,null);
+ assert.ok(q.issues.includes('wc-drop'));
+ assert.equal(q.exit,null);
+});
+
+test('a pan centre without an installation direction cannot locate a drop',()=>{
+ const {source,data,room}=fixture();
+ room.u=0;room.v=0;
+ const outlet=projectOutlet(source,data);
+ assert.ok(outlet.issues.includes('wc-drop'));
+ assert.equal(outlet.drop,null);
+ assert.deepEqual(outlet.route,[]);
 });
 
 test('a shell, a fabric canopy and a layout without a WC get no outlet',()=>{
@@ -127,7 +186,6 @@ test('a shell, a fabric canopy and a layout without a WC get no outlet',()=>{
 });
 
 test('live WC-only discharge leaves the basin out of both the sketch and the route search',async()=>{
- const {drainageRoute}=await import('../src/space-drainage.js');
  const {drainageSketch}=await import('../src/space-wastewater.js');
  const {source,data,room}=fixture();
  const t=ru=>ru;
@@ -138,9 +196,9 @@ test('live WC-only discharge leaves the basin out of both the sketch and the rou
  assert.deepEqual(wc.branch,[]);
  assert.equal(wc.basin,null);
  assert.equal(wc.issues.length,0);
- // The notch is closer than the straight wall at X = −2.
- assert.ok(distance(wc.wc,wc.exit)<1);
- assert.equal(wc.exit[1],.6);
+ // Under the rear installation, the straight wall is closer than the notch.
+ assert.ok(distance(wc.drop,wc.exit)<1);
+ assert.equal(wc.exit[0],-2);
  room.basinCenter=[.15,0];
  assert.deepEqual(drainageRoute(source.plan,data,true),wc);
  const sketch=drainageSketch(wc,t);

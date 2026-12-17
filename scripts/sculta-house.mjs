@@ -346,6 +346,8 @@ export function studyReport(plan,layers){
   const b=room.best;
   return {name:room.programme?.purpose??room.settings?.purpose??room.mode,places:b?.places??b?.capacity??room.capacity,missing:b?.unplaced,
    wcStatus:b?.wcStatus,publicWC:b?.publicWC?{width:b.publicWC.w,depth:b.publicWC.d,height:b.publicWC.h,
+    serviceArea:area(b.publicWC.serviceShape??[]),builtInShape:b.publicWC.builtInShape,
+    serviceShape:b.publicWC.serviceShape,bevel:b.publicWC.bevel,towelCabinet:b.publicWC.towels?.shape,
     door:b.publicWC.door,pan:b.publicWC.wcCenter,basin:b.publicWC.basinCenter}:undefined,
    garden:gardenReport(room),pool:poolReport(b?.pool),sauna:saunaReport(b?.sauna),
    lounger:b?.lounger?{length:b.lounger.length,width:b.lounger.width}:undefined,

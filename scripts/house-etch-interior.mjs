@@ -236,13 +236,13 @@ function furniture(plan,view){
     if(p.name==='Парная'&&plan.best.sauna?.section)return;
     if(p.name==='Потолок парной'||p.name==='Гамак')return;
     if(p.name==='Канатная сетка')rail=true;
+    if(p.name==='Потолок санузла')return;
     if(p.userData.kind==='public-wc')cabin=true;
    }
    // The terminal is printed once, outside the two interchangeable
    // shell states. A convex outline across the whole bent pipe would
    // conceal the furniture below it.
    if(layer===assembly.layers.stack)return;
-   if(cabin&&node.parent.name==='Потолок санузла')return;
    const g=node.geometry;
    const open=g.name.includes('capsuleRim · ')||node.material.transparent&&node.material.opacity<.52;
    if(!cache.has(g))cache.set(g,blanks(g));
@@ -268,7 +268,9 @@ function furniture(plan,view){
     if(cabin&&wc){
      const [x,y,z]=matrix.elements.slice(12,15);
      if(y<.01&&node.parent.name==='Санузел · перегородки')band=0;
-     else if(['Санузел · перегородки','Дверь санузла'].includes(node.parent.name)){
+     else if(node.parent.name==='Санузел · пристенный шкаф'||node.name==='Ясеневые полки у парной'||node.name==='Керамический торец ниши'){
+      band=1;limit=1.04;
+     }else if(['Санузел · перегородки','Дверь санузла'].includes(node.parent.name)){
       const front=view.side(datum(plan,[x,0,z]))>view.side(datum(plan,[wc.x,0,wc.z]));
       band=front?3:1;
       limit=front?.246:1.04;

@@ -101,3 +101,13 @@ export function profiles(shell,{peak=shell.ceiling([0,0,0,0]),rings}={}){
  profileCache.set(profile,cache);
  return profile;
 }
+
+export function circleHitsPolygon(p,x,z,d2){
+ if(pointInside(p,x,z))return true;
+ for(let i=0;i<p.length;i++){
+  const [a,b]=p.at(i-1),[u,v]=p[i],dx=u-a,dz=v-b;
+  const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+  if((x-a-t*dx)**2+(z-b-t*dz)**2<d2)return true;
+ }
+ return false;
+}

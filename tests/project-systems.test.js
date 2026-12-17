@@ -47,7 +47,7 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.equal(detail.services.lanes.length,2);
  const waste=sheets.find(x=>x.kind==='wastewater');
  assert.ok(waste);assert.match(waste.note[0],/уклон/i);
- for(const tag of ['tank','sewer','branch','wc-outlet','support','floor']){
+ for(const tag of ['tank','sewer','branch','wc-drop','wc-outlet','support','floor']){
   assert.ok(waste.paths.some(p=>p.kind===tag),tag);
  }
  assert.equal(waste.paths.filter(p=>p.kind==='floor').length,1);

@@ -151,7 +151,8 @@ export async function briefPdf(source,{photo,exterior}){
  image(exterior,193.5,18.3,89.5,67.125);
  if(s.publicWC){
   const dims=dimensions([s.publicWC.width,s.publicWC.depth],2);
-  text('Санузел с раковиной '+dims+'. Сдвижная дверь, проём '+Math.round(s.publicWC.door*100)+' см. Выпуск показан в схемах.',14,154.6,8.35,{max:169.5,colour:subtle});
+  const niche=s.publicWC.serviceArea?' Ниша вдоль стены '+measure(s.publicWC.serviceArea,'м²',2)+'.':'';
+  text('Санузел с раковиной '+dims+'. Проём '+Math.round(s.publicWC.door*100)+' см.'+niche,14,154.6,8.35,{max:169.5,colour:subtle});
  }else if(s.wcStatus==='no-fit')text('В этой планировке нет места для отдельного санузла с проходом.',14,154.6,8.35,{colour:subtle});
  else if(s.separateBath&&s.netSize)text('Раздельные душ и туалет. Сетка на антресоли '+dimensions(s.netSize,2)+'.',14,154.6,8.35,{colour:subtle});
  const right=195,across=241;

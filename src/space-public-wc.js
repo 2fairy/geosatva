@@ -1,4 +1,6 @@
 import {Group,PointLight} from './three-runtime.js';
+import {builtWashroom,washroomFinish} from './space-public-wc-built.js';
+import {poolTowels} from './space-pool-towels-model.js';
 import {props} from './site-props.js';
 import {facePlate,ash,ink,paper,light} from './space-capsule.js';
 
@@ -67,55 +69,90 @@ function lining(root,walls,floor,base){
 
 // The zoned Sculta assembly and the detailed room share a pocket wall,
 // header and leaf. Only the detailed version needs ceramic and hardware.
-export function publicWCModel(q,wallWC){
+export function publicWCModel(q,wallWC,room){
  const root=new Group(),{walls,base,head,leaf,travel,pan}=q.local;
  root.name='Гостевой санузел';
  root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;
  root.userData={purpose:'wc',kind:'public-wc',open:0,travel};
- const kit=props('Санузел · перегородки'),roof=props('Потолок санузла'),door=props('Дверь санузла');
+ const kit=props('Санузел · перегородки'),roof=props('Свет над умывальником'),door=props('Дверь санузла');
  const sheet=(target,[l,r,a,b],lo,hi,color)=>target.part('stem',color,(l+r)/2,(lo+hi)/2,
   (a+b)/2,r-l,hi-lo,b-a);
  const ceiling=q.h-.059,L=-q.w/2,R=-L,B=q.d/2;
- const [,start,front]=walls[3],[end]=walls[4],[,right,inner,outer]=leaf;
+ const [,start,front]=walls[3],[end]=walls[4],[left,right,inner,outer]=leaf;
  const floor=[L,R,-B,B];
+ const cap=new Group();cap.name='Потолок санузла';
+ const built=builtWashroom(room,q,root,cap,!!wallWC);
+ const finish=built?.wood??washroomFinish(room);
  sheet(kit,floor,0,wallWC?base-.004:base,0x939590);
- sheet(roof,floor,ceiling,q.h,oak);
+ if(!built)sheet(roof,floor,ceiling,q.h,oak);
+ const panel=(i,box,lo,hi,tint)=>{
+  if(built?.trim!==i){sheet(kit,box,lo,hi,tint);return}
+  const {start,end,left,right}=built;
+  // Cut the actual cupboard opening out of the wall on both sides.
+  if(lo<start)sheet(kit,box,lo,Math.min(start,hi),tint);
+  if(hi>end)sheet(kit,box,Math.max(end,lo),hi,tint);
+  if(hi<=start||lo>=end)return;
+  const [l,r,a,b]=box;
+  for(const piece of i===0?[[l,left,a,b],[right,r,a,b]]:[[l,r,a,left],[l,r,right,b]])
+   sheet(kit,piece,Math.max(lo,start),Math.min(hi,end),tint);
+ };
+ const [l,r,back,face]=walls[0];
  if(wallWC){
-  const [l,r,back,face]=walls[0];
-  sheet(kit,[l,r,back,face-.005],base,ceiling,0xb6ab99);
-  sheet(kit,[l,r,face-.005,face],base+1.2,ceiling,0xdac6a7);
+  panel(0,[l,r,back,face-.005],base,ceiling,q.side?finish.wood:0xb6ab99);
+  panel(0,[l,r,face-.005,face],base+1.2,ceiling,0xdac6a7);
   for(const [a,b] of walls.slice(1,3))sheet(kit,[a,b,face-.005,face],base,base+1.2,0xdac6a7);
   lining(root,walls,floor,base);
- }else sheet(kit,walls[0],base,ceiling,0xdac6a7);
- for(const panel of walls.slice(1,3))sheet(kit,panel,base,ceiling,0xdac6a7);
- sheet(kit,[L,R,front,B],head,ceiling,ash);
+ }else panel(0,walls[0],base,ceiling,finish.wood);
+ for(const i of [1,2]){
+  const [a,b,c,d]=walls[i],sign=i===1?-1:1;
+  if(!wallWC||built?.trim===i){panel(i,walls[i],base,ceiling,finish.wood);continue}
+  // Vertical grain and a small set-back plinth continue around the ends.
+  const inside=sign<0?[a+.012,b,c,d]:[a,b-.012,c,d];
+  sheet(kit,inside,base,ceiling,finish.wood);
+  const x=sign<0?a:b-.012,n=Math.ceil((d-c)/.089),step=(d-c)/n;
+  sheet(kit,[x,x+.012,c,d],base,.082,finish.trim);
+  for(let j=0;j<n;j++)sheet(kit,[x,x+.012,c+j*step+.001,c+(j+1)*step-.001],.082,ceiling,
+   j%5===1?finish.grain:finish.wood);
+ }
+ sheet(kit,[L,R,front,B],head,ceiling,finish.trim);
  // Two skins and closed ends around the sliding panel, with no slab
  // buried in its travel and no hinge swing in the aisle.
  for(const [l,r] of walls.slice(3)){
   sheet(kit,[l,r,front,inner-.006],base,head,paper);
-  sheet(kit,[l,r,outer+.006,B-.012],base,head,oak);
+  sheet(kit,[l,r,outer+.006,B-.012],base,head,finish.trim);
   const n=Math.ceil((r-l)/.077),step=(r-l)/n;
-  for(let i=0;i<n;i++)sheet(kit,[l+i*step+.001,l+(i+1)*step-.001,B-.012,B-.002],base,head,i%3?ash:0xcfa26e);
+  for(let i=0;i<n;i++)sheet(kit,[l+i*step+.001,l+(i+1)*step-.001,B-.012,B-.002],base,head,i%5===1?finish.grain:finish.wood);
  }
  for(const [l,r] of [[L,L+.024],[end+.024,R]])sheet(kit,[l,r,inner-.006,outer+.006],base,head,ink);
- sheet(door,leaf,base+.008,head-.008,green);
+ // A flush pocket leaf reads as part of the continuous timber front.
+ sheet(door,[left,right,inner,outer-.006],base+.008,head-.008,finish.door);
+ const pitch=(right-left)/11;
+ for(let k=0;k<11;k++)sheet(door,[left+k*pitch+.001,left+(k+1)*pitch-.001,outer-.006,outer],
+  base+.008,head-.008,k%4===2?finish.wood:finish.door);
  for(const [a,b] of [[inner-.003,inner],[outer,outer+.003]]){
   sheet(door,[right-.131,right-.076,a,b],.923,1.131,bronze);
   sheet(door,[right-.119,right-.088,a-.001,b+.001],.949,1.105,ink);
  }
  marker(kit,(L+start)/2,B-.0015);
  if(wallWC){
-  wallWC(root,1,pan[0],(pan[2]+pan[3])/2,true);
+  wallWC(root,1,pan[0],(pan[2]+pan[3])/2,true,!built);
   basin(root,q.local.basin);
-  roof.part('barrel',light,0,ceiling-.009,0,.129,.018,.129,0,0,0,'glow');
+  // Keep the light parallel to the scribed underside instead of leaving
+  // a fitting floating below a sloping ceiling.
+  const y=built?built.hood.at(0,0)-.034:ceiling;
+  const [a,,c]=built?.hood.plane??[0,1,0];
+  const rx=Math.atan(c),rz=-Math.atan(a);
+  roof.part('barrel',light,0,y-.014,0,.104,.018,.104,rx,0,rz,'glow');
   const lamp=new PointLight(0xffe6c6,1.26,2.1,1.6);
-  lamp.position.set(0,ceiling-.128,0);roof.part('barrel',bronze,0,ceiling-.004,0,.14,.008,.14);
+  lamp.position.set(0,y-.128,0);roof.part('barrel',bronze,0,y-.006,0,.115,.01,.115,rx,0,rz);
   root.add(lamp);
  }else{
   sheet(kit,pan,.185,.452,cream);
   sheet(kit,q.local.basin,.353,.836,cream);
  }
- root.add(kit.build(),door.build(),roof.build());
+ cap.add(roof.build());
+ root.add(kit.build(),door.build(),cap);
+ if(q.towels)root.add(poolTowels(q));
  return root;
 }
 

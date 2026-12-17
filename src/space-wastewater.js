@@ -1,3 +1,4 @@
+import {area} from './space-contours.js';
 import {spaceResources} from './space-resources.js';
 
 // These are scenarios for comparing disposal arrangements, not a vessel
@@ -33,6 +34,10 @@ export function drainagePanel({t,plan,opt,row,section,select}){
  let html=section('drainage','drop',room?t('Санузел и стоки','WC and drainage'):t('Стоки','Drainage'),hint);
  if(room)html+=row(t('WC с раковиной','WC with hand basin'),size(room.w)+' × '+size(room.d)+t(' см',' cm'))+
   row(t('Проём двери','Door opening'),size(room.door.width)+t(' см',' cm'));
+ if(room?.serviceShape?.length){
+  const n=area(room.serviceShape).toFixed(2);
+  html+=row(t('Ниша вдоль стены','Fitted wall recess'),t(n.replace('.',',')+' м²',n+' m²'));
+ }
  html+=select(t('Отвод','Destination'),'sewage',options);
  const estimate=wastewater(opt);
  if(!estimate){
@@ -63,6 +68,7 @@ export function drainageSketch(q,t,plan){
  if(!q||!q.floor.length)return '';
  if(q.issues.length)return '<p role="status">'+(
   q.issues.includes('supports')?t('Для трассы нужен план опор.','A support plan is needed to trace the line.'):
+  q.issues.some(k=>k.endsWith('-drop'))?t('Нужна другая точка спуска через перекрытие.','Review the point where the pipe crosses the floor.'):
   q.issues.some(k=>k.endsWith('-support'))?t('Под прибором опора. Нужно уточнить выпуск.','A support is below a fixture. Review the outlet.'):
   t('Свободный путь под полом пока не найден.','No clear underfloor path has been found.'))+'</p>';
  const xs=q.floor.map(p=>p[0]),zs=q.floor.map(p=>p[1]);
@@ -78,7 +84,7 @@ export function drainageSketch(q,t,plan){
  const title=q.basin?t('Унитаз и раковина','WC and basin'):t('Только унитаз','WC only');
  const label=t('Эскиз выпуска до края пола','Proposed outlet to the floor edge');
  const c=plan?.best,f=c?.familyBath;
- const rooms=f?[f.hallShape,...f.wings.map(wing=>wing.shape)]:[c?.publicWC?.shape??c?.bathShape];
+ const rooms=f?[f.hallShape,...f.wings.map(wing=>wing.shape)]:[c?.publicWC?.builtInShape??c?.publicWC?.shape??c?.bathShape];
  const zone=ring=>`<polygon points="${points(ring.map(p=>plan.shell.world(...p)))}" fill="currentColor" opacity=".14"/>`;
  return `<figure class="drainage-figure">
   <svg viewBox="0 0 180 180" role="img" aria-label="${label} · ${title}">
@@ -88,7 +94,8 @@ export function drainageSketch(q,t,plan){
    <g stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none">
     ${run(q.route,'wc')}${q.basin?run(q.branch,'branch'):''}
    </g>
-   ${dot(q.wc,3.2)}${q.basin?dot(q.basin,2.4):''}${dot(q.exit,3.9,'var(--accent)')}
+   <polyline points="${points([q.wc,q.drop])}" fill="none" stroke="currentColor" stroke-width="1.3"/>
+   ${dot(q.wc,2)}${dot(q.drop,2.4)}${q.basin?dot(q.basin,2.4):''}${dot(q.exit,3.9,'var(--accent)')}
   </svg>
   <figcaption>${title}<span>${label}</span></figcaption>
  </figure>`;

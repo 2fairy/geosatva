@@ -1,4 +1,4 @@
-import {pointInside} from './space-contours.js';
+import {circleHitsPolygon} from './space-contours.js';
 import {sectorLocal} from './space-sauna-section.js';
 export {fitSauna} from './space-sauna-section.js';
 
@@ -70,23 +70,13 @@ export function saunaView(s){
  return {eye:[eye[0],1.463,eye[1]],target:[at[0],q?q.tops[0]-.009:.839,at[1]],fov:84};
 }
 
-function circle(p,x,z,d2){
- if(pointInside(p,x,z))return true;
- for(let i=0;i<p.length;i++){
-  const [a,b]=p.at(i-1),[u,v]=p[i],dx=u-a,dz=v-b;
-  const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
-  if((x-a-t*dx)**2+(z-b-t*dz)**2<d2)return true;
- }
- return false;
-}
-
 // Use the same curved profiles as the benches and the true swept face
 // of the door. Pulls project on both sides of each movable panel.
 export function saunaTouch(s,x,z,r=.24,open=s.open??1){
  const a=x-s.x,b=z-s.z,u=a*s.u-b*s.v,v=a*s.v+b*s.u;
  const q=saunaLocal(s),d2=Math.max(1e-8,r-1e-6)**2;
  if(Math.abs(u)>(q.boundX??s.w/2)+r||Math.abs(v)>(q.boundZ??s.d/2)+r)return false;
- for(const p of q.blocks)if(circle(p,u,v,d2))return true;
+ for(const p of q.blocks)if(circleHitsPolygon(p,u,v,d2))return true;
  const amount=saunaOpening(open),d=Math.abs(v-q.track);
  for(const {l,r,run,handle} of q.slides){
   const x=u-run*amount;

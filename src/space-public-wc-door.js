@@ -1,4 +1,5 @@
 import {Ray,Vector3,Box3} from './three-runtime.js';
+import {circleHitsPolygon} from './space-contours.js';
 import {setPublicWC} from './space-public-wc.js';
 import {roomAction} from './space-actions.js';
 
@@ -12,7 +13,10 @@ function touches(q,x,z,r,onlyDoor,closed){
 }
 
 export function publicWCTouch(q,x,z,r,state){
- return touches(q,x,z,r,false,!state.washroomOpen||state.washroomMoving);
+ const d2=Math.max(1e-8,r-1e-6)**2;
+ return touches(q,x,z,r,false,!state.washroomOpen||state.washroomMoving)||
+  !!q.serviceShape?.length&&circleHitsPolygon(q.serviceShape,x,z,d2)||
+  !!q.towels&&circleHitsPolygon(q.towels.shape,x,z,d2);
 }
 
 export function publicWCVisit(stage,plan,state,layers,sync){

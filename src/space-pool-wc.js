@@ -4,6 +4,7 @@ import {cabin,publicWCShade} from './space-public-wc-plan.js';
 import {furnishPool} from './space-lounger-plan.js';
 import {floorSweep} from './space-circulation.js';
 import {reserved} from './space-recess-plan.js';
+import {poolTowelBay,hangingLinen} from './space-pool-towels.js';
 
 const distance2=([x,z],[u,v])=>(x-u)**2+(z-v)**2;
 function closest([x,z],[a,b],[u,v]){
@@ -36,13 +37,12 @@ function clear(a,b,standing,shapes,r){
 
 // The centre of a pool is not a circulation hub. Start the new branch
 // on a real, reachable dry path and leave the full landing unobstructed.
-function branch(plan,wc,segments,solids){
- const {standing}=plan.bands,r=plan.width/2,to=wc.approach;
- if(!clear(wc.door.center,to,standing,solids,r))return;
+function branch(plan,to,segments,solids){
+ const {standing}=plan.bands,r=plan.width/2;
  const anchors=segments.flatMap(([a,b])=>[closest(to,a,b),a,b]);
  anchors.sort((a,b)=>distance2(a,to)-distance2(b,to));
  for(const from of anchors){
-  if(!clips(from,to,wc.shape,r)&&clear(from,to,standing,solids,r))return [from,to];
+  if(clear(from,to,standing,solids,r))return [from,to];
  }
 }
 
@@ -92,22 +92,53 @@ function wallSearch(plan){
 function solidShapes(c){
  return [c.pool.outer,c.pool.parts.stairs?.shape,c.sauna?.shape,c.lounger?.shape].filter(Boolean);
 }
+function blocksLink(plan,shape){
+ if(!plan.link||!shape?.length)return false;
+ const xs=shape.map(p=>p[0]),zs=shape.map(p=>p[1]);
+ return plan.link.blocks([Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)]);
+}
 function fit(plan,c,search,sweep){
  const solids=solidShapes(c),r=plan.width/2;
  const segments=c.paths.flatMap(path=>path.slice(1).map((b,i)=>[path[i],b]));
  const sign=c.items[0].side*(c.sauna?1:-1);
+ const blocked=shape=>segments.some(([a,b])=>clips(a,b,shape,r+.01))||
+  solids.some(p=>overlaps(shape,p,.035))||overlaps(shape,c.pool.landing,.03)||
+  c.sauna&&clips(c.sauna.door,c.sauna.approach,shape,r);
  for(const q of search.options(sign)){
-  if(segments.some(([a,b])=>clips(a,b,q.shape,r+.01)))continue;
-  if(solids.some(p=>overlaps(q.shape,p,.035))||overlaps(q.shape,c.pool.landing,.03))continue;
-  if(c.sauna&&clips(c.sauna.door,c.sauna.approach,q.shape,r))continue;
+  // Reject blocked bays before cutting the fitted return to the shell.
+  if(blocked(q.shape))continue;
+  const wc=cabin(q,plan.width,plan),outline=wc.builtInShape??wc.shape;
+  if(wc.serviceShape?.length&&(blocked(wc.serviceShape)||blocksLink(plan,wc.serviceShape)||
+     clips(plan.entry,plan.threshold??plan.entry,outline,r+.03)))continue;
   if(plan.shell?.triangles&&(reserved(plan,q.box,0,q.h)||
      plan.glass?.size&&reserved({...plan,entryCells:null},publicWCShade(q,plan.shell.floor).box,0,q.h)))continue;
-  const wc=cabin(q,plan.width),path=branch(plan,wc,segments,solids);
+  if(!clear(wc.door.center,wc.approach,plan.bands.standing,solids,r))continue;
+  const path=branch(plan,wc.approach,segments,[...solids,outline]);
   if(!path)continue;
-  const walk=sweep({occupied:c.occupied,shapes:[...solids,wc.shape]});
+  const walk=sweep({occupied:c.occupied,shapes:[...solids,outline]});
   if(walk.unusable||walk.enclosed||walk.stranded||walk.reachable<=.9)continue;
   return {publicWC:wc,paths:[...c.paths,path],lounger:c.lounger,walk};
  }
+}
+
+// Storage is optional. It may use only an already inaccessible corner,
+// never a smaller pool, a reduced aisle, or a new isolated floor pocket.
+function fitTowels(plan,c,sweep){
+ const bay=poolTowelBay(plan,c);
+ if(!bay)return;
+ const {shape}=bay,wc=c.publicWC,r=plan.width/2;
+ const segments=c.paths.flatMap(path=>path.slice(1).map((b,i)=>[path[i],b]));
+ const solids=solidShapes(c),linen=hangingLinen(c.sauna);
+ if(blocksLink(plan,shape)||solids.some(p=>overlaps(shape,p,.03))||
+    overlaps(shape,c.pool.landing,.03)||linen&&overlaps(shape,linen,.01)||
+    segments.some(([a,b])=>clips(a,b,shape,r+.01))||
+    clips(c.sauna.door,c.sauna.approach,shape,r)||clips(wc.door.center,wc.approach,shape,r))return;
+ const shapes=[...solids,wc.builtInShape??wc.shape,shape];
+ const path=branch(plan,bay.approach,segments,linen?[...shapes,linen]:shapes);
+ if(!path)return;
+ const walk=sweep({occupied:c.occupied,shapes});
+ if(walk.unusable||walk.enclosed||walk.stranded||walk.reachable<c.walk.reachable)return;
+ return {bay,path,walk};
 }
 
 // If the original recliner occupies the only bay, continue the dry
@@ -144,6 +175,12 @@ export function poolWCPlan(layout,settings,plan=layout){
    if(other)choice=fit(plan,other,search,sweep);
   }
   if(!choice){c.wcStatus='no-fit';c.wcReason=search.reason;continue}
+  const shelf=c.sauna&&fitTowels(plan,{...c,...choice},sweep);
+  if(shelf){
+   choice.publicWC.towels=shelf.bay;
+   choice.paths.push(shelf.path);
+   choice.walk=shelf.walk;
+  }
   const {walk,publicWC,lounger}=choice;
   Object.assign(c.items[0],{publicWC,lounger});
   Object.assign(c,choice,{wcStatus:'placed',openArea:walk.reachable+walk.pockets,

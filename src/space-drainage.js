@@ -1,7 +1,7 @@
 import {wetRoom} from './space-recess-plan.js';
 import {pointInside} from './space-contours.js';
 
-const eps=1e-8;
+const eps=1e-8,seatFromWall=.317;
 const distance=([x,z],[u,v])=>Math.hypot(u-x,v-z);
 const mix=([x,z],[u,v],k)=>[x+(u-x)*k,z+(v-z)*k];
 function projection([x,z],[u,v],[p,q],pad=0){
@@ -36,13 +36,16 @@ function fixtures(plan){
  const c=plan?.best;
  if(!c||plan.error||plan.canopy)return null;
  const room=c.familyBath??c.publicWC;
- if(room?.wcCenter)return {kind:c.familyBath?'family':'public',wc:room.wcCenter,basin:room.basinCenter};
+ // The local +X of the public cabin runs from the installation towards
+ // the pan. In the family wing wallWC() faces opposite the wing side.
+ if(room?.wcCenter)return {kind:c.familyBath?'family':'public',wc:room.wcCenter,basin:room.basinCenter,
+  forward:c.familyBath?[c.sign,0]:[room.u,-room.v]};
  if(c.activity||!c.bath||plan.settings?.purpose!=='home')return null;
  // Match vanity() and wallWC() in space-bath.js. The service wing can
  // move the installation behind the nominal left face of the room.
  const {s,l,a,b,split}=wetRoom(plan);
  const bay=c.services?.rooms?.find(q=>q.name==='utility'&&q.access==='bath');
- return {kind:'home',wc:[s*((bay?-bay.wall:l)+.317),b-.318],basin:[s*(l+split)/2,a+.266]};
+ return {kind:'home',wc:[s*((bay?-bay.wall:l)+seatFromWall),b-.318],basin:[s*(l+split)/2,a+.266],forward:[s,0]};
 }
 
 function projections(base,floor){
@@ -58,21 +61,71 @@ function projections(base,floor){
  return supports;
 }
 
+function gap(p,ring){
+ let best=Infinity;
+ for(let i=0;i<ring.length;i++){
+  const a=ring.at(i-1),b=ring[i];
+  best=Math.min(best,distance(p,mix(a,b,projection(a,b,p))));
+ }
+ return best;
+}
+const spaceTo=(p,ring)=>pointInside(ring,...p)?0:gap(p,ring);
+
+function drops(q,base,pool,f,world){
+ const {floor,supports,basin,issues}=q;
+ // Only test vertical point projections here. Floorboards and finish
+ // still require openings. The vertical fit of the runs remains unknown.
+ const parts=base?.parts??[...(base?.joists??[]),...(base?.beams??[]),...(base?.braces??[]),...(base?.sleepers??[])];
+ const solids=parts.filter(p=>!['board','layer','pile','cap'].includes(p.kind)).map(p=>p.p.map(([x,,z])=>[x,z]));
+ if(pool.length)solids.push(pool);
+ if(basin){
+  if(supports.some(o=>nearSegment(basin,basin,o)))issues.push('basin-support');
+  else if(solids.some(r=>spaceTo(basin,r)<=eps))issues.push('basin-drop');
+ }
+ if(!(Math.abs(Math.hypot(...f.forward)-1)<eps)){issues.push('wc-drop');return}
+ // wallWC() places the seat axis 317 mm from its wall. Search inside
+ // the 130 mm deep rear reservation and the 530 mm wide back panel.
+ // The 5 mm sample grid ranks plan space, without sizing any opening.
+ const [u,v]=f.forward,[x,z]=f.wc;
+ const depth=.13,mid=depth/2,side=.53/2;
+ const at=(d,s)=>world([x+(d-seatFromWall)*u-s*v,z+(d-seatFromWall)*v+s*u]);
+ const centre=at(mid,0);
+ const nearby=solids.filter(r=>spaceTo(centre,r)<=Math.hypot(mid,side)+mid);
+ let best=0,bias=Infinity,underCap=true;
+ function consider(d,s){
+  let room=Math.min(d,depth-d,side-Math.abs(s));
+  const offset=(d-mid)**2+s*s;
+  if(room<best-eps||(room<=best+eps&&offset>=bias))return;
+  const p=at(d,s);
+  for(const o of supports)room=Math.min(room,Math.hypot(p[0]-o.x,p[1]-o.z)-o.radius);
+  if(room<=eps)return;
+  underCap=false;
+  if(!pointInside(floor,...p))return;
+  room=Math.min(room,gap(p,floor));
+  for(const r of nearby)room=Math.min(room,spaceTo(p,r));
+  if(room<=eps||room<best-eps||(room<=best+eps&&offset>=bias))return;
+  best=room;bias=offset;q.drop=p;
+ }
+ consider(mid,0);
+ if(best<mid-eps){
+  const step=5;
+  for(let d=step;d<depth*1000;d+=step)for(let s=step-side*1000;s<side*1000;s+=step)consider(d/1000,s/1000);
+ }
+ if(!q.drop)issues.push(underCap?'wc-support':'wc-drop');
+}
+
 function trace(q,pool){
- const {wc,floor,supports,issues}=q;
- const basin=q.basin??wc;
+ const {drop:start,floor,supports,issues}=q;
+ const branch=!!q.basin&&!issues.includes('basin-support')&&!issues.includes('basin-drop');
+ const basin=branch?q.basin:start;
  const blocked=p=>supports.some(o=>nearSegment(p,p,o));
- if(blocked(wc))issues.push('wc-support');
- if(q.basin&&blocked(basin))issues.push('basin-support');
- if(issues.includes('wc-support'))return;
- const branch=!!q.basin&&!issues.includes('basin-support');
  const clear=(a,b)=>!supports.some(o=>nearSegment(a,b,o))&&!crosses(floor,a,b)&&
   (!pool.length||!crosses(pool,a,b)&&!pointInside(pool,...b));
  // Try a common junction, favouring short combined runs in plan.
  // Additional bends are drawn around projected caps, not through
  // the foundations. No pipe diameter or assumed setback is introduced.
- const middle=mix(wc,basin,.5),bends=[];
- for(const o of supports)if(nearSegment(wc,basin,o)){
+ const middle=mix(start,basin,.5),bends=[];
+ for(const o of supports)if(nearSegment(start,basin,o)){
   for(const sign of [-1,1])for(const side of [-1,1]){
    bends.push([o.x+sign*o.radius,o.z+side*o.radius]);
   }
@@ -82,21 +135,21 @@ function trace(q,pool){
   const a=floor.at(i-1);
   if(distance(a,b)<eps)continue;
   // Avoid the exact corners of the rim, where two panels meet.
-  const samples=new Set([.25,.5,.75,...[wc,basin,middle].map(p=>projection(a,b,p,.05))]);
+  const samples=new Set([.25,.5,.75,...[start,basin,middle].map(p=>projection(a,b,p,.05))]);
   for(const t of samples){
    const exit=mix(a,b,t);
-   if(blocked(exit)||best&&distance(wc,exit)>=best.cost)continue;
-   const join=mix(wc,exit,projection(wc,exit,basin,.15));
-   for(const node of [wc,join,mix(middle,exit,.25),mix(middle,exit,.5),...bends]){
-    const length=distance(wc,node)+distance(node,exit);
+   if(blocked(exit)||best&&distance(start,exit)>=best.cost)continue;
+   const join=mix(start,exit,projection(start,exit,basin,.15));
+   for(const node of [start,join,mix(middle,exit,.25),mix(middle,exit,.5),...bends]){
+    const length=distance(start,node)+distance(node,exit);
     if((best&&length>=best.cost)||!pointInside(floor,...node))continue;
-    if(node!==wc&&(retraced(wc,node,exit)||!clear(wc,node)))continue;
+    if(node!==start&&(retraced(start,node,exit)||!clear(start,node)))continue;
     if(!clear(node,exit))continue;
-    const route=node===wc?[wc,exit]:[wc,node,exit];
+    const route=node===start?[start,exit]:[start,node,exit];
     if(!partial||length<partial.length)partial={route,exit,length};
-    const cost=length+distance(basin,node)+reverse(wc,node,exit)+reverse(basin,node,exit);
-    if(!branch||node===wc||(best&&cost>=best.cost))continue;
-    if(retraced(basin,node,wc)||retraced(basin,node,exit)||!clear(basin,node))continue;
+    const cost=length+distance(basin,node)+reverse(start,node,exit)+reverse(basin,node,exit);
+    if(!branch||node===start||(best&&cost>=best.cost))continue;
+    if(retraced(basin,node,start)||retraced(basin,node,exit)||!clear(basin,node))continue;
     best={cost,exit,route,branch:[basin,node]};
    }
   }
@@ -111,12 +164,12 @@ function trace(q,pool){
 
 // All points are world [X,Z] in metres, including translated annexes.
 // floor is the house ring without terrace. wc marks the pan centre, not
-// a hidden outlet fitting. basin marks the modelled basin drain. route
-// is for the WC only when basin is null. Otherwise the route
-// goes WC → floor boundary (exit), branch goes basin → route vertex.
+// a hidden outlet fitting. drop is a possible crossing of the floor
+// behind the pan. route goes drop → floor boundary (exit). The basin
+// branch starts at its modelled drain and is omitted in WC-only mode.
 // supports carry the enclosing radius of each pile and head in plan.
-// Issues: floor or supports missing, wc-support or basin-support overlap,
-// route or branch not found. Even when issues is empty,
+// Issues: floor or supports missing, *-support for caps, *-drop for a
+// blocked or unknown penetration, route or branch not found. Even when issues is empty,
 // floor penetrations, levels, slopes and external connections are unknown.
 export function drainageRoute(plan,{base,plans=[]}={},wcOnly=false){
  const f=fixtures(plan);
@@ -125,11 +178,12 @@ export function drainageRoute(plan,{base,plans=[]}={},wcOnly=false){
  const wc=world(f.wc),basin=wcOnly?null:world(f.basin);
  const rings=plans.map(p=>p.ring.map(v=>[v.x,v.y]));
  const floor=rings.find(p=>pointInside(p,...wc)&&(!basin||pointInside(p,...basin)));
- const q={hypothesis:true,kind:f.kind,floor:floor??[],wc,basin,exit:null,route:[],branch:[],supports:[],issues:[]};
+ const q={hypothesis:true,kind:f.kind,floor:floor??[],wc,drop:null,basin,exit:null,route:[],branch:[],supports:[],issues:[]};
  if(!floor){q.issues.push('floor');return q}
  q.supports=projections(base,floor);
- if(!q.supports.length)q.issues.push('supports');
+ if(!q.supports.length){q.issues.push('supports');return q}
  const pool=best.pool?.sunken?best.pool.outer.map(world):[];
- trace(q,pool);
+ drops(q,base,pool,f,world);
+ if(q.drop)trace(q,pool);
  return q;
 }

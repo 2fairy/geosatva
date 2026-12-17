@@ -22,6 +22,7 @@ import {walkBounds} from '../src/interior-view.js';
 import {walkPassage} from '../src/walk-passage.js';
 import {setPublicWC} from '../src/space-public-wc.js';
 import {byPublicWC} from '../src/space-public-wc-plan.js';
+import {wcLocal} from '../src/space-wc-lining.js';
 
 const example=projectExample('26'),design=exampleDesign(example),model=buildFrame(design);
 const options=normalizeAccessories(design.accessories);
@@ -109,6 +110,20 @@ test('both Sculta modes agree on the aperture, pocket travel and closed privacy 
    assert.ok(wc);
    const inv=wc.matrixWorld.clone().invert(),m=new T.Matrix4(),bounds=new T.Box3();
    const limits=new T.Box3(new T.Vector3(-q.w/2,0,-q.d/2),new T.Vector3(q.w/2,q.h,q.d/2)).expandByScalar(1e-5);
+   const fittedLimits=limits.clone();
+   for(const p of q.builtInShape){
+    const [x,z]=wcLocal(q,p);
+    fittedLimits.expandByPoint(new T.Vector3(x,plan.bands.profile.peak,z));
+   }
+   // Include the widest point of each facet, including any belly above
+   // the floor. The dedicated joinery test samples the exact section.
+   for(const tri of plan.shell.triangles)for(const [u,y,v] of tri.p){
+    const [x,z]=wcLocal(q,[u,v]);
+    if(q.side===0)fittedLimits.min.z=Math.min(fittedLimits.min.z,z);
+    if(q.side<0)fittedLimits.min.x=Math.min(fittedLimits.min.x,x);
+    if(q.side>0)fittedLimits.max.x=Math.max(fittedLimits.max.x,x);
+   }
+   fittedLimits.expandByScalar(.0001);
    wc.traverse(o=>{
     if(!o.isMesh)return;
     assert.match(o.geometry.name,/^Sculta/);
@@ -118,7 +133,8 @@ test('both Sculta modes agree on the aperture, pocket travel and closed privacy 
      m.premultiply(o.matrixWorld).premultiply(inv);
      assert.ok(m.determinant()>0);
      bounds.copy(o.geometry.boundingBox).applyMatrix4(m);
-     assert.ok(limits.containsBox(bounds),o.name+' '+o.parent.name+' '+i+' '+JSON.stringify(bounds));
+     const custom=o.name.startsWith('WC · ')||['Свет над умывальником','Ниша · бельё и флаконы'].includes(o.parent.name);
+     assert.ok((custom?fittedLimits:limits).containsBox(bounds),o.name+' '+o.parent.name+' '+i+' '+JSON.stringify(bounds));
     }
    });
    const ray=new T.Raycaster(),point=([x,z])=>new T.Vector3(x,1.4,z);

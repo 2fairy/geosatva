@@ -11,7 +11,8 @@ import {loftPlan} from './space-loft-plan.js';
 import {fluePlan} from './space-flue.js';
 import {studioPlans} from './space-studio.js';
 import {assignProgram} from './space-program.js';
-import {area} from './space-contours.js';
+import {area,spanAt} from './space-contours.js';
+import {publicWCHeight} from './space-wc-lining.js';
 import {mid,overlaps,mirror,spaceBands,upperZone,fittedZones,deckTop,mattress} from './space-zones.js';
 export function spacePlan(model,input={},entry={}){
  if(model?.parts?.length===2)return planPair(model,spaceSettings(input),entry,spacePlan);
@@ -123,6 +124,15 @@ function solve(model,input,entry,dna,rotation,cache){
  plan.standingArea=area(bands.standing);
  plan.lowArea=shell.area-plan.standingArea;
  if(input.purpose!=='home'){
+  if(plan.opening&&entry.frameSpan&&!entry.dayAnnex&&input.cover==='panels'){
+   // A furnished day room is aligned with the actual entrance. Reserve
+   // both reveals at their closest approach to the full-height WC return.
+   const ring=bands.profile.clear(0,publicWCHeight);
+   plan.opening.returns=entry.frameSpan.map((dx,i)=>{
+    const x=plan.threshold[0]+dx+(i?.02:-.02),span=spanAt(ring,0,x);
+    return span&&[x,span[1]-.02];
+   });
+  }
   const readingRoom=model.design==='zd8'&&model.system==='zome'&&input.purpose==='library'&&
    input.cover==='panels'&&!input.mix.length&&!entry.connection;
   return activities(plan,input,readingRoom);

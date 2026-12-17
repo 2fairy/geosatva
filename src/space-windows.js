@@ -41,7 +41,8 @@ function blockers(room,equipment=false,shadeWalls=false){
   }else add(item.box,0,item.h,.043,item.shape);
  }
  if(c?.publicWC){
-  const q=shadeWalls?publicWCShade(c.publicWC,room.shell.floor):c.publicWC;
+  // The return meets the lining on every system, including hexa.
+  const q=publicWCShade(c.publicWC,room.shell.floor);
   add(q.box,0,c.publicWC.h,.043,q.shape);
  }
  if(c?.sauna?.section){

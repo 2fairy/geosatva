@@ -3,8 +3,8 @@
 import * as T from './three-runtime.js';
 import {deckPieces} from './space-flue.js';
 import {component} from './model-details.js';
-import {clip,section} from './room-envelope.js';
-import {cutBox,profiles} from './space-contours.js';
+import {face,fittedSolid,profileForCabinet} from './space-cut-stock.js';
+export {stitch,fittedSolid,profileForCabinet} from './space-cut-stock.js';
 import {mirror,deckTop,soffit,counterTop,mattress} from './space-zones.js';
 import {cassettePanel} from './space-cassette-panel.js';
 import {deckFrame,hammockModel,plywood} from './space-hammock.js';
@@ -13,127 +13,6 @@ import {TABLE,podiumLayout} from './space-podium-layout.js';
 import {byLounger,loungerBoards} from './space-lounger-plan.js';
 import {saunaGeometry,saunaLocal} from './space-sauna-plan.js';
 import {publicWCModel} from './space-public-wc.js';
-
-function face(vertices,points,normal){
- if(points.length<3)return;
- const [x,y]=normal[0]?[2,1]:normal[1]?[0,2]:[0,1];
- const flat=points.map(p=>new T.Vector2(p[x],p[y]));
- const n=new T.Vector3(...normal);
- for(const indices of T.ShapeUtils.triangulateShape(flat,[])){
-  const [a,b,c]=indices.map(i=>new T.Vector3(...points[i]));
-  const cross=b.clone().sub(a).cross(c.clone().sub(a));
-  if(cross.lengthSq()<1e-18)continue;
-  if(cross.dot(n)<0)vertices.push(...a,...c,...b);
-  else vertices.push(...a,...b,...c);
- }
-}
-// Caps are triangulated independently. Retain intermediate seam vertices
-// even when a panel fan is collinear on the cutting plane. Otherwise a T
-// junction survives at every discarded diagonal.
-export function stitch(points){
- const nodes=new Map(),vertices=[];
- for(let i=0;i<points.length;i+=3){
-  const key=points.slice(i,i+3).map(v=>Math.round(v*1e8)).join('/');
-  if(!nodes.has(key)){
-   const p=new T.Vector3().fromArray(points,i);p.index=nodes.size;nodes.set(key,p);
-  }
-  vertices.push(nodes.get(key));
- }
- const result=[],triangles=[],edges=new Map();
- const key=(a,b)=>Math.min(a.index,b.index)*nodes.size+Math.max(a.index,b.index);
- for(let i=0;i<vertices.length;i+=3){
-  const tri=vertices.slice(i,i+3);
-  // A fan diagonal can make a needle thinner than Float32 precision.
-  // Drop only that needle, then split its long neighbour at the tip.
-  const longest=Math.max(...tri.map((a,j)=>a.distanceTo(tri.at(j-1))));
-  if(new T.Triangle(...tri).getArea()<=longest*5e-7)continue;
-  triangles.push(tri);
-  tri.forEach((v,j)=>{
-   const id=key(v,tri.at(j-1));edges.set(id,(edges.get(id)??0)+1);
-  });
- }
- for(const tri of triangles){
-  const ring=[];
-  for(let j=0;j<3;j++){
-   const a=tri.at(j-1),b=tri[j],dir=b.clone().sub(a),length=dir.lengthSq();
-   ring.push(a);
-   if(edges.get(key(a,b))!==1)continue;
-   const inner=[];
-   for(const p of nodes.values()){
-    if(p===a||p===b)continue;
-    const rel=p.clone().sub(a),u=rel.dot(dir)/length;
-    if(u>1e-8&&u<1-1e-8&&rel.addScaledVector(dir,-u).lengthSq()<=1e-12)inner.push({p,u});
-   }
-   for(const {p} of inner.sort((a,b)=>a.u-b.u))ring.push(p);
-  }
-  if(ring.length===3)result.push(...tri[0],...tri[1],...tri[2]);
-  else{
-   const center=tri[0].clone().add(tri[1]).add(tri[2]).multiplyScalar(1/3);
-   for(let j=0;j<ring.length;j++)result.push(...center,...ring.at(j-1),...ring[j]);
-  }
- }
- return result;
-}
-function geometry(points){
- const g=new T.BufferGeometry();
- g.setAttribute('position',new T.Float32BufferAttribute(stitch(points),3));
- g.computeVertexNormals();
- return g;
-}
-
-// Close an axis-aligned design volume against actual lining triangles.
-// At a belly the top and bottom can have different outlines. The return
-// follows every intermediate crease as well, even across a fan diagonal.
-export function fittedSolid(plan,box,lo,hi){
- const [l,r,a,b]=box,points=[];
- const {shell,bands}=plan;
- for(const t of shell.triangles){
-  if(t.r<l||t.l>r||t.b<a||t.a>b)continue;
-  let p=clip(clip(t.p,1,lo,1),1,hi,-1);
-  p=clip(clip(clip(clip(p,0,l,1),0,r,-1),2,a,1),2,b,-1);
-  for(let i=2;i<p.length;i++){
-   const [u,v,w]=[p[0],p[i-1],p[i]].map(q=>new T.Vector3(...q));
-   if(new T.Triangle(u,v,w).getArea()>1e-9)points.push(...u,...v,...w);
-  }
- }
- for(const y of [lo,hi]){
-  const ring=y===0?shell.floor:section(shell.triangles,1,y)
-   .map(([x,,z])=>[x,z]).sort(([x,z],[u,v])=>Math.atan2(z,x)-Math.atan2(v,u));
-  face(points,cutBox(ring,box).map(([x,z])=>[x,y,z]),[0,y===lo?-1:1,0]);
- }
- for(const x of [l,r]){
-  const ring=cutBox(bands.profile.vertical(0,x),[a,b,lo,hi]);
-  face(points,ring.map(([z,y])=>[x,y,z]),[x===l?-1:1,0,0]);
- }
- for(const z of [a,b]){
-  const ring=cutBox(bands.profile.vertical(2,z),[l,r,lo,hi]);
-  face(points,ring.map(([x,y])=>[x,y,z]),[0,0,z===a?-1:1]);
- }
- return geometry(points);
-}
-
-// Rotate the *lining*, about the dome origin, into the cabinet axes.
-// A height slice remains star-shaped about 0, even under a sloping facet.
-// This lets every shelf end on its own actual crease, without a false back.
-export function profileForCabinet(plan){
- const {pose,length}=plan.best.wardrobe;
- const {yaw,back,side,t0,t1}=pose;
- const cs=Math.cos(yaw),sn=Math.sin(yaw),u=side*(t0+t1)/2;
- const rotate=([x,z])=>[x*cs-z*sn,x*sn+z*cs];
- const triangles=plan.shell.triangles.map(triangle=>{
-  const p=triangle.p.map(([x,y,z])=>{const [a,b]=rotate([x,z]);return [a,y,b]});
-  const xs=p.map(q=>q[0]),zs=p.map(q=>q[2]);
-  return {...triangle,p,l:Math.min(...xs),r:Math.max(...xs),a:Math.min(...zs),b:Math.max(...zs)};
- });
- const shell={triangles,floor:plan.shell.floor.map(rotate),ceiling:()=>plan.bands.profile.peak};
- const bands={profile:profiles(shell)},axis={shell,bands};
- const local=(left,right,lo,hi,front=0,rear)=>{
-  const geometry=fittedSolid(axis,[u+left,u+right,rear===undefined?-50:rear-back,front-back],lo,hi);
-  geometry.translate(-u,0,back);
-  return geometry;
- };
- return {local,width:length};
-}
 
 export function zoneAssembly(plan){
  const c=plan.best,root=new T.Group(),layers={},materials=new Map();
@@ -302,7 +181,7 @@ export function zoneAssembly(plan){
   }
  }
  items('activities',c.items);garden('activities',c.gantry);
- if(c.publicWC)layers.activities.add(publicWCModel(c.publicWC));
+ if(c.publicWC)layers.activities.add(publicWCModel(c.publicWC,null,plan));
  const wood=0xb48057,lightWood=0xe6bb83,wall=0x6dad9d,shadow=0x38625c,linen=0xc9d8fa;
  if(!c.activity){
  const {sign:s,z,edge,bathBox,bed,familyBath}=c;

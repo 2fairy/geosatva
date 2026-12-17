@@ -6,6 +6,7 @@ import {exampleDesign,linkedShape} from '../src/house-catalog.js';
 import {projectExample} from '../src/space-use.js';
 import {spaceSettings,spaceEntry} from '../src/space-settings.js';
 import {spaceStudy,referenceCells} from '../src/space-windows.js';
+import {area} from '../src/space-contours.js';
 import {faceArea} from '../src/space-daylight.js';
 import {defaults,projectFile} from '../src/project-file.js';
 import {normalizeAccessories} from '../src/accessory-state.js';
@@ -48,7 +49,8 @@ function roomStats(item,plan){
  return {hasLayout,purpose,places,gardenIslands:purpose==='garden'?best?.places??null:null,
   capacity:purpose==='home'&&best?totals?.capacity??best.capacity??places:null,
   separateBath:!!best?.familyBath,wcStatus:best?.wcStatus??null,upperArea:best?.upperArea??null,
-  publicWC:best?.publicWC?{width:best.publicWC.w,depth:best.publicWC.d,door:best.publicWC.door.width}:null,
+  publicWC:best?.publicWC?{width:best.publicWC.w,depth:best.publicWC.d,door:best.publicWC.door.width,
+   serviceArea:area(best.publicWC.serviceShape??[])}:null,
   netSize:net?[net[1]-net[0],net[3]-net[2]]:null,
   useArea:hasLayout?totals?.use??plan.useArea:null,
   waterLitres:pool?.litres??null,waterDepth:pool?.waterDepth??null,waterArea:pool?.waterArea??null,
