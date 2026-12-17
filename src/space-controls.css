@@ -1,0 +1,153 @@
+/* The native field paints its own value, including keyboard changes while
+   the room is recalculating. Leave the shared picker and its arrow intact. */
+#group-space {
+  container: room-panel / inline-size;
+  --room-height: 44px;
+  --room-rim: inset 0 1px 0 #ffffff26, inset 0 -1px 0 #0002;
+  --room-light: linear-gradient(165deg, #ffffff14, transparent 56%, #ffffff05);
+}
+#group-space label.space-choice {
+  margin: 0;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--room-height);
+  font-weight: 525;
+  line-height: 1.35;
+}
+#group-space .space-choice > span { flex: none; max-width: 48% }
+#workspace #panel #group-space .space-choice > select {
+  flex: 1 1 0;
+  width: 100%;
+  max-width: 100%;
+  min-height: var(--room-height);
+  padding-inline: 5px 25px;
+  background-color: transparent;
+  background-position: right 2px center;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-align-last: right;
+  justify-content: flex-end;
+}
+#workspace #group-space .space-choice option { text-align: start; text-align-last: auto }
+#workspace #panel #group-space .space-choice > select:disabled {
+  background-image: none;
+  padding-inline-end: 2px;
+  color: var(--muted);
+  opacity: 1;
+}
+#workspace #panel #group-space .space-choice > select:focus-visible,
+#group-space :is(summary, button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  #workspace #panel #group-space .space-choice > select:enabled:hover {
+    background-color: var(--field);
+    color: var(--accent);
+  }
+}
+#workspace #panel #group-space .space-choice > select:open {
+  background-color: var(--hover);
+  color: var(--accent);
+  box-shadow: var(--room-rim);
+}
+
+#group-space .household {
+  margin: 0;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+  gap: 20px;
+}
+#group-space .household label.space-choice { gap: 2px }
+#group-space .household + div:not(.space-seed) { margin-bottom: 4px }
+#group-space .space-mix > summary {
+  min-height: var(--room-height);
+  margin: 0;
+  color: var(--muted);
+  font-weight: 525;
+}
+#group-space .space-mix > summary span { color: var(--ink); font-weight: 620 }
+#group-space .space-mix > summary:hover, #group-space .space-mix[open] > summary { color: var(--accent) }
+#group-space details.space-mix > div { margin-block: 8px }
+#group-space .space-mix [data-mix] {
+  min-height: var(--room-height);
+  background-color: var(--field);
+  border-radius: 24px;
+  border-color: transparent;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+#group-space .space-mix button[data-mix][aria-pressed=true] {
+  background: var(--room-light), var(--accent);
+  color: var(--paper);
+  box-shadow: var(--room-rim);
+}
+#group-space .space-seed {
+  grid-template-columns: minmax(0, 1fr) var(--room-height);
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+#group-space .space-seed [data-undo]:only-child { grid-column: 2 }
+#group-space .space-seed :is(button.space-action.primary, [data-undo]) {
+  width: 100%;
+  min-height: var(--room-height);
+  border: 0;
+  border-radius: 24px;
+  background-image: var(--room-light);
+  box-shadow: var(--room-rim);
+  font-size: 13px;
+}
+#group-space .space-seed button[data-generate] svg { display: block }
+#group-space .space-section > summary {
+  min-height: 50px;
+  gap: 10px;
+  font-size: 14px;
+}
+#group-space .space-section > summary span { font-size: 13px }
+#group-space .space-section[open] { padding-bottom: 10px }
+#group-space .space-section[open] > summary { color: var(--accent) }
+#group-space .space-section > div { margin-block: 6px }
+#group-space label > input[type=number] {
+  width: 102px;
+  min-height: var(--room-height);
+  padding-inline: 10px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#group-space label > input[name=seed] {
+  width: min(52%, 142px);
+  appearance: textfield;
+}
+@container room-panel (max-width: 310px) {
+  #group-space .household { gap: 12px }
+  #group-space label.space-choice:has(> select[name=variant]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 6px;
+  }
+}
+@container room-panel (max-width: 265px) {
+  #group-space .household { grid-template-columns: minmax(0, 1fr); gap: 0 }
+}
+@media (pointer: coarse) {
+  #group-space label > input[type=number] { font-size: 16px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #group-space button:enabled:active { scale: 1 }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  #group-space { --room-light: none; --room-rim: none }
+}
+@media (forced-colors: active) {
+  #workspace #panel #group-space .space-choice > select {
+    appearance: auto;
+    background-image: none;
+    border: 1px solid ButtonText;
+    padding-inline: 4px;
+  }
+  #group-space .space-mix button[aria-pressed=true] { border-color: Highlight }
+}

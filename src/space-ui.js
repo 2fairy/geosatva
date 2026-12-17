@@ -1,15 +1,16 @@
 import {moisturePanel,updateMoisture} from './space-humidity.js';
+import {retryAsset} from './asset-retry.js';
 import {roomScreens} from './room-screens.js';
 import {icon} from './ui-icons.js';
-import {projectPending} from './project-catalogue.js';
+import {projectPending,interiorSettings,placementProblem} from './project-catalogue.js';
 import {roomToolbar} from './space-toolbar.js';
-import {purposePanel,useSummary,canopyCSV,tentPrice} from './space-purpose-ui.js';
+import {spaceSelect,spaceSection,purposePanel,useSummary,canopyCSV,tentPrice} from './space-purpose-ui.js';
 import {islandPlanting,plantings,switchCover,withFinishes} from './space-use.js';
 import {programmeViews} from './space-program-views.js';
 import {serviceAccess} from './space-garden.js';
 import {activityDiagram} from './space-activity-diagram.js';
 import {roomAction} from './space-actions.js';
-import {layoutQueue,viewTasks,shapeSearch} from './editor-flow.js';
+import {layoutQueue,viewTasks,shapeSearch,afterPaint} from './editor-flow.js';
 import {heatCassettePlan,underfloorPlan} from './space-underfloor.js';
 import {bottomFridge} from './space-counter-run.js';
 import {assemblyPanel,assemblyCSV,deckMeasure} from './space-kit.js';
@@ -24,20 +25,25 @@ import {householdChoices,householdPanel} from './space-household-ui.js';
 const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]%1000000+1;
 let runtime,loading,shelter;
 export async function prepareShelter(){
- return shelter??=(await import('./space-pavilion.js')).pavilion;
+ return shelter??=(await retryAsset(()=>import('./space-pavilion.js'))).pavilion;
 }
 export function prepareInterior(){
- return loading??=Promise.all([import('./space-view.js'),import('./space-site.js'),import('./space-kasane.js'),
-   import('./hd6-surfaces.js').then(module=>module.prepareTile()),prepareShelter()])
+ return loading??=Promise.all([retryAsset(()=>import('./space-view.js')),retryAsset(()=>import('./space-site.js')),retryAsset(()=>import('./space-kasane.js')),
+   retryAsset(()=>import('./hd6-surfaces.js')).then(module=>module.prepareTile()),prepareShelter()])
   .then(([view,site,plants])=>runtime={attachSpaceView:view.attachSpaceView,spaceHome:site.spaceHome,
    gardenSeeds:plants.gardenSeeds,withPlants:plants.withGardenPlants})
   .catch(e=>{loading=null;throw e});
 }
 
+// The folding table is part of the featured layout. Start with it in use
+// from both the catalogue and its direct link, and keep it retractable.
+function projectView(camera,number){
+ return {camera,table:number===15&&camera==='living'};
+}
 export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamera,initialProject,motion,notify=()=>{},onBusy=()=>{}}){
  const panel=document.querySelector('#group-space'),view=document.querySelector('#spaceView');
  const tasks=viewTasks(notify),jobs=layoutQueue(),search=shapeSearch(syncSearch);
- let busy=false,failed=false,shared,away=false,active=false,mode='volume',plan,opt,entry,preview,through='bed',state={camera:initialCamera};
+ let busy=false,failed=false,shared,away=false,active=false,mode='volume',plan,opt,entry,preview,through='bed',state=projectView(initialCamera,initialProject);
  if(initialProject)panel.innerHTML=projectPending(initialProject,t);
  const toolbar=roomToolbar(view,t,()=>preview?.measure());
  // One recently used assembly can survive a quick look at the frame.
@@ -288,6 +294,52 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const next=pending={q,active,planting:settings.planting,style:settings.style,sofaTone:settings.sofaTone,fittings:settings.fittings};
   next.ready=requestLayout(q,stage,settings,manual);
  }
+ async function solveLayout(q,settings,queue,current,paint){
+  if(q.plan)return;
+  try{
+   const [packed,transfer]=await Promise.all([queue.solve({...q,settings}),import('./space-transfer.js')]);
+   if(current()&&packed)q.plan=withFinishes(transfer.restoreStudy(packed),settings);
+  }catch(error){
+   if(!current())return;
+   // Worker startup can be blocked by a restricted browser or a local viewer.
+   queue.stop();
+   await paint();
+   if(!current())return;
+   const {spaceStudy}=await import('./space-windows.js');
+   const {withCapacity}=await import('./space-capacity.js');
+   if(current())q.plan=withCapacity(spaceStudy(q.model,settings,q.entry));
+  }
+ }
+ // The chooser can be dismissed while fitting. Keep its temporary study
+ // separate from the current room, including a pending window calculation.
+ // Reuse the measured result for drawing, rather than solving a second time.
+ async function preparePlacement(sample,signal){
+  const {model,stage,config}=read(),prior=config.space;
+  if(!model||framePending)return {problem:'busy'};
+  const settings=interiorSettings(spaceSettings(prior),sample);
+  if(!settings)return {problem:'cover'};
+  const q=query(stage,model,settings,manualGlass()),queue=layoutQueue();
+  const current=()=>!signal.aborted&&!framePending&&read().model===model&&
+   read().stage===stage&&stage?.entryPreview===q.door&&read().config.space===prior;
+  signal.addEventListener('abort',queue.stop,{once:true});
+  try{
+   await solveLayout(q,settings,queue,current,afterPaint);
+   if(!current())return {problem:'busy'};
+   const problem=placementProblem(q.plan,settings);
+   if(problem)return {problem};
+   await prepareInterior();
+   if(!current())return {problem:'busy'};
+   return {apply(){
+    if(!current())return false;
+    accept(q);
+    if(JSON.stringify(settings)!==JSON.stringify(spaceSettings(prior)))save(settings);
+    return true;
+   }};
+  }finally{
+   signal.removeEventListener('abort',queue.stop);
+   queue.stop();
+  }
+ }
  async function requestLayout(q,stage,settings,manual){
   const light=settings.cover!=='panels',planning=active;
   const task=tasks.start(!planning?(light?t('Готовлю тент','Preparing shelter'):t('Подбираю окна','Placing windows')):
@@ -295,23 +347,8 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   setBusy(true);
   try{
    const code=planning?prepareInterior():light?prepareShelter():null;
-   const solve=async()=>{
-    if(q.plan)return;
-    try{
-     const [packed,transfer]=await Promise.all([jobs.solve({...q,settings}),import('./space-transfer.js')]);
-     if(!task.current()||!packed)return;
-     q.plan=withFinishes(transfer.restoreStudy(packed),settings);
-    }catch(error){
-     if(!task.current())return;
-     // Worker startup can be blocked by a restricted browser or a local viewer.
-     jobs.stop();
-     if(!await task.paint(t('Считаю на устройстве','Computing locally')))return;
-     const {spaceStudy}=await import('./space-windows.js');
-     const {withCapacity}=await import('./space-capacity.js');
-     if(task.current())q.plan=withCapacity(spaceStudy(q.model,settings,q.entry));
-    }
-   };
-   await Promise.all([code,solve()]);
+   await Promise.all([code,solveLayout(q,settings,jobs,task.current,
+    ()=>task.paint(t('Считаю на устройстве','Computing locally')))]);
    if(!task.current()||!q.plan||read().model!==q.model||stage?.entryPreview!==q.door)return;
    if(!planning){install(q,stage,manual);return}
    motion?.preview(q.plan);
@@ -413,38 +450,35 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const supply=cells.find(v=>v.key===opt.supply)??cells.find(v=>v.p[1]>1)??cells[0];
   const heaters=cells.filter(v=>v!==supply);
   const heat=heaters.find(v=>v.key===opt.heat)??heaters.at(-1);
-  const select=(title,k,values,value=opt[k])=>{
-   const fallback=values.some(([id])=>id===value)?'':
-    '<option disabled selected value="">'+(values.length?t('Выбрать','Choose'):t('Нет мест','No fit'))+'</option>';
-   return '<label>'+title+'<select name="'+k+'"'+(values.length?'':' disabled')+'>'+fallback+
-    values.map(([id,text])=>'<option value="'+id+'" '+(value===id?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
-  };
+  const select=spaceSelect(t,opt);
   const num=(title,k,max)=>`<label>${title}<input type="number" min="0" max="${max}" name="${k}" value="${opt[k]}"></label>`;
   const home=opt.purpose==='home';
   const controls=purposePanel({t,plan,opt,select,mixing});
   // Remember each independently opened section through regeneration.
   const opened=new Map([...panel.querySelectorAll('details[data-section]')].map(d=>[d.dataset.section,d.open]));
-  const section=(key,glyph,title,hint='',initial=false)=>
-   '<details class="space-section" data-section="'+key+'"'+((opened.get(key)??initial)?' open':'')+'><summary>'+
-   icon(glyph)+'<strong>'+title+'</strong><span>'+hint+'</span></summary>';
-  let layout=(home?select(t('Сон','Sleep'),'level',[['auto',t('Автоподбор','Automatic')],['ground',t('Кровать внизу','Ground bed')]]):'')
-   +select(t('Проход','Passage'),'width',[.85,.9,1].map(v=>[v,v*100+' '+t('см','cm')]))+controls.screens;
+  const section=(key,glyph,title,hint,initial)=>spaceSection(key,glyph,title,hint,opened.get(key)??initial);
+  let layout=(home?select(t('Кровать','Bed'),'level',[['auto',t('Автоматически','Automatic')],['ground',t('Внизу','Ground floor')]]):'')
+   +select(t('Ширина прохода','Aisle width'),'width',[.85,.9,1].map(v=>[v,v*100+' '+t('см','cm')]))+controls.screens;
   const undo=t('Отменить','Undo');
+  const air=mode==='air',resources=mode==='resources';
   let html=controls.primary;
   if(opt.purpose!=='empty')html+=select(t('Стиль','Style'),'style',Object.entries(interiorStyles).map(([id,label])=>[id,t(...label)]));
-  if(home)html+=householdChoices({t,plan,select,opt});
+  if(home){
+   html+=householdChoices({t,plan,select});
+   if(c&&!error&&!resources)html+=householdPanel({t,plan,opt,row,select,fmt,mode});
+  }
   html+=controls.mix;
-  const seed='<label>№<input type="number" aria-label="'+t('Номер варианта','Variant seed')+'" name="seed" min="0" max="2147483647" step="1" value="'+opt.seed+'"></label>';
-  html+='<div class="space-seed">'+(opt.purpose==='empty'?'':seed+
-   '<button type="button" class="space-action primary" data-generate>'+icon('shuffle')+t('Новый вариант','Generate')+'</button>')+
+  const seed=opt.purpose==='empty'?'':'<label>'+t('Номер варианта','Variant number')+
+   '<input type="number" inputmode="numeric" name="seed" min="0" max="2147483647" step="1" value="'+opt.seed+'"></label>';
+  html+='<div class="space-seed">'+(seed?'<button type="button" class="space-action primary" data-generate>'+icon('shuffle')+t('Новый вариант','New layout')+'</button>':'')+
    '<button type="button" data-undo aria-label="'+undo+'" title="'+undo+'" '+(document.querySelector('#undo').disabled?'disabled':'')+'>'+icon('undo')+'</button></div>';
   if(controls.garden)html+=section('garden','hexa',t('Посадки','Planting'),'',true)+controls.garden+'</details>';
   if(error){
    const msg=plan.reason==='canopy'?t('Для тента выберите одиночный купол или верните панели.','For a tent choose one dome or switch back to panels.'):{pair:t('Не удалось сохранить свободный переход между куполами. Проверьте соединение и расположение входа.','No clear link between domes. Check joint and entrance.'),shell:t('Нужен цельный купол или пара с открытым переходом, без внутренних стоек.','Choose one intact dome or two joined domes without internal posts.'),door:t('У входа не хватает места. Проверьте ширину двери и высоту прохода.','Insufficient entry clearance. Check door width and headroom.'),fit:t('Зоны не помещаются. Создайте новый вариант или измените проход.','No fit. Try another seed or clearance.'),size:t('Размер вне диапазона поиска.','Size outside search range.')}[error];
-   panel.innerHTML=html+'<p role="alert">'+msg+'</p>'+layout+controls.cover;
+   panel.innerHTML=html+'<p role="alert">'+msg+'</p>'+layout+controls.cover+seed;
    view.innerHTML='<nav><button type="button" data-sidebar>'+t('Панель','Panel')+'</button></nav><p>'+msg+'</p>';return;
   }
-  const air=mode==='air',resources=mode==='resources',stage=read().stage;
+  const stage=read().stage;
   const volume=mode==='volume'&&stage?.r,totals=plan.totals;
   const floor=totals?.floor??shell.area,standing=totals?.standing??plan.standingArea;
   const roomVolume=totals?.volume??shell.volume;
@@ -458,14 +492,15 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    plan.variants.map((v,i)=>[i,(i+1)+' · '+sq(v.walk.reachable)]),plan.variants.indexOf(c));
   if(!c.activity){
    layout+=select(t('Схема','Layout'),'variant',plan.variants.map((v,i)=>[i,levels[v.level]+' · '+(v.sign===1?t('кухня слева','left kitchen'):t('кухня справа','right kitchen'))]),plan.variants.indexOf(c));
-   html+=householdPanel({t,plan,opt,row,select,fmt,mode});
+   if(resources)html+=householdPanel({t,plan,opt,row,select,fmt,mode,section});
    if(mode==='section')html+=select(t('Сечение','Section'),'through',[['bed',t('Кровать','Bed')],['kitchen',t('Кухня','Kitchen')],['living',t('Отдых','Living')],['access',c.upper?t('Подъём','Access'):t('Санузел','Bath')]],through);
   }
+  const hint=plan.canopy?(opt.cover==='film'?t('Тент из плёнки','Film tent'):t('Тканевый тент','Canvas tent')):
+   c.activity?'':c.upper?t('С ярусом','With loft'):t('Без яруса','Single level');
+  html+=section('layout','plan',t('Планировка','Layout'),hint)+layout+controls.cover+seed+'</details>';
   if(!air&&!resources){
-   const hint=plan.canopy?(opt.cover==='film'?t('Плёнка','Film'):t('Ткань','Canvas')):Math.round(opt.width*100)+' '+t('см','cm');
-   html+=section('layout','plan',t('Планировка','Layout'),hint,!controls.garden)+layout+controls.cover+'</details>';
    if(opt.purpose!=='empty'){
-    html+=section('furniture','chair',t('Обустройство','Furnishings'),t(...interiorStyles[opt.style]));
+    html+=section('furniture','chair',c.activity?t('Отделка','Finishes'):t('Мебель и техника','Furniture & equipment'));
     html+=select(t('Металл','Hardware'),'fittings',[
      ['original',t('По проекту','As designed')],['graphite',t('Графит','Graphite')],
      ['zinc',t('Сатин','Satin')],['warm',t('Латунь','Brass')]]);
@@ -499,10 +534,10 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     +row(t('До зрителя','Viewing distance'),fmt(c.cinema.distance)+metre)
     +(c.cinema.projector?'':'<p class="space-limit">'+t('Для проектора нужно выбрать крепление.','Projector mount still required.')+'</p>');
     html+=select(t('Санузел','Bath'),'bath',[
-     ['shower',t('Душ','Shower')],['tub',t('Ванна, если влезет','Tub, if it fits')]])+'</details>';
+     ['shower',t('Душ','Shower')],['tub',t('Ванна','Tub')]])+'</details>';
    }else if(opt.purpose!=='empty')html+='</details>';
    if(opt.purpose==='pool')html+=moisturePanel(opt,t,row,section);
-   html+=useSummary({t,plan,opt,row,sq,fmt});
+   html+=useSummary({t,plan,opt,row,sq,fmt,section});
   }
   if(!c.activity){
   if(!air&&!resources){
@@ -532,7 +567,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
       (o.filters?row(t('Фильтры','Filters'),t('В техшкафу','Service cabinet')):'')).join('')+
      c.services.sides.filter(o=>!c.services.rooms?.some(q=>q.name===o.name)).map(o=>row(o.name==='utility'?t('За кухней','Behind kitchen'):t('У душа','By shower'),sq(o.area)+(o.niche?' · '+o.niche+t(' л',' L'):''))).join('')+
      '<p>'+t('Для комнат указан свободный пол, для ниш — площадь на высоте столешницы. В литрах учтены доступные полки.','Free floor in rooms, counter-level area in niches. Only accessible shelves contribute litres.')+'</p></details>':'')
-    +'</details>'+section('area','model',t('Использование объёма','Usable space'),sq(totals?.use??plan.useArea),mode==='plan')
+    +'</details>'+section('area','model',t('Полезная площадь','Usable area'),sq(totals?.use??plan.useArea),mode==='plan')
     +row(t('Весь пол','Floor'),sq(floor))+row(t('Пол от 2 м','Floor ≥ 2 m'),sq(standing))
     +row(t('Панели со стеклом','Glazed panels'),sq(plan.windows.area))
     +row(t('Свободно от 2 м в общей зоне','Free common floor ≥ 2 m'),sq(totals?.open??plan.openArea))
@@ -548,7 +583,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
       <progress data-progress max="1" hidden></progress><section data-comparison aria-live="polite"></section>`)
     +'<p>'+t('Пол от 2 м за вычетом недоступных участков плюс ярус от 1,20 м с кроватью. Шаг проверки прохода 5 см. Основание и высота дома сохраняются.','Floor ≥ 2 m excluding inaccessible areas plus loft ≥ 1.20 m including bed. Passage sampled every 5 cm. Fixed base and height.')+'</p>'
     +(plan.opening?'':'<p>'+t('Без двери используется условный вход.','An assumed entrance is used without a door.')+'</p>')
-    +'</details>'+section('zones','section',t('Зоны','Zones'),'',mode==='section')
+    +'</details>'+section('zones','section',t('Размеры зон','Zone dimensions'),'',mode==='section')
     +row(t('Переодевание','Dressing'),size(c.dressing)+metre)
     +row(t('Хранение у входа','Entry storage'),c.storage.length?sq(area(c.storage)):'—')
     +(c.podium?row(t('Подиум','Podium'),sq(c.podium.area))+row(t('Стол из стены','Fold-down table'),sq(c.podium.surface)):'')
@@ -829,11 +864,11 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    preview.reset();tools();toolbar.focus('[data-home]');
   }
  };
- return {refresh,glazing,syncHome,canopyStudy,setShell,get busy(){return busy},get failed(){return failed},ready:()=>pending?.ready,get active(){return active},
+ return {refresh,preparePlacement,glazing,syncHome,canopyStudy,setShell,get busy(){return busy},get failed(){return failed},ready:()=>pending?.ready,get active(){return active},
   get currentPlan(){return last?.model===read().model?last?.plan:null},
   startProject(camera,number){
    restoreUndo=false;search.stop();cancelLayout();retirePreview();toolbar.reset();
-   state={camera};mode='volume';
+   state=projectView(camera,number);mode='volume';
    panel.innerHTML=projectPending(number,t);
    view.replaceChildren();
   },

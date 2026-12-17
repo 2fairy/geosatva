@@ -1,422 +1,115 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" id="top">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151515">
-  <title>Грань — редактор куполов</title>
-  <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./src/project-catalogue.css">
-  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161715">
+  <title>GeoSatva — конструктор купольных домов</title>
+  <meta name="description" content="Спроектируйте купол в 3D, подберите интерьер и получите чертежи каркаса в PDF и модель для SketchUp.">
+  <script>
+    // Keep published model and calculation links working, including hash links.
+    function openExistingLink(){
+      const query=new URLSearchParams(location.search);
+      if(['example','demo','case','trial','shape','fit','catalogue','editor'].some(key=>query.has(key))||
+          /^#(group-|workspace$|[a-zA-Z]+Stage$)/.test(location.hash))
+        location.replace('./editor.html'+location.search+location.hash);
+    }
+    openExistingLink();
+    addEventListener('hashchange',openExistingLink);
+  </script>
+  <link rel="icon" href="./assets/geosatva.svg">
+  <link rel="preload" href="./assets/manrope-variable.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./src/welcome.css">
+  <script type="module" src="./src/welcome.js"></script>
 </head>
 <body>
-  <main class="workspace play" id="workspace">
-    <section class="viewer" aria-label="Модель">
-      <div id="calculation" role="status" aria-live="polite">Рассчитываем каркас…</div>
-      <canvas id="canvas" aria-label="Тяните, чтобы вращать. Нажмите на рейку, чтобы выбрать."></canvas>
-      <div id="spaceView" hidden></div>
-      <div id="viewGhost" hidden aria-hidden="true"></div>
-      <div id="viewLoading" hidden role="status" aria-live="polite" aria-atomic="true"><i aria-hidden="true"></i><span></span></div>
-      <div id="worldProgress" hidden><span>Окружение</span><progress aria-label="Окружение" max="100" value="0"></progress></div>
-      <div class="scene-bar">
-      <div class="scene-modes">
-      <div class="view-switch" role="group" aria-label="Вид модели">
-        <button id="frameView" type="button" aria-pressed="true" data-icon="frame">Каркас</button>
-        <button id="surfaceView" type="button" aria-pressed="false" data-icon="house">Купол</button>
-      </div>
-        <button id="insideView" hidden type="button" aria-pressed="false" data-icon="inside"><span>Прогулка</span></button>
-      </div>
-      <label id="lightPicker" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <g data-time="day"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
-          <path data-time="evening" d="M2 16h20M7 20h10M5 16a7 7 0 0 1 14 0M12 2v3M3 6l2 2m16-2-2 2"/>
-          <path data-time="night" d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11ZM18 3v5m-2.5-2.5h5"/>
-        </svg>
-        <select id="sceneLight" aria-label="Освещение">
-          <option value="day">День</option>
-          <option value="evening">Вечер</option>
-          <option value="night">Ночь</option>
-        </select>
-      </label>
-      <div class="scene-tools">
-      <button id="hd6Room" type="button" data-icon="chair" aria-pressed="false" hidden>Эталон HD6</button>
-      <button id="showPanel" type="button" class="reopen" aria-controls="panel" aria-expanded="false" data-icon="panel" hidden>Настройки</button>
-      </div>
-      </div>
-      <button id="roomAction" type="button" aria-keyshortcuts="F" hidden></button>
-      <div class="play-hud">
-        <div id="walkControls" hidden>
-          <div class="walk-pad" role="group" aria-label="Передвижение">
-            <button type="button" data-walk="KeyA" aria-label="Влево" data-icon="walk"></button>
-            <button type="button" data-walk="KeyW" aria-label="Вперёд" data-icon="walk"></button>
-            <button type="button" data-walk="KeyS" aria-label="Назад" data-icon="walk"></button>
-            <button type="button" data-walk="KeyD" aria-label="Вправо" data-icon="walk"></button>
-          </div>
-          <button type="button" id="toggleDoor" hidden aria-keyshortcuts="E">Открыть · E</button>
-          <span>Тяните для обзора · WASD для ходьбы · Esc для выхода</span>
-        </div>
-        <div class="scene-actions">
-          <button id="undo" type="button" title="Отменить" aria-label="Отменить" data-icon="undo"></button>
-          <button id="fit" type="button" title="Уместить в кадр" aria-label="Уместить в кадр" data-icon="fit"></button>
-        </div>
-        <div id="glassTools" hidden>
-          <button type="button" id="editGlass" aria-pressed="false" data-icon="glass"><span></span></button>
-          <button type="button" id="clearGlass" hidden>Снять все</button>
-          <button type="button" id="autoGlass" hidden>Авто</button>
-        </div>
-        <dl id="sizeHud" aria-label="Габариты дома">
-          <div><dt>Ширина</dt><dd></dd></div>
-          <div><dt>Длина</dt><dd></dd></div>
-          <div><dt>Высота</dt><dd></dd></div>
-        </dl>
-        <small id="seamStatus" role="status" hidden></small>
-        <span id="resetNote" role="status" hidden>Модель сброшена. <button id="restoreReset" type="button">Вернуть</button></span>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  </svg>
+  <header class="mast">
+    <div class="page mast-inner">
+      <a class="brand" href="#top">GeoSatva</a>
+      <nav aria-label="Разделы" data-label="Sections">
+        <a href="#houses" data-en="Homes">Дома</a>
+        <a href="#interiors" data-en="Interiors">Интерьеры</a>
+        <a href="#scope" data-en="Calculations">Расчёты</a>
+      </nav>
+      <button id="language" type="button" lang="en" aria-label="English">EN</button>
+    </div>
+  </header>
+  <main class="page">
+    <section class="intro">
+      <h1><span data-en="3D dome">Конструктор</span> <span data-en="home designer">купольных домов</span></h1>
+      <div class="lead">
+        <p data-en="Set the dimensions, fit out your home and walk through it in 3D. Get frame calculations, PDF drawings and a SketchUp model.">Задайте размеры, подберите интерьер и пройдитесь по дому в 3D. Получите расчёт каркаса, чертежи в PDF и модель для SketchUp.</p>
+        <a class="primary" id="enter" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a href="#scope" class="scope-shortcut" data-en="Calculations">Расчёты</a>
       </div>
     </section>
-    <aside id="panel" aria-label="Настройки модели">
-      <header class="panel-head">
-        <div id="panelTabs" role="tablist" aria-label="Настройки">
-          <button type="button" id="tab-form" data-view="frameView" data-icon="dome" role="tab" aria-selected="true" aria-controls="group-form" tabindex="0"><span>Форма</span></button>
-          <button type="button" id="tab-frame" data-view="frameView" data-icon="frame" role="tab" aria-selected="false" aria-controls="group-frame" tabindex="-1"><span>Каркас</span></button>
-          <button type="button" id="tab-house" data-view="surfaceView" data-icon="house" role="tab" aria-selected="false" aria-controls="group-house" tabindex="-1"><span>Купол</span></button>
-          <button type="button" id="tab-space" data-icon="chair" role="tab" aria-selected="false" aria-controls="group-space" tabindex="-1"><span>Интерьер</span></button>
-        </div>
-        <input id="projectFile" type="file" accept=".json,application/json" hidden>
-        <button id="moreActions" type="button" class="iconbtn" aria-label="Ещё" aria-controls="panelActions" aria-expanded="false" data-icon="more"></button>
-        <div id="panelActions" hidden>
-          <button id="saveProject" type="button" data-icon="save" disabled>Сохранить проект</button>
-          <button id="loadProject" type="button" data-icon="folder" disabled>Загрузить проект</button>
-          <label class="graphics-row"><span>Графика</span>
-            <select id="graphicsQuality">
-              <option value="auto">Авто</option>
-              <option value="smooth">Плавно</option>
-              <option value="detail">Детально</option>
-            </select>
-          </label>
-          <div class="language-row">
-            <span id="languageLabel">Язык</span>
-            <div class="language" role="group" aria-labelledby="languageLabel">
-              <button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button>
-              <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
-            </div>
-          </div>
-          <button id="cutawayView" type="button" aria-pressed="false" data-icon="section">Разрез</button>
-          <button id="scaleView" type="button" aria-pressed="true" data-icon="scaleBlock">Блоки 2 × 2 м</button>
-          <button id="resetModel" type="button" data-icon="reset">Сбросить модель</button>
-        </div>
-        <button id="hidePanel" type="button" class="iconbtn" aria-label="Скрыть панель" data-icon="panel"></button>
-      </header>
-      <div id="scrollPanel">
-        <button id="openProjects" type="button" aria-haspopup="dialog" aria-controls="projectGallery"></button>
-        <div id="group-form" role="tabpanel" aria-labelledby="tab-form">
-        <details class="stage" id="compositionStage" open>
-          <summary><span data-icon="dome" aria-hidden="true"></span>Купола</summary>
-          <div class="stage-content">
-            <div id="systems" role="group" aria-label="Конструкция">
-              <button type="button" data-system="tria" data-icon="tria" aria-pressed="false"><span>TRIA</span></button>
-              <button type="button" data-system="zome" data-icon="zome" aria-pressed="false"><span>ZOME</span></button>
-              <button type="button" data-system="hexa" data-icon="hexa" aria-pressed="true"><span>HEXA</span></button>
-            </div>
-            <details id="gallery" class="shape-picker">
-              <summary><svg aria-hidden="true"><use href="./assets/shapes.svg#home"/></svg><span id="designName">Выбрать форму</span></summary>
-              <div class="presets" id="presets" role="group" aria-label="Готовые формы"></div>
-            </details>
-            <div class="volume-series">
-              <div id="volumeReadout" aria-live="polite">
-                <div><small id="usableLabel">Полезный объём</small><strong id="usableValue"></strong></div>
-                <div><small id="grossLabel">Общий объём</small><strong id="grossValue"></strong></div>
-              </div>
-              <div id="volumeChoice">
-                <label for="volumeStep" id="volumeLabel">Размер по объёму</label>
-                <div class="volume-controls">
-                  <button type="button" id="volumeDown" aria-label="Меньше">−</button>
-                  <select id="volumeStep"></select>
-                  <button type="button" id="volumeUp" aria-label="Больше">+</button>
-                </div>
-              </div>
-              <details id="volumeDetail" class="minor" hidden>
-                <summary>Площадь по высоте</summary>
-                <small id="standingVolume"></small>
-                <small id="highArea"></small>
-              </details>
-            </div>
-            <div id="addDome" role="group" aria-labelledby="addLabel">
-              <span id="addLabel">Добавить купол</span>
-              <button type="button" id="growLeft" data-icon="growLeft" aria-label="Добавить купол слева"></button>
-              <button type="button" id="growTop" data-icon="growTop" aria-label="Добавить купол сверху"></button>
-              <button type="button" id="growRight" data-icon="growRight" aria-label="Добавить купол справа"></button>
-              <button type="button" id="wings" data-icon="growBoth" aria-label="С двух сторон"></button>
-            </div>
-            <div id="compositionControls"></div>
-            <small id="spacingHint" role="status" hidden></small>
-            <small id="passageInfo" role="status" hidden></small>
-            <details id="domeSelect" class="shape-picker">
-              <summary>Выбрать купол</summary>
-              <div class="presets" role="group" aria-label="Купол для редактирования"></div>
-            </details>
-          </div>
-        </details>
-        <details class="stage" id="jointSettings">
-          <summary><span data-icon="joint" aria-hidden="true"></span>Стыки <span class="stage-value" id="jointValue"></span></summary>
-          <div class="stage-content">
-            <label class="inline-field" id="jointPicker" hidden>Стык <select id="jointSelect"></select></label>
-            <div id="jointAngle"></div>
-            <div id="jointDepth"></div>
-            <div id="jointOffset"></div><button class="linkbtn" id="centerShift" type="button" hidden>По центру</button><div id="jointVertical" hidden></div>
-            <button type="button" class="linkbtn" id="snapJoint" hidden>Соединить купола</button>
-            <small id="jointInfo" role="status"></small>
-            <button type="button" class="linkbtn" id="inspectChord" hidden></button>
-            <button type="button" class="linkbtn notice" id="inspectConflict" hidden></button>
-            <small id="travelHint">Минус — зазор, плюс — перекрытие.</small>
-            <details id="manualDock" hidden><summary>Грани перехода</summary>
-              <label class="inline-field">Исходный купол <select id="dockParent"></select></label>
-              <label class="inline-field">Первая грань <select id="portA"></select></label>
-              <button type="button" class="linkbtn" id="pickPortA">Выбрать первую в 3D</button>
-              <label class="inline-field">Вторая грань <select id="portB"></select></label>
-              <button type="button" class="linkbtn" id="pickPortB">Выбрать вторую в 3D</button>
-              <small id="portHint" role="status"></small>
-            </details>
-          </div>
-        </details>
-        <details class="stage" id="formStage">
-          <summary><span data-icon="shape" aria-hidden="true"></span>Размеры <span class="stage-value" id="formValue"></span></summary>
-          <div class="stage-content">
-            <button type="button" id="matchVolume" hidden></button>
-            <div id="dimensions"></div>
-            <button type="button" id="linkDiameter" data-icon="linkDiameter" aria-pressed="true">Связать ширину и длину</button>
-            <label class="check"><input id="extendMiddle" type="checkbox"> Удлинять по центру</label>
-            <small id="sizeError" role="status" hidden></small>
-          </div>
-        </details>
-        <details class="stage" id="baseStage">
-          <summary><span data-icon="deck" aria-hidden="true"></span>Основание</summary>
-          <div class="stage-content">
-            <div id="baseDimensions"></div>
-            <label class="check" id="firstFloorField"><input id="firstFloor" type="checkbox"> Первый этаж с прямыми стенами</label>
-            <label class="check" id="autoSkirtField"><input id="autoSkirt" type="checkbox"> Поднимать для прохода 2,20 м</label>
-            <small id="serviceInfo" role="status" hidden></small>
-            <small id="beltInfo" role="status" hidden></small>
-            <label class="check" id="postOption"><input id="quarterPosts" type="checkbox"> Четыре стойки</label>
-            <small id="postInfo" hidden></small>
-          </div>
-        </details>
-        <details class="stage" id="gridStage">
-          <summary><span data-icon="hexa" aria-hidden="true"></span>Сетка <span class="stage-value" id="gridValue"></span></summary>
-          <div class="stage-content">
-            <div id="cellAreaControl">
-              <div class="slider" id="cellSize" hidden>
-                <div class="fieldline"><label for="r-cellSize">Средняя площадь ячейки</label><span class="val"><output id="cellMean" for="r-cellSize"></output></span></div>
-                <input type="range" id="r-cellSize" min="0" max="1" step="1" disabled aria-describedby="cellSummary">
-              </div>
-              <div id="cellAreaSlider"></div>
-              <div class="fieldline">
-                <small id="cellSummary" role="status"></small>
-                <button class="linkbtn" type="button" id="resetCellArea" data-icon="reset">Сбросить сетку</button>
-              </div>
-              <details class="minor" id="cellLimitDetails" hidden><summary>Точный предел площади</summary></details>
-            </div>
-            <small id="cellCounts"></small>
-            <details class="minor"><summary>Детали сетки</summary><small id="templateInfo"></small></details>
-          </div>
-        </details>
-        <small id="cellPending" role="status" hidden>Проверяем стыки…</small>
-        <small id="cellWarning" hidden></small>
-        <small id="panelSpan" hidden></small>
-        <button class="linkbtn" id="rebuild" hidden type="button">Собрать общую крышу</button>
-        <p id="strictResult" role="status" hidden></p>
-        </div>
-        <div id="group-house" role="tabpanel" aria-labelledby="tab-house" hidden>
-          <div class="tent-summary" data-tent-summary hidden></div>
-          <details class="stage" id="appearanceStage" open>
-            <summary><span data-icon="glass" aria-hidden="true"></span>Фасад и окружение</summary>
-            <div class="stage-content">
-              <label class="site-choice" for="coverChoice">Оболочка
-              <select id="coverChoice">
-              <option value="panels">Панели</option>
-              <option value="canvas">Тент · ткань</option>
-              <option value="film">Тент · плёнка</option>
-              </select>
-              </label>
-              <div id="facadeFinishes" role="group" aria-label="Фасад">
-              <span>Фасад</span><output id="finishName"></output>
-              <button type="button" data-finish="silver" aria-label="Серебро" title="Серебро"></button>
-              <button type="button" data-finish="gray" aria-label="Графит" title="Графит"></button>
-              <button type="button" data-finish="gold" aria-label="Золото" title="Золото"></button>
-              </div>
-              <label class="site-choice" for="windowChoice"><span>Окна <output id="windowCount"></output></span>
-              <select id="windowChoice">
-              <option value="day">По зонам</option>
-              <option value="wide">Панорама</option>
-              <option value="reference">Исходные</option>
-              <option value="manual">Мои окна</option>
-              </select>
-              </label>
-              <label class="site-choice" for="siteChoice">Окружение
-              <select id="siteChoice">
-              <option value="forest">Лесная поляна</option>
-              <option value="estate">Резиденция</option>
-              <option value="camp">Кемпинг</option>
-              </select>
-              </label>
-            </div>
-          </details>
-          <div id="accessoryControls">
-          <details class="stage" id="accessoryStage">
-            <summary><span data-icon="deck" aria-hidden="true"></span>Терраса</summary>
-            <div class="stage-content">
-              <label class="inline-field"><span></span><select id="terracePreset"></select></label>
-              <div id="deckControls"></div>
-              <label class="inline-field"><span></span><select id="accessoryApproach"></select></label>
-              <div id="rampControls"></div>
-              <label class="inline-field"><span></span><span class="val"><input id="slopePercent" type="number" step="any" min="0.01"><em>%</em></span></label>
-              <small id="rampGrade" role="status"></small>
-              <label class="check"><input type="checkbox" id="heatedFloor"><span></span></label>
-            </div>
-          </details>
-          <details class="stage" id="entryStage">
-            <summary><span data-icon="door" aria-hidden="true"></span>Вход и козырёк</summary>
-            <div class="stage-content">
-              <label class="inline-field"><span></span><select id="accessoryEntry"></select></label>
-              <label class="inline-field"><span></span><select id="entryLeaf"></select></label>
-              <div id="openingSize"></div><div id="entryPosition"></div>
-              <button id="placeEntry" type="button" aria-pressed="false"></button>
-              <small id="entryFit" role="status"></small><button type="button" id="findEntry"></button>
-              <label class="check"><input type="checkbox" id="entryVestibule"><span></span></label>
-              <label class="check"><input type="checkbox" id="accessoryCanopy"><span></span></label>
-              <div id="porchSize"></div><div id="roofSize"></div><button id="resetRoof" type="button"></button><div id="panelTotals"></div><button type="button" id="entryCsv"></button>
-              <small id="accessoryNotice"></small>
-            </div>
-          </details>
-          <details class="stage" id="furnitureStage">
-            <summary><span data-icon="chair" aria-hidden="true"></span>Мебель террасы</summary>
-            <div class="stage-content">
-              <label class="check"><input type="checkbox" id="accessoryFurniture"><span></span></label>
-              <label class="inline-field"><span></span><select id="furnitureSide"></select></label>
-              <div id="furnitureRotation"></div>
-              <small id="furnitureNotice" role="status"></small>
-            </div>
-          </details>
-          </div>
-        </div>
-        <div id="group-space" role="tabpanel" aria-labelledby="tab-space" hidden></div>
-        <div id="group-frame" role="tabpanel" aria-labelledby="tab-frame" hidden>
-          <div class="tent-summary" data-tent-summary hidden></div>
-          <details class="stage" id="railsStage">
-            <summary><span data-icon="rail" aria-hidden="true"></span>Рейки <span class="stage-value" id="stockValue"></span></summary>
-            <div class="stage-content">
-              <label class="inline-field">Сечение, мм
-                <select id="stockPreset">
-                  <option value="95,45">95 × 45</option><option value="60,40">60 × 40</option>
-                  <option value="145,45">145 × 45</option><option value="100,50">100 × 50</option><option value="custom">Своё</option>
-                </select>
-              </label>
-              <div id="stockControls"></div>
-              <label class="check"><input id="stockScale" type="checkbox"> Менять с длиной ребра</label>
-              <label class="check"><input id="stockCompensate" type="checkbox"> Запас на скос</label>
-              <div id="railChecks"></div>
-              <details id="profileComparison">
-                <summary>Сравнить с металлом</summary>
-                <label class="inline-field">Материал трубы
-                  <select id="tubeKind"><option value="steel">Сталь</option><option value="aluminium">Алюминий</option></select>
-                </label>
-                <label class="inline-field">Профиль, мм <select id="tubeSize"></select></label>
-                <div id="tubeStats" role="status"></div>
-                <small>Оценка по осям рёбер без узлов, стоек и проёмов. Прочность не проверена. В 3D и экспорте остаётся брус.</small>
-              </details>
-              <div class="inspection">
-                <label class="inline-field">Рейка <select id="railSelect"></select></label>
-                <button id="nextIssue" class="linkbtn" type="button" hidden></button>
-                <button id="worstRail" class="linkbtn" type="button">Показать макс. скос</button>
-                <div id="boardActions" class="export-actions" hidden>
-                  <button type="button" id="viewBoard">Деталь в 3D</button>
-                  <button type="button" id="boardPdf">PDF детали</button>
-                </div>
-                <div id="railDetails"></div>
-              </div>
-              <small>Крепёж, нагрузки и прочность не проверены.</small>
-            </div>
-          </details>
-          <details class="stage" id="seasonStage">
-            <summary><span data-icon="drop" aria-hidden="true"></span>Древесина</summary>
-            <div class="stage-content">
-              <label class="inline-field">Порода <select id="woodSpecies"></select></label>
-              <div id="densityControls"></div>
-              <div id="timberStats"></div>
-              <small>Только древесина после запилов. Обшивка и крепёж не учтены.</small>
-              <div id="moistureControls"></div>
-              <small>Коэффициенты задаются отдельно от породы. Изменение размера на 1 п. п. влажности.</small>
-              <div id="coefficientControls"></div>
-              <div id="seasonStats"></div>
-              <small>Расчёт для свободной рейки. Крепления проверьте отдельно.</small>
-            </div>
-          </details>
-          <details class="stage" id="structuralStage" open>
-            <summary><span aria-hidden="true" data-icon="analysis"></span><span data-title></span><span class="stage-value" data-status></span></summary>
-            <div class="stage-content"><label class="check"><input type="checkbox" data-auto><span data-auto-label></span></label>
-            <p data-result role="status" aria-live="polite"></p><small data-scope></small><div data-metrics></div>
-            <button class="linkbtn" type="button" data-apply hidden></button>
-            <details><summary data-input-title></summary><div class="structural-inputs"></div><small data-input-note></small></details>
-            <details><summary data-limit-title></summary><small data-limits></small></details></div>
-          </details>
-          <details class="stage" id="measurements">
-            <summary><span data-icon="ruler" aria-hidden="true"></span>Замеры</summary>
-            <div class="stage-content">
-              <label class="check"><input id="studyView" type="checkbox"> Центр тяжести и опоры</label>
-              <small id="studyInfo" hidden></small>
-              <div id="numbers"></div>
-              <button class="linkbtn" id="saveEdges" type="button">Длины рёбер · CSV</button>
-            </div>
-          </details>
-          <details class="stage" id="waterStage">
-          <summary><span data-icon="runoff" aria-hidden="true"></span>Сток воды <span class="stage-value" id="waterValue"></span></summary>
-          <div class="stage-content">
-            <label class="check"><input id="shedCrown" type="checkbox"> Уклон верха до 5 %</label>
-            <small id="crownGrade"></small>
-            <label class="check"><input id="waterView" type="checkbox"> Показать места застоя</label>
-            <small id="waterKey" hidden>Жёлтый — плоские грани, розовый — скаты у низин.</small>
-            <div id="waterStats" role="status"></div>
-            <small>Расчёт по форме крыши. Покрытие, рейки, желоба и герметичность не учтены.</small>
-          </div>
-        </details>
-        </div>
+    <section class="stories" id="houses" aria-labelledby="houses-title">
+      <div class="section-head">
+        <h2 id="houses-title" data-en="Homes and domes">Дома и купола</h2>
+        <a href="./editor.html?catalogue=project#group-form"><span data-en="All projects">Все проекты</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
-      <footer class="play-footer">
-        <div class="export-actions" role="group" aria-label="Скачать">
-          <button id="sheetsPdf" type="button" data-icon="download" aria-label="Скачать PDF" disabled>Скачать PDF</button>
-          <button id="saveModel" type="button" data-icon="download" title="Скачать модель SketchUp (.skp)" aria-label="Скачать модель SketchUp (.skp)" disabled>Модель SKP</button>
-        </div>
-        <small id="pdfStatus" role="status"></small>
-      </footer>
-    </aside>
-    <dialog id="projectGallery" aria-labelledby="galleryTitle" aria-describedby="galleryNote">
-      <div class="project-browser">
-        <header>
-          <div class="project-heading"><h2 id="galleryTitle"></h2><span role="status" aria-atomic="true"></span></div>
-          <label class="project-search" data-icon="search"><input type="search" autocomplete="off"></label>
-          <button type="button" data-dismiss data-icon="close" autofocus></button>
-          <select class="project-category"></select>
-          <div class="project-filters" role="group"></div>
-        </header>
-        <div class="project-results">
-          <div class="project-grid"></div>
-          <div class="project-empty" hidden><strong></strong><button type="button"></button></div>
-        </div>
-        <footer>
-          <span data-icon="undo"></span><p id="galleryNote"></p>
-          <button type="button" id="openProjectFile" data-icon="folder" disabled><span></span></button>
-        </footer>
+      <div class="spread"></div>
+    </section>
+    <section class="stories" id="interiors" aria-labelledby="interiors-title">
+      <div class="section-head">
+        <h2 id="interiors-title" data-en="Interiors">Интерьеры</h2>
+        <a href="./editor.html?catalogue=interior#group-space"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
-    </dialog>
-    <dialog id="boardDialog" aria-labelledby="boardTitle">
-      <header><strong id="boardTitle"></strong><form method="dialog"><button>Закрыть</button></form></header>
-      <div id="boardParts"></div>
-      <svg id="boardView" tabindex="0" role="img" aria-label="Вращайте деталь мышью или стрелками"></svg>
-      <div id="boardViews"><button type="button">Торец А</button><button type="button">Как в PDF</button><button type="button">Торец Б</button></div>
-      <div id="boardMeasures"></div>
-      <small>Тяните для поворота или используйте стрелки. Углы измерены на выделенной грани.</small>
-    </dialog>
+      <div class="spread"></div>
+    </section>
+    <section id="scope" aria-labelledby="scope-title">
+      <div>
+        <h2 id="scope-title" data-en="What the editor calculates">Что считает редактор</h2>
+        <p data-en="The figures are preliminary. Before construction, an engineer needs to check the design for your site.">Расчёты предварительные. Перед строительством инженер должен проверить проект для вашего участка.</p>
+      </div>
+      <div class="answers">
+        <details>
+          <summary><span data-en="Frame and cladding">Каркас и обшивка</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="See rib lengths, panel areas and estimated timber weight. Try snow and wind loads on the frame. The foundation, fixings and strength of the whole house need separate checks.">Смотрите длину рёбер, площадь панелей и примерную массу древесины. Задайте снег и ветер для расчёта каркаса. Прочность всего дома, фундамента и креплений нужно проверить отдельно.</p>
+        </details>
+        <details>
+          <summary><span data-en="Usable space">Полезное пространство</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="The planner uses the floor outline, headroom and doorway to place furniture and keep paths clear. It supports a single clear dome or two joined domes with an open passage.">Планировщик учитывает форму пола, высоту свода и положение входа. Для расстановки мебели нужен один купол без внутренних стоек или два купола со свободным переходом.</p>
+        </details>
+        <details>
+          <summary><span data-en="Drawings and files">Чертежи и файлы</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Download drawings and parts lists in PDF or the structure in SketchUp format. Save the editable project as JSON to continue later. Allow for offcuts, fixings and labour when estimating costs.">Скачайте чертежи и ведомость деталей в PDF или модель конструкции для SketchUp. Чтобы продолжить работу, сохраните проект в JSON. В полную смету ещё нужно включить отходы, крепёж и работы.</p>
+        </details>
+      </div>
+    </section>
   </main>
-  <script type="module" src="./src/entry.js"></script>
+  <footer class="page foot">
+    <small data-en="AI visualisations based on editor views. Compare with the 3D model on each project.">Изображения созданы с помощью ИИ по кадрам из редактора. В карточке можно сравнить с 3D-моделью.</small>
+    <a class="primary" href="./editor.html"><span data-en="Open editor">Открыть редактор</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+  </footer>
+
+  <dialog id="story" aria-labelledby="story-title">
+    <div class="scene">
+      <img class="shot" alt="">
+      <div class="scene-switch lens" role="group" aria-label="Вид" data-label="View">
+        <button type="button" data-plate="photo" aria-pressed="true" data-en="Visualisation">Визуализация</button>
+        <button type="button" data-plate="model" aria-pressed="false" data-en="3D view">Кадр 3D</button>
+      </div>
+      <button type="button" aria-label="Закрыть" data-label="Close" class="lens round dismiss" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <button type="button" aria-label="Предыдущий" data-label="Previous" class="lens round previous"><svg aria-hidden="true"><use href="#next"/></svg></button>
+      <button type="button" aria-label="Следующий" data-label="Next" class="lens round next"><svg aria-hidden="true"><use href="#next"/></svg></button>
+    </div>
+    <div class="story-info">
+      <div aria-live="polite">
+        <h2 id="story-title"></h2>
+        <p></p>
+      </div>
+      <div class="story-links">
+        <a id="example"></a>
+        <a id="place" class="primary"><span data-en="Fit to my dome">В мой купол</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

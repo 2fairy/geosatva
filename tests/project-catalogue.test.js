@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {projectResults,projectCards,projectFilters} from '../src/project-catalogue.js';
+import {projectResults,projectCards,projectFilters,interiorSettings,placementProblem} from '../src/project-catalogue.js';
 import {exampleProjects,projectExample} from '../src/space-use.js';
 import {spaceSettings} from '../src/space-settings.js';
 
@@ -44,4 +44,60 @@ test('bilingual multiword search handles HD number, category, accents and empty 
  assert.deepEqual(ids(choose('','tent')).sort((a,b)=>a-b),[9,10]);
  for(const key of Object.keys(projectFilters))assert.ok(choose('',key).length>0,key);
  assert.deepEqual(ids(choose('')),ids(choose()));
+});
+
+test('placement filters by the actual shell, never by the nominal example diameter',()=>{
+ const actual={...current,fit:true,parts:1,design:'custom'};
+ const one=ids(projectResults(actual));
+ assert.ok([1,3,6,16,22].every(n=>one.includes(n)));
+ assert.ok([5,9,10,11,12,13].every(n=>!one.includes(n)));
+ assert.deepEqual(ids(projectResults({...actual,parts:2},'','twins')).sort((a,b)=>a-b),[5,11,12,13]);
+ const film={...actual,opt:spaceSettings({cover:'film'})};
+ assert.deepEqual(ids(projectResults(film)).sort((a,b)=>a-b),[6,7,8,10,19]);
+ assert.equal(projectResults({...film,fit:false}).length,23);
+ assert.equal(projectResults({...actual,parts:3}).length,0);
+ const html=projectCards(projectResults(actual,'blue sofa'),ru=>ru,true);
+ assert.match(html,/Синий диван/);
+ assert.doesNotMatch(html,/HD6/);
+});
+
+test('applying an interior copies room choices and keeps shell, equipment and personal constraints',()=>{
+ const original=spaceSettings({style:'timber',storageMode:'full',seed:86,variant:4,windows:'reference',waterSource:'tank',
+  climate:'plain',days:6,width:1,supply:'4/7',heat:'4/2',boiler:'shared-gas',delta:17,side:-1,level:'ground',flow:78});
+ const before=structuredClone(original);
+ const next=interiorSettings(original,projectExample('16').settings);
+ assert.equal(next.sofaTone,'blue');
+ assert.equal(next.style,'capsule');
+ assert.equal(next.variant,0);
+ assert.equal(next.editions.timber.storageMode,'full');
+ for(const k of ['cover','windows','waterSource','climate','days','width','supply','heat','boiler','delta','side','level','flow'])
+  assert.deepEqual(next[k],before[k],k);
+ assert.deepEqual(original,before);
+ const studio=interiorSettings({...original,cover:'canvas'},projectExample('8').settings);
+ assert.equal(studio.cover,'canvas');
+ assert.equal(studio.purpose,'art');
+ assert.deepEqual(studio.mix,['music','work']);
+ assert.equal(interiorSettings(studio,projectExample('22').settings),null);
+ assert.equal(interiorSettings(studio,projectExample('16').settings),null);
+ assert.equal(interiorSettings(original,projectExample('10').settings),null);
+});
+
+test('a solver result with missing facilities is never a successful placement',()=>{
+ const home=spaceSettings({people:2,guests:1});
+ assert.equal(placementProblem({error:'door'},home),'door');
+ assert.equal(placementProblem({best:{permanent:2}},home),'beds');
+ assert.equal(placementProblem({best:{permanent:2,sofaBed:true}},home),null);
+ assert.equal(placementProblem({best:{permanent:2},annex:{capacity:2}},home),null);
+ const cells=interiorSettings(home,projectExample('15').settings);
+ const room={permanent:2,sofaBed:true};
+ assert.equal(placementProblem({best:room},cells),'table');
+ assert.equal(placementProblem({best:{...room,podium:{}}},cells),null);
+ const wet=spaceSettings({purpose:'pool',poolMode:'sauna'});
+ assert.equal(placementProblem({best:{pool:null,unplaced:2}},wet),'pool');
+ assert.equal(placementProblem({best:{pool:{}}},wet),'sauna');
+ assert.equal(placementProblem({best:{pool:{},sauna:{}}},wet),null);
+ const day=spaceSettings({purpose:'art',places:4});
+ assert.equal(placementProblem({best:{places:3,unplaced:1}},day),'places');
+ assert.equal(placementProblem({best:{places:4},annex:{best:{unplaced:1}}},day),'places');
+ assert.equal(placementProblem({best:{places:4,absent:['work']}},day),'zones');
 });

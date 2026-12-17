@@ -1,6 +1,8 @@
 import {acceptsInterior} from './hd6-layout.js';
 import {projectExample} from './space-use.js';
+import {retryAsset} from './asset-retry.js';
 import {setupCatalogue} from './project-catalogue.js';
+import {draftKey,readIntent,beginDraft} from './project-intent.js';
 import {spaceSettings,shapeConfig} from './space-settings.js';
 import {applyFinish,finishes} from './facade-finish.js';
 import './tool-labels.js';
@@ -49,13 +51,27 @@ let openSill=demo==='branch'&&new URLSearchParams(location.search).get('inspect'
 const caseId=Number(new URLSearchParams(location.search).get("case"))-1;
 const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
 const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','twins','unequal','shifted','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
-const exampleId=new URLSearchParams(location.search).get('example');
+const launch=new URLSearchParams(location.search);
+const exampleId=launch.get('example');
 const example=!sample&&projectExample(exampleId);
-const storageKey = example?'gran-demo-space-'+Number(exampleId):sample ? 'gran-demo-' + demo : 'gran-composition-v1';
+const shape=!sample&&!example&&['tria','zome'].find(system=>collection(system).some(([id])=>id===launch.get('shape')));
+let opening, intent;
+try{intent=readIntent(sessionStorage,location.href)}catch{}
+if(!shape&&!sample&&!example){
+ const number=launch.get('fit'),mode=launch.get('catalogue');
+ if(projectExample(number)){
+  opening={number:Number(number),fit:true,confirm:intent==='fit'};
+ }else if(['interior','project'].includes(mode))opening={fit:mode==='interior'};
+}
+let storageKey = shape?'gran-demo-shape-'+launch.get('shape'):example?'gran-demo-space-'+Number(exampleId):sample ? 'gran-demo-' + demo : draftKey;
 
 let {c, active} = sample ? makeDemo(demo) : newProject();
 if(example){
  c={...catalogDesign(example.id,'hexa'),space:spaceSettings(example.settings)};
+ active=c.nodes[0].id;
+}
+if(shape){
+ c={...catalogDesign(launch.get('shape'),shape),space:spaceSettings(projectExample('16').settings)};
  active=c.nodes[0].id;
 }
 if(experiment){c=scene(caseId);active=1}
@@ -81,11 +97,19 @@ if(experiment&&new URLSearchParams(location.search).get('after')==='1'){
 const defaultState = JSON.stringify({c, active, material});
 
 try {
-  if(!sample&&!example)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
+  if(!sample&&!example&&!shape)({c,active,material}=restoreScene(JSON.parse(localStorage.getItem(storageKey))));
 } catch {}
 
 const node = () => c.nodes.find(n => n.id === active);
 const stamp = () => JSON.stringify({c, active, material});
+if(intent==='create'&&(example||shape)){
+  try{
+    if(beginDraft(localStorage,stamp())){
+      storageKey=draftKey;
+      window.history.replaceState(window.history.state,'',location.pathname+location.hash);
+    }
+  }catch{}
+}
 function store() {
   try { localStorage.setItem(storageKey, stamp()); } catch {}
 }
@@ -235,7 +259,16 @@ if (['depth','bridge','blend','lantern','rain','catchment','side','twins','unequ
   $('#formStage').open = false;
   $('#jointSettings').open = true;
 }
-mobile.addEventListener('change', () => {restoreInspector=false;panel(!mobile.matches)});
+// Returning from landscape should not collapse a mobile panel that the
+// visitor had opened. A temporary hide during a walk isn't a preference.
+const panelBySize=new Map([[false,true],[true,false]]);
+mobile.addEventListener('change', () => {
+  const narrow=mobile.matches;
+  panelBySize.set(!narrow,restoreInspector||!$('#panel').hidden);
+  const preferred=panelBySize.get(narrow);
+  restoreInspector=!!stage?.walk&&preferred;
+  panel(preferred&&!restoreInspector);
+});
 $('#showPanel').onclick = () => panel(true, true);
 $('#hidePanel').onclick = () => panel(false, true);
 const stages=[...document.querySelectorAll('details.stage')];
@@ -292,7 +325,28 @@ let activeTab=0;
 const openProjects=$('#openProjects');
 const catalogue=setupCatalogue({
  dialog:$('#projectGallery'),trigger:openProjects,t:tr,
- read:()=>({design:c.design,plan:spaceUI.currentPlan,opt:spaceSettings(c.space)}),
+ read:()=>{
+  const size=m?.dim;
+  const dimensions=size?[size.w,size.l,size.h].map(v=>format(v)).join(' × ')+tr(' м',' m'):'';
+  return {design:c.design,plan:spaceUI.currentPlan,opt:spaceSettings(c.space),fit:spaceUI.active,
+   parts:m?.parts.length??c.nodes.length,dimensions:[m?.system?.toUpperCase(),dimensions].filter(Boolean).join(' · ')};
+ },
+ prepare(number,signal){
+  if(pendingFrame())return {problem:'busy'};
+  return spaceUI.preparePlacement(projectExample(String(number)).settings,signal);
+ },
+ apply(number,placement){
+  if(pendingFrame()||!placement.apply())return false;
+  navigation.cancel();stage?.exitInterior();
+  spaceUI.startProject(projectExample(String(number)).camera,number);
+  const tab=$('#tab-space'),index=tabs.indexOf(tab);
+  positions[index]=0;
+  if(spaceUI.active)spaceUI.refresh();
+  else switchTab(index,true);
+  scrollPanel.scrollTop=0;
+  queueMicrotask(()=>tab.focus({preventScroll:true}));
+  return true;
+ },
  choose(number){
   const project=projectExample(String(number));
   if(!project)return;
@@ -331,6 +385,7 @@ function switchTab(index, chooseView=false){
   // or expanding a section must preserve the user's camera.
   const planning=tabs[index].id==='tab-space';
   spaceUI.setActive(planning);
+  catalogue.label();
   if(tentActive()&&!planning)showTentSummary();
   if(!planning&&stage){
     if(chooseView)setModelView?.(tabs[index].dataset.view==='surfaceView');
@@ -1549,6 +1604,7 @@ function showFrame(current,keepView=false){
   $('#sizeHud').hidden=false;
   const focusSill=openSill&&(keepView||current.strictPanels?.complete);
   selectedRail=remapRail(m,current,selectedRail);m=current;
+  catalogue.label();
   if(focusSill){
     openSill=false;
     const seam=m.edges.filter(e=>[1,2].every(id=>e.owners.includes(id)));
@@ -1857,6 +1913,17 @@ function pendingLayout(){return spaceUI.busy||spaceUI.failed}
 function exportState(){
   const pending=pendingFrame();
   spaceUI.setFramePending(pending);
+  if(!pending&&opening){
+   const request=opening;opening=null;
+   queueMicrotask(()=>{
+    if(pendingFrame()||$('#projectGallery').open)return;
+    const target=request.fit?'space':'form';
+    switchTab(tabs.indexOf($('#tab-'+target)),true);
+    panel(true);
+    window.history.replaceState(window.history.state,'',location.pathname+'#group-'+target);
+    catalogue.present(request);
+   });
+  }
   for(const button of document.querySelectorAll('#glassTools button'))button.disabled=pending||pendingLayout();
   $('#coverChoice').disabled=$('#windowChoice').disabled=pending;
   for(const button of document.querySelectorAll('[data-finish]'))button.disabled=pending;
@@ -1965,10 +2032,10 @@ async function exportTent(kind){
   exportState();
   try{
    if(pdf){
-    const {canopyReport}=await import('./space-canopy-report.js');
+    const {canopyReport}=await retryAsset(()=>import('./space-canopy-report.js'));
     download(await canopyReport(plan,{en}),'GeoSatva-'+plan.canopy.cover+'.pdf');
    }else{
-    const [{canopySKP},writer]=await Promise.all([import('./space-canopy-skp.js'),import('openskp')]);
+    const [{canopySKP},writer]=await retryAsset(()=>Promise.all([import('./space-canopy-skp.js'),import('openskp')]));
     const data=await canopySKP(plan,writer);
     download(data instanceof Blob?data:new Blob([data],{type:'application/vnd.sketchup.skp'}),'GeoSatva-'+plan.canopy.cover+'.skp');
    }
@@ -1994,12 +2061,12 @@ async function exportFrame(kind){
       if(analysis instanceof Promise){
         exportMessage=()=>tr('PDF · ждём расчёт каркаса…','PDF · waiting for frame analysis…');renderExport();
       }
-      const [{makeReport},engineering]=await Promise.all([import('./report.js'),analysis]);
+      const [{makeReport},engineering]=await Promise.all([retryAsset(()=>import('./report.js')),analysis]);
       exportMessage=()=>tr('Готовим PDF…');renderExport();
       download(await makeReport(snapshot,{edgeIndex,sceneImage,material:wood,detailOnly,accessories,engineering}),
         detailOnly?(edgeIndex<0?tr('Деталь ','Part ')+frameMembers(snapshot).get(edgeIndex).mark:tr('Ребро № ','Rail ')+(edgeIndex+1))+'.pdf':tr('Грань — чертежи.pdf'));
     }else{
-      const [{modelSKP},writer]=await Promise.all([import('./model-skp.js'),import('openskp')]);
+      const [{modelSKP},writer]=await retryAsset(()=>Promise.all([import('./model-skp.js'),import('openskp')]));
       const bytes=await modelSKP(snapshot,writer,accessories);
       download(bytes instanceof Blob?bytes:new Blob([bytes],{type:'application/vnd.sketchup.skp'}),tr('Грань — модель.skp'));
     }
@@ -2013,7 +2080,7 @@ $('#sheetsPdf').onclick=()=>exportFrame('pdf');
 $('#saveModel').onclick=()=>exportFrame('skp');
 
 try {
-  const {ExteriorStage} = await import('./exterior-stage.js');
+  const {ExteriorStage} = await retryAsset(()=>import('./exterior-stage.js'));
   stage = new ExteriorStage($('#canvas'), (id, edge = null, cell) => {
     if(editingGlass){
       if(cell==null||pendingFrame())return;
@@ -2107,7 +2174,7 @@ function walkLabels(){
   $('#fit').setAttribute('aria-label',$('#fit').title);
 }
 function finishWalk(){
-  if(restoreInspector&&mobile.matches)panel(true);
+  if(restoreInspector)panel(true);
   restoreInspector=false;
 }
 async function visit(kind){

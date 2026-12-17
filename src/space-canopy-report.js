@@ -3,26 +3,7 @@ import {canopyBudget} from './space-canopy.js';
 
 const ink=[30,54,49],green=[11,98,78],muted=[84,103,94],rule=[195,206,194];
 const paper=[245,247,241],copper=[149,74,34],flap=[238,175,110];
-let resources;
-async function load(){
- const url=new URL('../assets/DejaVuSans.ttf',import.meta.url);
- if(typeof window==='undefined'){
-  const {readFile}=await import('node:fs/promises');
-  const {jsPDF}=await import('jspdf');
-  return [jsPDF,(await readFile(url)).toString('base64')];
- }
- if(!window.jspdf)await new Promise((ok,no)=>{
-  const script=document.createElement('script');
-  script.src=new URL('../node_modules/jspdf/dist/jspdf.umd.min.js',import.meta.url);
-  script.onload=ok;script.onerror=no;document.head.append(script);
- });
- const r=await fetch(url);
- if(!r.ok)throw Error('DejaVuSans.ttf');
- const bytes=new Uint8Array(await r.arrayBuffer());
- let font='';
- for(let i=0;i<bytes.length;i+=16000)font+=String.fromCharCode(...bytes.subarray(i,i+16000));
- return [window.jspdf.jsPDF,btoa(font)];
-}
+import {pdfTools} from './pdf-runtime.js';
 
 function groups(bars){
  const result=new Map();
@@ -68,8 +49,7 @@ export async function canopyReport(plan,{en=false}={}){
  const t=(ru,eng)=>en?eng:ru;
  const a=plan?.canopy;
  if(!a?.bars?.length||!a.panels?.length)throw Error(t('Нет геометрии тента','Missing tent geometry'));
- resources??=load().catch(error=>{resources=null;throw error});
- const [PDF,font]=await resources;
+ const [PDF,font]=await pdfTools();
  const doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  const title=a.cover==='film'?t('Плёночный тент','Film tent'):t('Тканевый тент','Canvas tent');
  const warning=t('Эскиз для оценки материалов. Не для строительства.','Material study only. Not for construction.');

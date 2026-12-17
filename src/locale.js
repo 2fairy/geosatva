@@ -1,4 +1,5 @@
 const english = {
+  'На главную':'Home page','GeoSatva — редактор куполов':'GeoSatva — dome editor',
   'Графика':'Graphics','Плавно':'Smooth','Детально':'Detailed',
   'Эталон HD6':'HD6 reference', 'Купол':'Dome', 'Интерьер':'Interior',
   'Мебель террасы':'Deck furniture',

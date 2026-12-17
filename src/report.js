@@ -16,22 +16,14 @@ import {glazingSheet} from './glazing-sheet.js';
 import {assemblyDrawings,entryPanelDrawings,moduleAxonometry} from './assembly-drawings.js';
 const fmt=(x,d=1)=>Number.isFinite(x)?x.toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:d}):'—';
 const ink=[30,54,49],muted=[84,103,94],rule=[195,206,194],paper=[245,247,241],green=[11,98,78];
-let tools;
-async function load(){
- if(!tools)tools=(async()=>{
- if(!window.jspdf){await new Promise((ok,no)=>{const s=document.createElement('script');s.src=new URL('../node_modules/jspdf/dist/jspdf.umd.min.js',import.meta.url);s.onload=ok;s.onerror=no;document.head.append(s)})}
- const r=await fetch(new URL('../assets/DejaVuSans.ttf',import.meta.url));if(!r.ok)throw Error('Шрифт не загрузился');
- const b=new Uint8Array(await r.arrayBuffer());let str='';for(let i=0;i<b.length;i+=16000)str+=String.fromCharCode(...b.subarray(i,i+16000));
- return [window.jspdf.jsPDF,btoa(str)]
- })().catch(e=>{tools=null;throw e});return tools
-}
+import {pdfTools} from './pdf-runtime.js';
 function fit(points,[x,y,w,h]){
  const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];for(const p of points)for(let k=0;k<2;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k])}
  const s=Math.min(w/Math.max(hi[0]-lo[0],1e-8),h/Math.max(hi[1]-lo[1],1e-8));
  return p=>[x+w/2+(p[0]-(lo[0]+hi[0])/2)*s,y+h/2-(p[1]-(lo[1]+hi[1])/2)*s]
 }
 export async function makeReport(m,{edgeIndex=null,sceneImage=null,material,detailOnly=false,accessories,engineering=null}={}){
- const [PDF,font]=await load(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
+ const [PDF,font]=await pdfTools(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true,precision:4});
  doc.addFileToVFS('Gran.ttf',font);doc.addFont('Gran.ttf','Gran','normal');doc.setFont('Gran');doc.setProperties({title:'Грань. Геометрия купольной композиции',subject:'Общие виды, маркировка и размеры модулей',author:'Грань'});
  const cat=catalogue(m),rows=edgeRows(m),date=new Date().toLocaleDateString('ru-RU');let pages=0;
  const codes=new Map(m.faces.filter(f=>f.hd6Type).map(f=>[f.p,f.hd6Type]));
