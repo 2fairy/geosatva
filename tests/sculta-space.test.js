@@ -146,3 +146,17 @@ test('tinted ash, water and additive light keep their colours and numeric materi
   assert.equal(colors[3],Math.fround(.1));
  }
 });
+
+test('guest WC stays identifiable in the GLB even with the same finish as the venue',t=>{
+ const root=new T.Group(),room=new T.Group();
+ room.userData.kind='public-wc';
+ const g=new T.BoxGeometry(.4,.1,.2),m=new T.MeshStandardMaterial();
+ t.after(()=>{g.dispose();m.dispose()});
+ const a=new T.Mesh(g,m),b=new T.Mesh(g,m);
+ b.position.set(1,0,0);
+ root.add(a,room);room.add(b);
+ root.updateMatrixWorld(true);
+ const groups=cli.detailedLayers({activities:root},{zones:{},hidden:[]});
+ assert.equal(groups.length,2);
+ assert.equal(groups.find(x=>x.name.startsWith('detail_activities_wc_')).instances[0][0],b);
+});

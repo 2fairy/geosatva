@@ -39,7 +39,7 @@ function groundMax(shell,poly){
 // constructionBase inputs as ExteriorStage.syncDeck. Never infer piles from
 // just the terrace support ring, which omits all house piles and their caps.
 const cache=new WeakMap();
-function baseFor(stage){
+export function underfloorBase(stage){
  const {model,plans,accessories,deck,entryPreview}=stage;
  if(!model||!plans?.[0]?.ring?.length||!deck?.children?.some(o=>o.name==='base-beam'))return;
  const prev=cache.get(deck);
@@ -296,7 +296,7 @@ export function underfloorPlan(stage,plan,foundation){
   length:0,clearHeight:null,supports:[],reason:'base'};
  const c=plan?.best,shell=plan?.shell;
  if(!stage||!c?.kitchen||!c.bath||!shell?.world||!shell.local)return result;
- const base=foundation??baseFor(stage);
+ const base=foundation??underfloorBase(stage);
  if(!base?.boards.length||!base.piles.length)return result;
  result.supports=supportData(base,shell);
  const members=base.parts.filter(p=>!['board','layer'].includes(p.kind)).map(p=>localPart(p,shell));

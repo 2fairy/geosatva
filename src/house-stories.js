@@ -52,3 +52,14 @@ export const currentPhotoOrder=id=>{
  const {items}=storyHome(id);
  return [items.find(x=>x.id===id),...items.filter(x=>x.id!==id)];
 };
+
+// A house with only interior photographs also has an exterior cover.
+// The home and its original room keep separate, directly shareable URLs.
+export const separateCover=home=>interiors.includes(home.items[0]);
+export function roomPath(id){
+ const home=storyHome(id);
+ return home?.id===id&&separateCover(home)?id+'/inside.html':storyPath(id);
+}
+export function houseCover(home){
+ return separateCover(home)?'sites/'+storyKey(home.items[0])+'.jpg':'stories/'+home.id+'.jpg';
+}

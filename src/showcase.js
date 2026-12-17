@@ -61,7 +61,7 @@ const roomsIndex=[
  {title:['Чтение и йога','Reading and yoga'],items:[
   {id:'library',example:26,kind:'studio',code:'ZD8',
    title:['Читальня под сводом','Vaulted reading room'],detail:['4 кресла','4 armchairs'],
-   caption:['Восемь стеллажей идут по кругу. К столу с атласами в центре можно подойти с двух сторон. Свет дают 68 ромбовидных оконных панелей.','Eight bookcases line the perimeter. Browse atlases on both sides of the central table under 68 diamond-shaped panes.']},
+   caption:['Четыре кресла у окон и стол для атласов в центре. Один из восьми стеллажей закрывает торец отдельного санузла у входа.','Four window seats and a central atlas table. One of the eight bookcases screens the end of the private WC by the entrance.']},
   {id:'practice',example:27,kind:'wellness',code:'TRIA 11 × 7',
    title:['Йога на шестерых','Yoga for six'],detail:['6 мест','6 places'],
    caption:['Вдоль стен лежат шесть ковриков. Высокие окна освещают середину зала, где можно показывать упражнения.','High windows light an open teaching area between six mats around the edge.']},

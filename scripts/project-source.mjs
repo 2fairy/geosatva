@@ -1,5 +1,6 @@
 // Node counterpart of opening an example/shape URL in play.js. The uncut
 // model drives the room, while drawings and bills share the cut snapshot.
+import {projectDaylight} from './project-daylight.mjs';
 import {MeshBasicMaterial} from 'three';
 import {exampleDesign,linkedShape} from '../src/house-catalog.js';
 import {projectExample} from '../src/space-use.js';
@@ -46,7 +47,8 @@ function roomStats(item,plan){
   totals?.permanent??best.permanent:totals?.places??best.places;
  return {hasLayout,purpose,places,gardenIslands:purpose==='garden'?best?.places??null:null,
   capacity:purpose==='home'&&best?totals?.capacity??best.capacity??places:null,
-  separateBath:!!best?.familyBath,upperArea:best?.upperArea??null,
+  separateBath:!!best?.familyBath,wcStatus:best?.wcStatus??null,upperArea:best?.upperArea??null,
+  publicWC:best?.publicWC?{width:best.publicWC.w,depth:best.publicWC.d,door:best.publicWC.door.width}:null,
   netSize:net?[net[1]-net[0],net[3]-net[2]]:null,
   useArea:hasLayout?totals?.use??plan.useArea:null,
   waterLitres:pool?.litres??null,waterDepth:pool?.waterDepth??null,waterArea:pool?.waterArea??null,
@@ -82,6 +84,7 @@ function tentStats(canopy){
   coverArea:canopy.area,flapArea:canopy.flap,zipLength:canopy.seal,
   timberVolume:null,timberMass:null,timberDensity:null,missingBodies:null,
   ribCount:canopy.bars.length,ribLength:canopy.length,contourLength:null,
+  portalLength:canopy.bars.filter(r=>r.edge).reduce((sum,r)=>sum+r.length,0),
   entryCount:canopy.bars.filter(r=>r.edge).length,postCount:0};
 }
 
@@ -120,6 +123,8 @@ export async function projectSource(item){
   const entryPreview=door&&{position:door.position,rotation:door.rotation,userData:{approach:data.approach&&{
    width:data.approach.width,offset:data.approach.offset}}};
   downloads.set(source,{snapshot,material,accessories,project,plans,entryPreview});
+  stats.daylight=projectDaylight(source,{snapshot});
+  if(stats.daylight.count!==(stats.glassCount??0))throw Error('Glazing schedule mismatch '+item.id);
   return source;
  }finally{
   // The cut snapshot and room retain geometry data, not the preview meshes.

@@ -2,6 +2,8 @@ import * as T from 'three';
 import {pavilion} from './space-pavilion.js';
 import {gardenBlocks,gardenVisit} from './space-garden-visit.js';
 import {saunaRig,saunaSweep,saunaVisit} from './space-sauna-door.js';
+import {publicWCTouch,publicWCVisit} from './space-public-wc-door.js';
+import {setPublicWC} from './space-public-wc.js';
 import {gardenRig,optimizeGarden} from './space-garden-model.js';
 import {activityTouch} from './space-activities.js';
 import {mirror} from './space-zones.js';
@@ -47,6 +49,7 @@ export function canOccupy(plan,X,Z,state={}){
  if(plan.shell.inside(x,z)){
   if(gardenBlocks(c,x,z,state.lift,radius))return false;
   if(state.saunaMoving&&saunaSweep(c.sauna,x,z,radius))return false;
+  if(c.publicWC&&publicWCTouch(c.publicWC,x,z,radius,state))return false;
   if(c.items?.some(q=>!q.low&&activityTouch(q,x,z,radius,state.saunaClosed||state.saunaMoving?0:1)))return false;
   if(c.activity)return true;
   const bath=c.familyBath;
@@ -94,7 +97,8 @@ export function spaceHome(stage,plan,state={},options={}){
   gardenRig(assembly.layers)?.(state.lift);
   const sauna=saunaRig(assembly.layers);
   sauna?.set(+!state.saunaClosed);
-  return pavilion(stage,plan,state,{assembly,shared,dressRoom,gardenVisit,saunaVisit,sauna,
+  if(plan.best.publicWC)setPublicWC(assembly.layers.activities.getObjectByName('Гостевой санузел'),+!!state.washroomOpen);
+  return pavilion(stage,plan,state,{assembly,shared,dressRoom,gardenVisit,saunaVisit,sauna,publicWCVisit,
    clear:(x,z)=>canOccupy(plan,x,z,state)});
  }
  const assembly=shared?.assembly??detailAssembly(plan),{root,layers}=assembly,c=plan.best;

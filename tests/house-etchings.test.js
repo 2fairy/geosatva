@@ -4,9 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {houseStories} from '../src/house-stories.js';
 import {projectSource,projectDetails} from '../scripts/project-source.mjs';
 import {designs,projectKey} from '../scripts/project-models.mjs';
-import {houseEtchings,houseSectionSvg} from '../scripts/house-etchings.mjs';
+import {houseEtchings,houseSectionSvg,houseShellSvg} from '../scripts/house-etchings.mjs';
 
-const extra=houseStories.slice(6);
 function validate(plate){
  assert.ok(plate.includes('viewBox="0 0 800 800"'));
  assert.ok(!/<image|<text|<script|foreignObject|data:image|NaN|undefined|Infinity/.test(plate));
@@ -26,13 +25,17 @@ for(const item of designs)test(projectKey(item)+' prints a cut of the same assem
  assert.equal(cut.includes('id="deck"'),!source.plan.canopy);
  assert.equal(cut.includes('id="water"'),!!source.plan.best?.pool);
  assert.equal(cut.includes('id="sauna"'),!!source.plan.best?.sauna?.section);
+ assert.equal(cut.includes('id="public-wc"'),!!source.plan.best?.publicWC);
+ assert.equal(cut.includes('id="terrace-set"'),source.stats.hasSeating);
+ assert.equal(cut.includes('id="outlet"'),!!source.stats.outlet);
  assert.equal(cut.includes('id="hammock"'),!!source.plan.best?.hammock?.nets?.length);
  assert.ok(cut.includes('id="section"'));
- const story=extra.find(q=>projectKey(q.items[0])===projectKey(item));
+ const story=houseStories.find(q=>projectKey(q.items[0])===projectKey(item));
  if(!story)return;
  const {id}=story;
  const {outside,cut:alternate}=houseEtchings(source);
  validate(outside);
+ assert.ok(outside===houseShellSvg(source),'the two shell entry points must be identical');
  assert.ok(cut===alternate,'the catalogue and the project page should show the same section');
  for(const [suffix,plate] of [['',outside],['-cut',cut]]){
   const disk=await readFile(new URL('../assets/plates/ink-'+id+suffix+'.svg',import.meta.url),'utf8');
@@ -40,10 +43,14 @@ for(const item of designs)test(projectKey(item)+' prints a cut of the same assem
  }
  const plinth=svg=>svg.split('<g id="shell">')[0];
  assert.ok(plinth(cut)===plinth(outside));
+ const fittings=svg=>svg.split('<g id="foreground">')[1];
+ assert.ok(fittings(cut)===fittings(outside));
  assert.ok(cut!==outside);
  if(id==='wings'){
   assert.equal(source.stats.parts,3);
   const flipped=houseEtchings(source,{mirror:true});
+  assert.ok(houseShellSvg(source,{mirror:true})===flipped.outside);
+  assert.ok(houseSectionSvg(source,{mirror:true})===flipped.cut);
   for(const [key,original] of Object.entries({outside,cut})){
    const restored=flipped[key].replace('<g transform="translate(800 0) scale(-1 1)">','').replace('</g></svg>','</svg>');
    assert.ok(restored===original,'the mirror must include the complete assembly and its cut');

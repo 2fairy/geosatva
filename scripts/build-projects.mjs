@@ -1,7 +1,7 @@
 // Static project reader. Different views can share one construction set.
 // Sculta runs once per design, sequentially, outside the browser.
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
-import {rooms,storyHome,storyPath} from '../src/house-stories.js';
+import {rooms,storyHome,storyPath,roomPath,houseCover,separateCover} from '../src/house-stories.js';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkIntegrity} from 'openskp';
@@ -10,7 +10,7 @@ import {projectSource,projectFiles} from './project-source.mjs';
 import {planSvg,planPdf} from './project-plans.mjs';
 import {engineeringSheets,systemsPdf} from './project-systems.mjs';
 import {briefPdf} from './project-brief.mjs';
-import {houseSectionSvg} from './house-etchings.mjs';
+import {houseEtchings} from './house-etchings.mjs';
 import {projectPage} from './project-page.mjs';
 
 const assets=fileURLToPath(new URL('../assets/',import.meta.url));
@@ -20,7 +20,8 @@ async function buildSet(target,item,version,models){
  const key=projectKey(item),dir=join(target,'files',key);
  const stories=catalogue.filter(entry=>projectKey(entry)===key);
  const glb='geosatva-'+key+'.glb',files={};
- const exterior=await readFile(join(assets,'sites',key+'.jpg'));
+ const family=storyHome(item.id),cover=houseCover(family);
+ const exterior=await readFile(join(assets,cover));
  await mkdir(dir,{recursive:true});
  async function save(file,content){
   files[file]=Buffer.byteLength(content);
@@ -42,9 +43,11 @@ async function buildSet(target,item,version,models){
  const source=await projectSource(item);
  try{
   const {plan,stats,model}=source;
-  const section=houseSectionSvg(source);
-  if(!section.startsWith('<svg')||/NaN|Infinity|undefined/.test(section))throw Error('Invalid section '+key);
-  await writeFile(join(dir,'section.svg'),section);
+  const {outside,cut}=houseEtchings(source);
+  for(const [name,svg] of [['shell',outside],['section',cut]]){
+   if(!svg.startsWith('<svg')||/NaN|Infinity|undefined/.test(svg))throw Error('Invalid '+name+' '+key);
+   await writeFile(join(dir,name+'.svg'),svg);
+  }
   if(stats.glassCount!==checks.glass)throw Error(`Glazing mismatch ${key}: ${stats.glassCount} vs ${checks.glass}`);
   if(item.example!=null&&(!plan.best||plan.error))throw Error('Missing layout '+key);
   if(names.has('terrace_set')!==stats.hasSeating)throw Error('Terrace mismatch '+key);
@@ -72,14 +75,20 @@ async function buildSet(target,item,version,models){
   for(const entry of stories){
    const view={...source,item:entry};
    const photo=await readFile(join(assets,'stories',entry.id+'.jpg'));
-   const brief=await briefPdf(view,{photo,exterior});
+   const right=cover==='stories/'+entry.id+'.jpg'?
+    await readFile(join(assets,'sites','series-'+family.id+'.jpg')):exterior;
+   const brief=await briefPdf(view,{photo,exterior:right});
    if(pages(brief)!==1)throw Error('Incomplete project brief '+entry.id);
    await save('brief-'+entry.id+'.pdf',brief);
    const plans=floors?[planSvg(view),planSvg(view,true)]:null;
-   const page=projectPage({item:entry,stats,model,plans,sheets,panelPages,files,version});
+   const data={item:entry,stats,model,plans,sheets,panelPages,files,version};
+   const page=projectPage(data);
    const folder=join(target,entry.id);
    await mkdir(folder,{recursive:true});
-   await writeFile(join(folder,'index.html'),page);
+   if(entry.id===family.id&&separateCover(family)){
+    await writeFile(join(folder,'index.html'),projectPage({...data,coverFirst:true}));
+    await writeFile(join(target,roomPath(entry.id)),page);
+   }else await writeFile(join(folder,'index.html'),page);
    // Keep old bookmarks working. New links always belong to their house,
    // at the same relative depth as the original project page.
    const home=storyHome(entry.id);

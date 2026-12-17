@@ -42,7 +42,7 @@ export function gardenVisit(stage,plan,state,layers,sync){
     if(q.lift!==state.lift)continue;
     // F can always return a tray, even after turning away. A pointer
     // click on a different object, such as a door, still goes through.
-    if(!cursor)return q;
+    if(!cursor)return {...q,distance:Infinity,retract:true};
    }else if(activityTouch(q.t,x,z,.27))continue;
    local.copy(ray).applyMatrix4(q.transform);
    if(state.lift)local.origin.y+=q.t.bottom-q.t.service;
@@ -50,7 +50,7 @@ export function gardenVisit(stage,plan,state,layers,sync){
    const d=hit.distanceTo(local.origin);
    if(d<nearest){nearest=d;item=q}
   }
-  return item;
+  if(item)return {...item,distance:nearest};
  }
  function label(q){
   const en=document.documentElement.lang==='en';

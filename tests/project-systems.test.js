@@ -14,6 +14,11 @@ async function fixture(t,id){
  t.after(source.dispose);
  const sheets=engineeringSheets(source);
  for(const sheet of sheets){
+  if(sheet.kind==='wastewater'){
+   const margins=sheet.labels.filter(q=>q.p[0]===30||q.p[0]===970);
+   for(const a of margins)for(const b of margins)
+    if(a!==b&&a.p[0]===b.p[0])assert.ok(Math.abs(a.p[1]-b.p[1])>=36,'drainage captions touch');
+  }
   for(const en of [true,false]){
    const svg=technologySvg(sheet,en);
    assert.ok(svg.startsWith('<svg'));
@@ -40,6 +45,12 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  const {flue}=source.plan.best;
  assert.ok(flue&&!detail.snapshot.glassCells.has(flue.key));
  assert.equal(detail.services.lanes.length,2);
+ const waste=sheets.find(x=>x.kind==='wastewater');
+ assert.ok(waste);assert.match(waste.note[0],/уклон/i);
+ for(const tag of ['tank','sewer','branch','wc-outlet','support','floor']){
+  assert.ok(waste.paths.some(p=>p.kind===tag),tag);
+ }
+ assert.equal(waste.paths.filter(p=>p.kind==='floor').length,1);
  const sheet=sheets.find(x=>x.kind==='routes');
  assert.equal(sheet.paths.filter(p=>p.kind==='service-lane').length,2);
  assert.ok(sheet.paths.some(p=>p.kind==='outlet'));
@@ -54,7 +65,7 @@ test('the home sheet follows the actual underfloor route and the flue takes a si
  assert.ok(modules.size>=2);
  for(const label of modules)assert.ok(technologySvg(facade).includes('data-module="'+label+'"'));
  assert.deepEqual(new Set(facade.paths.map(p=>p.module).filter(Boolean)),modules);
- assert.equal(sheets[0].paths.filter(p=>p.kind==='rib').length,source.stats.ribCount);
+ assert.equal(sheets.find(q=>q.kind==='assembly').paths.filter(p=>p.kind==='rib').length,source.stats.ribCount);
 });
 
 test('air currents keep the true section, both languages and animated stream selectors',async t=>{
@@ -70,7 +81,7 @@ test('air currents keep the true section, both languages and animated stream sel
  assert.equal(airDrawing(source.model),svg);
 });
 
-test('the short library porch has its own outline and never inherits a gas or water route',async t=>{
+test('the short library porch has a WC outlet and never inherits a home gas or water route',async t=>{
  const {detail,sheets}=await fixture(t,'library');
  assert.equal(detail.services,null);
  const layout=sheets.find(s=>s.kind==='facades');
@@ -81,6 +92,7 @@ test('the short library porch has its own outline and never inherits a gas or wa
  assert.equal(detail.base.terrace.width,0);
  assert.ok(sheets.some(s=>s.paths.some(p=>p.kind==='step')));
  assert.ok(!sheets.some(s=>['routes','socket'].includes(s.kind)));
+ assert.ok(sheets.find(q=>q.kind==='wastewater')?.paths.some(p=>p.kind==='wc-outlet'));
 });
 
 test('ground tent diagrams follow the actual cut membrane and no invented foundation',async t=>{
@@ -147,4 +159,25 @@ for(const id of ['water','basin','plunge'])test('the '+id+' section follows wate
  assert.equal(!!by('sauna-outline').length,!!source.plan.best.sauna);
  assert.ok(section.labels.some(l=>l.words[0]===pool.waterDepth.toFixed(2).replace('.',',')+' м'));
  if(pool.sunken)assert.match(section.note[0],/основани/);
+});
+
+for(const id of ['glade','water','pair','td6','library'])test('the '+id+' joint is a pair of finished, adjacent modules from the plan',async t=>{
+ const source=await projectSource(catalogue.find(x=>x.id===id));
+ t.after(source.dispose);
+ const {snapshot}=projectDetails(source);
+ const sheets=engineeringSheets(source);
+ const detail=sheets.find(sheet=>sheet.kind==='joint');
+ assert.equal(sheets[0],detail);
+ assert.ok(detail,'show the installed panels independently of the layer breakdown');
+ const {fixed,moving,seam,marks}=detail.joint;
+ assert.ok(snapshot.edges.some(e=>[fixed,moving].every(k=>e.signature.split(',').includes(k))&&
+  Math.abs(Math.hypot(...e.a.map((x,i)=>x-e.b[i]))-seam)<1e-7));
+ assert.ok(!snapshot.glassCells.has(moving));
+ for(const mark of marks)assert.ok(detail.labels.some(row=>row.words.includes(mark)));
+ assert.equal(detail.paths.filter(p=>p.kind==='closed-panel'&&p.closed&&p.fill).length,2);
+ assert.ok(detail.paths.some(p=>p.kind==='joint-edge'));
+ assert.ok(detail.paths.some(p=>p.kind==='installed'));
+ const svg=technologySvg(detail);
+ assert.doesNotMatch(svg,/undefined|NaN|Infinity|<image/);
+ if(id==='glade')assert.equal(snapshot.faces.find(f=>f.faceKey===moving).kind,'hex');
 });

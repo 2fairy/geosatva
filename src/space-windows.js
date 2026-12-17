@@ -10,6 +10,7 @@ import {chairPlan} from './space-chair-plan.js';
 import {teaPlan} from './space-tea-plan.js';
 import {circulation} from './space-circulation.js';
 import {rect} from './space-footprint.js';
+import {publicWCShade} from './space-public-wc-plan.js';
 import {area,cutBox,pointInside} from './space-contours.js';
 import {mid,overlaps,glazingBands,deckTop,soffit,upperZone} from './space-zones.js';
 import {spacePlan,spaceSettings} from './space-plan.js';
@@ -38,6 +39,10 @@ function blockers(room,equipment=false,shadeWalls=false){
    const extra=Math.max(0,edge-d/2),back=rect(x-extra*v/2,z-extra*u/2,w,d+extra,yaw);
    add(back.box,0,item.h,.043,back.shape);
   }else add(item.box,0,item.h,.043,item.shape);
+ }
+ if(c?.publicWC){
+  const q=shadeWalls?publicWCShade(c.publicWC,room.shell.floor):c.publicWC;
+  add(q.box,0,c.publicWC.h,.043,q.shape);
  }
  if(c?.sauna?.section){
   const s=c.sauna;

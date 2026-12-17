@@ -263,7 +263,7 @@ function vanity(root,s,l,split,a,b,modern,wcFace=l){
  if(wcFace!=null)wallWC(root,s,wcFace,b-.318,modern);
 }
 
-function wallWC(root,s,l,wc,modern){
+export function wallWC(root,s,l,wc,modern){
  const fixtures=batch(root,s,'Подвесной унитаз',modern?'LAMINATE':'STONE');
  const {disc,pipe,trim,pad}=fixtures;
  if(modern){

@@ -2,14 +2,14 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {storyHome} from './src/house-stories.js';
+import {storyHome,separateCover} from './src/house-stories.js';
 const root=path.dirname(fileURLToPath(import.meta.url)), port=+(process.env.PORT || 4186);
 const types={'.jpg':'image/jpeg','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.svg':'image/svg+xml','.ttf':'font/ttf','.pdf':'application/pdf','.skp':'application/octet-stream','.glb':'model/gltf-binary','.json':'application/json'};
 // Resolve only catalogue IDs. On a fresh checkout build the requested
 // design once, keeping the on-demand Sculta jobs in a single queue.
 const projectPage=/^\/projects\/([a-z0-9-]+)\/(?:index\.html)?$/;
 const roomPage=/^\/projects\/([a-z0-9-]+)\/([a-z0-9-]+)\.html$/;
-const projectFile=/^\/projects\/files\/([a-z0-9-]+)\/(?:section\.svg|frame\.(?:skp|pdf)|(?:interior|systems)\.pdf|brief-[a-z0-9-]+\.pdf|project\.json|geosatva-[a-z0-9-]+\.glb)$/;
+const projectFile=/^\/projects\/files\/([a-z0-9-]+)\/(?:(?:shell|section)\.svg|frame\.(?:skp|pdf)|(?:interior|systems)\.pdf|brief-[a-z0-9-]+\.pdf|project\.json|geosatva-[a-z0-9-]+\.glb)$/;
 const jobs=new Map();
 let queue=Promise.resolve();
 async function projectAsset(name,page,file){
@@ -38,7 +38,9 @@ http.createServer(async(req,res)=>{
      res.writeHead(308,{Location:name+'/'});res.end();return;
     }
     const room=roomPage.exec(name),file=projectFile.exec(name);
+    const home=room&&room[2]==='inside'&&storyHome(room[1]);
     const page=projectPage.exec(name)||
+     (home&&home.id===room[1]&&separateCover(home)?[name,home.id]:null)||
      (room&&room[1]!==room[2]&&storyHome(room[2])?.id===room[1]?[name,room[2]]:null);
     if(page&&name.endsWith('/'))name+='index.html';
     const allow=['/assets/plates/hexa.svg','/assets/plates/tria.svg','/assets/plates/zome.svg','/assets/geosatva-horizontal.svg','/src/stay-calculator.css','/src/site-offer.css','/src/project-share.css','/assets/caveat-variable.ttf','/src/project-reader.css','/editor.html','/src/space-controls.css','/src/welcome.css','/assets/geosatva.svg','/assets/clearing-day.jpg','/assets/clearing-evening.jpg','/assets/clearing-night.jpg','/assets/clearing-grass.jpg','/assets/manrope-variable.ttf','/assets/forest-meadow.jpg','/node_modules/three/examples/jsm/objects/GroundedSkybox.js','/node_modules/three/examples/jsm/objects/Reflector.js','/examples/ten.html','/node_modules/openskp/dist/index.mjs','/node_modules/fflate/esm/browser.js','/node_modules/earcut/src/earcut.js','/examples/blend.pdf','/examples/depth.pdf','/examples/rail-court.pdf','/examples/two-bays.pdf','/examples/house-triple.pdf','/index.html','/assets/DejaVuSans.ttf','/node_modules/jspdf/dist/jspdf.umd.min.js','/style.css','/src/structural.css','/src/project-catalogue.css','/icon.svg','/assets/shapes.svg','/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js','/node_modules/three/examples/jsm/controls/OrbitControls.js','/node_modules/three/examples/jsm/controls/Controls.js'];

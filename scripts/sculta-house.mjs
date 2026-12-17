@@ -161,6 +161,8 @@ export function detailedLayers(layers,summary){
    if(!node.isMesh||!node.material.visible)return;
    const m=node.material;
    if(!node.geometry.boundingBox)node.geometry.computeBoundingBox();
+   let component='';
+   node.traverseAncestors(parent=>{if(parent.userData.kind==='public-wc')component='wc_'});
    const surface=zone==='soil'?'ground':node.userData.tent??(node.userData.poolWater?'water':
     m.blending===T.AdditiveBlending?'light':m.transparent?'glass':m.emissive?.getHex()?'light':
     (node.userData.finish??(m.metalness>.4?'metal':'matte')).toLowerCase());
@@ -173,7 +175,7 @@ export function detailedLayers(layers,summary){
     if(m.transparent)style+=', alpha='+m.opacity;
     if(m.emissive?.getHex())style+=', emissive=('+rgb(m.emissive)+'), emissive_strength='+m.emissiveIntensity;
     if(m.side===T.DoubleSide)style+=', double_sided=true';
-    const key=surface+' '+style+' '+paintOf(node);
+    const key=component+surface+' '+style+' '+paintOf(node);
     // Sculta welds coincident positions inside an asset. Keep touching
     // bodies in separate assets, with their original placements intact.
     // This partition is NOT a collision or fit test between assets.
@@ -184,7 +186,7 @@ export function detailedLayers(layers,summary){
      box.expandByScalar(1e-5);
      let bucket=batch.find(b=>!b.boxes.some(other=>other.intersectsBox(box)));
      if(!bucket){
-      bucket={name:'detail_'+zone+'_'+surface+'_'+buckets.length,style,instances:[],boxes:[]};
+      bucket={name:'detail_'+zone+'_'+component+surface+'_'+buckets.length,style,instances:[],boxes:[]};
       batch.push(bucket);buckets.push(bucket);
      }
      bucket.instances.push([node,j,range]);bucket.boxes.push(box);
@@ -343,6 +345,8 @@ export function studyReport(plan,layers){
  report.programmes=[plan,plan.annex].filter(Boolean).map(room=>{
   const b=room.best;
   return {name:room.programme?.purpose??room.settings?.purpose??room.mode,places:b?.places??b?.capacity??room.capacity,missing:b?.unplaced,
+   wcStatus:b?.wcStatus,publicWC:b?.publicWC?{width:b.publicWC.w,depth:b.publicWC.d,height:b.publicWC.h,
+    door:b.publicWC.door,pan:b.publicWC.wcCenter,basin:b.publicWC.basinCenter}:undefined,
    garden:gardenReport(room),pool:poolReport(b?.pool),sauna:saunaReport(b?.sauna),
    lounger:b?.lounger?{length:b.lounger.length,width:b.lounger.width}:undefined,
    absent:b?.absent,items:b?.items?.map(({purpose,kind,x,z,w,d,h,yaw,seats})=>({purpose,kind,x,z,w,d,h,yaw,seats}))};

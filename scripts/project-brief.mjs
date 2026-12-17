@@ -1,13 +1,13 @@
 // The overview and its downloads share the very same projectSource.
 // Keep both original JPEG streams intact, with geometry in the accompanying drawings.
-import {rooms,storyPath} from '../src/house-stories.js';
+import {rooms,roomPath} from '../src/house-stories.js';
 import {readFile} from 'node:fs/promises';
 import {pdfTools} from '../src/pdf-runtime.js';
 import {reportMark} from '../src/pdf-guide.js';
 import {deckTop} from '../src/space-zones.js';
 
 const root='https://2fairy.github.io/geosatva/projects/';
-const ink='#141510',subtle='#5c5e54',olive='#686722',green='#26624b',rule='#cbcbbf';
+const ink='#141510',subtle='#5c5e54',olive='#686722',rule='#cbcbbf';
 const finite=Number.isFinite;
 const number=(n,d=1)=>n.toFixed(d).replace('.',',');
 const measure=(n,unit,d=1)=>finite(n)?number(n,d)+' '+unit:null;
@@ -119,7 +119,7 @@ function materials(s){
 }
 function notes(s){
  const scope=s.cover!=='panels'?'Площадь покрытия включает полог. Запас на швы и раскрой не учтён.':
-  (s.glassCount?'Площадь оконных кассет включает рамы. ':'')+
+  (s.daylight?.count?'Стекло без рам — '+measure(s.daylight.area,'м²')+'. ':'')+
   (s.missingBodies?'Для части рёбер нет объёмов.':'Объём древесины дан по деталям без запаса на раскрой.');
  return [scope,s.purpose==='pool'?'Для бассейна отдельно рассчитывают основание, несущие конструкции и осушение воздуха.':
   'Габариты указаны без террасы. Каркас и основание требуют отдельного расчёта.'];
@@ -127,12 +127,12 @@ function notes(s){
 function links({doc,text,line},item){
  const key=item.shape??('example-'+item.example);
  const files=root+'files/'+encodeURIComponent(key)+'/';
- const list=[['Проект',root+storyPath(item.id)],['Чертежи',files+'frame.pdf'],['Схемы',files+'systems.pdf']];
+ const list=[['Проект',root+roomPath(item.id)],['Чертежи',files+'frame.pdf'],['Схемы',files+'systems.pdf']];
  if(item.example!=null)list.push([item.example===9?'Схема тента':'Планировка',files+'interior.pdf']);
  let x=283;
  for(const [label,url] of list.reverse()){
-  const w=text(label,x,197,8.8,{right:true,colour:green});
-  line(x-w,x,198.45,green,.22);
+  const w=text(label,x,197,8.8,{right:true,colour:olive});
+  line(x-w,x,198.45,olive,.22);
   doc.link(x-w-1.3,192.3,w+2.6,7.8,{url});
   x-=w+7.5;
  }
@@ -149,7 +149,11 @@ export async function briefPdf(source,{photo,exterior}){
  text(rooms[item.id]?.[0]??item.title[0],13.45,29.3,26.5,{max:169.5});
  image(photo,14,36.2,169.5,113);
  image(exterior,193.5,18.3,89.5,67.125);
- if(s.separateBath&&s.netSize)text('Раздельные душ и туалет. Сетка на антресоли '+dimensions(s.netSize,2)+'.',14,154.6,8.35,{colour:subtle});
+ if(s.publicWC){
+  const dims=dimensions([s.publicWC.width,s.publicWC.depth],2);
+  text('Санузел с раковиной '+dims+'. Сдвижная дверь, проём '+Math.round(s.publicWC.door*100)+' см. Выпуск показан в схемах.',14,154.6,8.35,{max:169.5,colour:subtle});
+ }else if(s.wcStatus==='no-fit')text('В этой планировке нет места для отдельного санузла с проходом.',14,154.6,8.35,{colour:subtle});
+ else if(s.separateBath&&s.netSize)text('Раздельные душ и туалет. Сетка на антресоли '+dimensions(s.netSize,2)+'.',14,154.6,8.35,{colour:subtle});
  const right=195,across=241;
  metric(['Ширина × длина × высота оболочки',dimensions([s.width,s.depth,s.height])],right,93.2,88,true);
  const data=overview(source);

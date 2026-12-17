@@ -1,6 +1,7 @@
+import {mountSiteDialogs} from './site-dialogs.js';
 import {draftKey} from './project-intent.js';
 import {interiors} from './showcase.js';
-import {houseStories,rooms,storyHome,storyPath} from './house-stories.js';
+import {houseStories,rooms,storyHome,storyPath,roomPath} from './house-stories.js';
 import {mountOffer} from './site-offer.js';
 
 const one=selector=>document.querySelector(selector);
@@ -11,7 +12,7 @@ const labels=new Map(all('[data-label]').map(n=>[n,n.getAttribute('aria-label')]
 const url=()=>new URL(location.href);
 const legacy=url().searchParams.get('story');
 // Old shared URLs open the house and selected view. The photo viewer was retired.
-if(storyHome(legacy))location.replace('./projects/'+storyPath(legacy));
+if(storyHome(legacy))location.replace('./projects/'+roomPath(legacy));
 function readLanguage(){
  try{
   if(localStorage.getItem('geosatva-landing-language')==='es')return 'es';
@@ -22,6 +23,7 @@ function readLanguage(){
 let lang=readLanguage();
 const tr=(a,b,c)=>lang==='en'?b:lang==='es'?c:a;
 const offer=mountOffer(lang);
+mountSiteDialogs();
 function ownProject(){
  let parts=0;
  try{
@@ -29,8 +31,8 @@ function ownProject(){
   if(Array.isArray(c?.nodes))parts=c.nodes.length;
  }catch{}
  const browse=one('#interiors .section-head a');
- browse.querySelector('span').textContent=parts>2?tr('Готовые проекты','Project gallery','Proyectos'):
-  parts?tr('В мой купол','Fit to my dome','En mi cúpula'):tr('Подобрать интерьер','Browse interiors','Elegir interior');
+ browse.querySelector('span').textContent=parts>2?tr('Проекты в редакторе','Editor gallery','Proyectos en el editor'):
+  tr('Свой интерьер в редакторе','Open interior editor','Diseñar un interior');
  browse.href=parts>2?'./editor.html?catalogue=project#group-form':'./editor.html?catalogue=interior#group-space';
  one('#enter span').textContent=parts?tr('Продолжить проект','Continue project','Continuar proyecto'):
   tr('Открыть редактор','Open editor','Abrir editor');
@@ -52,13 +54,16 @@ function closeOutside(e){
 document.addEventListener('pointerdown',closeOutside);
 document.addEventListener('focusin',closeOutside);
 
-const modelViews=all('.drawing-mode button');
-modelViews.forEach((choice,index)=>{
- choice.onclick=()=>{
-  one('.selection').classList.toggle('show-sections',index===1);
-  modelViews.forEach(button=>button.setAttribute('aria-pressed',String(choice===button)));
+// Only unveil a decoded, registered cut. The exterior stays fully painted.
+function registerCut(img){
+ const ready=async()=>{
+  try{await img.decode()}catch{if(!img.naturalWidth)return}
+  img.parentElement?.classList.add('registered');
  };
-});
+ if(img.complete)ready();
+ else img.addEventListener('load',ready,{once:true});
+}
+for(const img of all('.engraving img+img'))registerCut(img);
 const homes=one('#house-cards'),expandHomes=one('#all-houses');
 const moreHomes=new Map();
 for(const home of houseStories.slice(6)){
@@ -72,6 +77,7 @@ for(const home of houseStories.slice(6)){
   img.src='./assets/plates/ink-'+home.id+suffix+'.svg'+version;
   card.firstElementChild.append(img);
  }
+ registerCut(card.querySelector('img+img'));
  moreHomes.set(home,card);card.hidden=true;homes.append(card);
 }
 function setParam(key,value){
@@ -123,7 +129,7 @@ const openingRooms=['blue','water','yoga','music','library','plants'];
 const cards=new Map();
 function makeCard(item){
  const card=document.createElement('a');
- card.href='./projects/'+storyPath(item.id);
+ card.href='./projects/'+roomPath(item.id);
  card.dataset.story=item.id;
  card.innerHTML='<span class="frame"><img alt="" width="720" height="480" loading="lazy" decoding="async"></span>'+
   '<span class="caption"><strong></strong></span>';
@@ -170,6 +176,10 @@ container.addEventListener('pointermove',event=>{
 
 function translate(){
  document.documentElement.lang=lang;
+ for(const img of all('img[data-alt]')){
+  img.dataset.ruAlt??=img.alt;
+  img.alt=tr(img.dataset.ruAlt,img.dataset.alt,img.dataset.altEs);
+ }
  document.title=tr('Геосатва — купольные дома и домокомплекты','GeoSatva — Dome homes and kits','GeoSatva — Casas geodésicas y kits');
  language.value=lang;
  for(const [node,ru] of original)node.textContent=tr(ru,node.dataset.en,node.dataset.es);

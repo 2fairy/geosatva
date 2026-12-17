@@ -1,7 +1,10 @@
 import {rect,fromBox,inside,strip,polar,intersects,activityTouch as boxTouch} from './space-footprint.js';
 import {poolPlan,poolTouch} from './space-pool-plan.js';
+import {poolWCPlan} from './space-pool-wc.js';
 import {floorSweep} from './space-circulation.js';
 import {gardenGantry} from './space-garden.js';
+import {readingCabinPlan} from './space-public-wc-plan.js';
+import {activityWCSearch,matRow} from './space-activity-wc-plan.js';
 export {intersects};
 export function activityTouch(q,x,z,r,saunaOpen=1){
  return q.pool?poolTouch(q,x,z,r,saunaOpen):boxTouch(q,x,z,r);
@@ -47,6 +50,7 @@ function movingFloor(plan,items,base=[],sweep=floorSweep(plan)){
   if(pool.parts.stairs)shapes.push(pool.parts.stairs.shape);
   if(sauna)shapes.push(sauna.shape);
   if(items[0].lounger)shapes.push(items[0].lounger.shape);
+  if(items[0].publicWC)shapes.push(items[0].publicWC.shape);
   return sweep({occupied:base,shapes});
  }
  return sweep({occupied:base,shapes:items.filter(i=>!i.low).map(i=>i.shape)});
@@ -58,9 +62,12 @@ function border(plan){
 // For a day pavilion the centre is shared by the different uses. Instead
 // of inventing a domestic core, reserve a route from the door and orient
 // each piece against the actual polygon at the height its activity needs.
-function furnish(plan,settings,order,sweep){
+function furnish(plan,settings,order,sweep,readingRoom,washroom){
  const {width,entry}=plan,seed=settings.seed,random=activitySeed(seed,order+13);
  const radius=border(plan),aisle=strip([0,0],entry,width),guard=[aisle];
+ // Keep the original floor layout on the first passes. On a retry, an
+ // aligned class has more room if the WC moves to a distant end bay.
+ let reservedWC=readingRoom&&order>=3&&readingCabinPlan(plan,[],aisle);
  const link=plan.link;
  if(link)guard.push(strip([0,0],link.end,link.width));
  const items=[],anchors=[],requested=settings.places;
@@ -70,6 +77,12 @@ function furnish(plan,settings,order,sweep){
  const total=goal+secondary.length;
  const step=tau/(Math.max(3,Math.min(11,total))+.33);
  const front=Math.atan2(entry[0],entry[1]),side=random()>.5?1:-1;
+ if(washroom&&order>=3&&(primary==='yoga'||primary==='art')){
+  const angles=primary==='yoga'&&goal>4?[-1.62,1.62,-.46,.46,Math.PI]:[-.46,.46,-1.62,1.62,Math.PI];
+  reservedWC=washroom.find(front+angles[order-3]);
+  if(reservedWC)guard.push(reservedWC.route,reservedWC.landing);
+ }
+ if(reservedWC)guard.push(reservedWC);
  const offset=front+(random()-.5)*.49;
  const all=[];
  for(let j=0;j<goal;j++)all.push({purpose:primary,ordinal:j});
@@ -130,9 +143,10 @@ function furnish(plan,settings,order,sweep){
       via=[offset*island.u,-offset*island.v];
       turn=strip([0,0],via,reach);
       route=strip(via,at,reach);
-      if(items.some(o=>intersects(o,turn,.023))||intersects(probe,turn,.023)||!inside(plan.bands.standing,turn))continue;
+      if(reservedWC&&intersects(reservedWC,turn,.023)||items.some(o=>intersects(o,turn,.023))||
+       intersects(probe,turn,.023)||!inside(plan.bands.standing,turn))continue;
      }
-     if(items.some(o=>intersects(o,route,.023))||gantry?.columns.some(o=>intersects(o,route,.023))||
+     if(reservedWC&&intersects(reservedWC,route,.023)||items.some(o=>intersects(o,route,.023))||gantry?.columns.some(o=>intersects(o,route,.023))||
       !inside(plan.bands.standing,route))continue;
      const distance=Math.abs(wrap(a-start));
      const value=3.4-difference(distance,rank)+d*.154+(random()-.5)*.08;
@@ -155,10 +169,22 @@ function furnish(plan,settings,order,sweep){
  // small floor, so improved furnishing never outranks actual seats.
  const library=primary==='library'&&!secondary.length&&plan.standingArea>=36;
  const sound=primary==='music'&&!secondary.length&&plan.standingArea>=29;
- const dedicated=order<6&&order!==2;
+ const dedicated=washroom&&sound||order<6&&order!==2;
  const axis=front+Math.PI+(offset-front)*.38;
  if(library&&dedicated)place(primary,'wall',axis,folios);
+ const row=reservedWC&&primary==='yoga'&&matRow(plan,guard,reservedWC,spec(primary,'station',0,seed,0));
+ if(row){
+  items.push(...row);anchors.push(...row);
+  guard.push(...row.map(q=>q.route));
+ }
  for(const [j,{purpose,ordinal}] of all.entries()){
+  if(row){
+   if(purpose!==primary){
+    const side=Math.sign(reservedWC.x*Math.cos(front)-reservedWC.z*Math.sin(front));
+    place(purpose,'station',front-side*(.83+.48*ordinal));
+   }
+   continue;
+  }
   const aroundFeet=gantry&&all.length===4;
   // Lead the first two beds into the gap either side of the door,
   // then the two back bays. A side-on pair can trap floor at the rear.
@@ -225,7 +251,8 @@ function furnish(plan,settings,order,sweep){
   }
  }
  if(privateStudio)shelves();
- const accessible=list=>movingFloor(plan,gantry?list.concat(gantry.columns):list,[],sweep);
+ let publicWC=reservedWC||readingRoom&&readingCabinPlan(plan,items,aisle);
+ const accessible=list=>movingFloor(plan,list.concat(gantry?.columns??[],publicWC||[]),[],sweep);
  let walk=accessible(items);
  // A panel or a shelf cannot buy a better score by walling off empty
  // floor. Remove the cause, then try another placement sequence.
@@ -251,6 +278,13 @@ function furnish(plan,settings,order,sweep){
   if(index<0||before<1e-6)break;
   items.splice(index,1);walk=after;
  }
+ if(washroom&&!publicWC&&items.filter(o=>o.kind==='station').length===total){
+  const fit=washroom.fit(items,gantry,sweep);
+  if(fit){
+   publicWC=fit.wc;walk=fit.walk;gantry=fit.gantry;
+   items.splice(0,items.length,...fit.kept);
+  }
+ }
  const main=items.filter(q=>q.purpose===primary&&q.kind==='station');
  const places=primary==='tea'?main.length*2:main.length;
  const openArea=walk.reachable+walk.pockets;
@@ -260,25 +294,38 @@ function furnish(plan,settings,order,sweep){
  const gardenValue=gantry?8+gantry.plantArea*2.5:0;
  const equipment=items.reduce((n,q)=>n+(q.role?6:0),0);
  const score=equipment-(lost+absent.length*1.6)*100+items.length*.92+dividers*2.6+walk.reachable*.032-walk.pockets*.07+gardenValue;
- return {activity:true,items,places,absent,unplaced:lost,dividers,walk,openArea,score,gantry,
+ return {activity:true,items,places,absent,unplaced:lost,dividers,walk,openArea,score,gantry,...publicWC&&{publicWC},
   paths:[[entry,[0,0]],...items.filter(q=>q.approach).map(q=>q.via?[[0,0],q.via,q.approach]:[[0,0],q.approach])],
   occupied:[],upper:false,upperArea:0,permanent:0,capacity:0,level:'ground'};
 }
-export function activities(plan,settings=plan.settings){
+export function activities(plan,settings=plan.settings,readingRoom=false){
  if(!plan.entry||plan.error)return plan;
- if(settings.purpose==='pool')return poolPlan(plan,settings);
- const list=[];
+ if(settings.purpose==='pool')return poolWCPlan(poolPlan(plan,settings),settings,plan);
+ const requested=settings.cover==='panels'&&settings.purpose!=='empty'&&!plan.dayAnnex;
+ // A partial floor study may not yet have a threshold or a portal sweep.
+ const washroom=requested&&!readingRoom&&plan.threshold&&activityWCSearch(plan);
+ const alternatives=[],complete=[];
  const sweep=floorSweep(plan);
  const tries=settings.purpose==='empty'?1:settings.places<=6?8:3;
  for(let i=0;i<tries;i++){
   // Keep the first three alternatives unless none fulfils the programme.
   // An extra angle is often enough for one more mat beside a planter.
   const overhead=settings.purpose==='garden'&&settings.trellis!=='off'&&plan.bands.profile.peak>=3.285;
-  if(i>=3&&list.some(v=>!v.unplaced&&!v.absent.length&&(!overhead||v.gantry)))break;
-  const c=furnish(plan,settings,i,sweep);
+  const enough=v=>!v.unplaced&&!v.absent.length&&(!overhead||v.gantry&&(!requested||
+   settings.trellis==='single'||plan.standingArea<40||v.gantry.rings.length>1));
+  if(i>=3&&(readingRoom?complete.length>=3:(requested?complete:alternatives).some(enough)))break;
+  const c=furnish(plan,settings,i,sweep,readingRoom,washroom);
   plan.tested++;
-  if(!c.walk.unusable&&c.walk.reachable>.9)list.push(c);
+  if(c.walk.unusable||c.walk.reachable<=.9)continue;
+  alternatives.push(c);
+  c.wcStatus=c.publicWC?'placed':requested?'no-fit':'not-applicable';
+  if(c.wcStatus==='no-fit')c.wcReason=washroom?.reason??'clearance';
+  if(c.publicWC&&!c.unplaced&&!c.absent.length)complete.push(c);
  }
+ const garden=alternatives.filter(v=>v.gantry&&!v.unplaced&&!v.absent.length);
+ const tiers=Math.max(0,...garden.map(v=>v.gantry.rings.length));
+ const fitted=garden.filter(v=>v.publicWC&&v.gantry.rings.length===tiers);
+ const list=requested&&garden.length?(fitted.length?fitted:garden):complete.length?complete:alternatives;
  list.sort((a,b)=>b.score-a.score);
  if(!list.length)return {...plan,error:'fit'};
  list.splice(3);

@@ -46,6 +46,16 @@ function screen(p,t){
   +polygon(p,paper,.16,.026)+line(pleats,paper,.022)+'</g>';
 }
 const dryPath=(p,width)=>line(p,'#c4cbcc12',width)+line(p,'#d7e1dfac',.018,'.06 .06');
+function publicWCShape(q,t,map){
+ const {door}=q;
+ let body='<g data-purpose="public-wc"><title>'+escape(t('Санузел','Washroom'))+'</title>';
+ body+=polygon(q.shape.map(map),mint,.09,0);
+ for(const p of q.walls)body+=polygon(p.map(map),paper,.63,.016);
+ body+=polygon(q.wcShape.map(map),glass,.29)+polygon(q.basinShape.map(map),glass,.29);
+ body+=line([q.approach,door.center,q.stance].map(map),mint,.022,'.066 .043');
+ body+=line([door.a,door.b].map(map),mint,.029,'.052 .036');
+ return body+label(map([q.x,q.z]),'WC',paper,.195)+'</g>';
+}
 function saunaShape(s,t,map){
  const g=saunaGeometry(s),title=t('Парная','Sauna');
  let body='<g data-purpose="sauna"><title>'+escape(title)+'</title>'+polygon(g.outer.map(map),amber,.08,0);
@@ -127,6 +137,7 @@ export function activityShapes(room,t,map=local){
   }
   body+='</g>';
  }
+ if(room.best?.publicWC)body+=publicWCShape(room.best.publicWC,t,map);
  return body;
 }
 

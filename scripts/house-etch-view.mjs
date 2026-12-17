@@ -4,7 +4,7 @@ import {basis} from '../src/sheets.js';
 import {frontOf} from '../src/assembly-drawings.js';
 import {dot,mean} from '../src/geometry.js';
 import {bounds,center,lerp} from './project-plan-geometry.mjs';
-import {chart,strokesSvg,dark,paper} from './project-ink.mjs';
+import {chart,strokesSvg,dark,paper,hatch} from './project-ink.mjs';
 
 export const num=n=>Math.round(n*10)/10;
 export const xy=([x,y])=>num(x)+','+num(y);
@@ -17,27 +17,50 @@ export const floor=p=>p.map(v=>[v.x,0,v.y]);
 export const ring=(p,y)=>p.map(([x,,z])=>[x,y,z]);
 export const edgePairs=p=>p.map((q,i)=>[p.at(i-1),q]);
 
+function earthLines(boundary){
+ const [u,v]=center(boundary);
+ return Array.from({length:6},(_,i)=>boundary.map(([x,y],j)=>{
+  const q=1.026+i*.019+Math.sin(j*.72+i*.5)*.032;
+  return [u+(x-u)*q,v+(y-v)*q*.97];
+ }));
+}
+
 export function camera({source,snapshot:m,plans,base,faces}){
  const front=frontOf(m.opening),normal=Math.atan2(front[0],front[2]);
- // Keep the length of joined buildings legible and the doorway on the
- // near side. Foreshortening both wings would hide the central volume.
- const yaw=m.parts.length>1?normal+(normal>.36?-.49:.24):normal+.61;
- const pitch=source.plan.canopy?.44:.51;
+ const joined=m.parts.length>1,library=m.system==='zome'&&source.stats.hasLayout;
+ const film=source.stats.cover==='film',gallery=source.stats.width>1.3*source.stats.depth;
+ // Look slightly along the joint so both volumes read. The library's
+ // door is on the right, with its tall window bank on the opposite side.
+ const yaw=joined?(m.system==='hexa'?.252:normal+(normal>.36?-.49:.24)):
+  normal+(library||gallery?-.61:film?-.475:.61);
+ const pitch=source.plan.canopy?.44:library?.465:joined?.538:.51;
  const sin=Math.sin(yaw),cos=Math.cos(yaw),rise=Math.sin(pitch),fall=Math.cos(pitch);
  const direction=[sin*fall,rise,cos*fall],to=basis(direction);
- const steps=m.opening?.approach?.parts.filter(q=>['tread','landing','apron','ramp'].includes(q.kind))??[];
+ const steps=m.opening?.approach?.parts??[];
  const support=base?[...base.piles,...base.terrace.piles]:[];
  const all=faces.flatMap(f=>f.p);
- const points=[...all,...steps.flatMap(q=>q.p),
-  ...support.map(q=>[q.x,q.bottom,q.z]),...base?plans.flatMap(q=>floor(q.rim)):[]];
- const [l,r,b,t]=bounds(points.map(to));
- // Leave the same white margin for the tent's ground strokes as for the
- // rim of a timber terrace.
- const scale=Math.min(710/(r-l),584/(t-b))*(base?1:.917);
- const project=([u,v])=>[400+(u-(l+r)*.5)*scale,397-(v-(t+b)*.5)*scale];
+ // The plate has one world-to-paper transform for both states. Its
+ // bounds include the stair cheeks down to grade and the outermost
+ // earth strokes. Nothing comes from an individual ink bounding box.
+ const points=[...all,...steps.flatMap(q=>[...q.p,...ring(q.p,q.bottom)]),
+  ...support.flatMap(q=>[-.051,.051].map(d=>[q.x+cos*d,q.bottom,q.z-sin*d])),
+  ...base?plans.flatMap(q=>floor(q.rim)):[]].map(to);
+ if(!base){
+  // Quadratic control points sit outside the finished ground line.
+  for(const band of earthLines(source.plan.canopy.floor.map(([x,z])=>to([x,0,z])))){
+   for(const [i,p] of band.entries()){
+    const a=lerp(band.at(i-1),p,.5),b=lerp(band[(i+1)%band.length],p,.5);
+    for(let j=0;j<=8;j++)points.push(lerp(lerp(a,p,j/8),lerp(p,b,j/8),j/8));
+   }
+  }
+ }
+ const [l,r,b,t]=bounds(points);
+ const scale=756/Math.max(r-l,t-b);
+ const project=([u,v])=>[400+(u-(l+r)*.5)*scale,400-(v-(t+b)*.5)*scale];
  const at=p=>project(to(p)),depth=p=>dot(p,direction);
  const side=([x,,z])=>x*sin+z*cos;
- return {at,scale,to,project,direction,depth,side,steps,support,all,rise};
+ return {at,scale,to,project,direction,depth,side,steps,support,all,rise,
+  banded:joined||gallery||source.stats.hasSeating};
 }
 
 // Convex envelope of a turned, upholstered or bevelled Sculta blank.
@@ -65,9 +88,37 @@ function contour(p){
  const mid=(q,i)=>xy(lerp(q,p[(i+1)%p.length],.5));
  return 'M'+mid(p.at(-1),p.length-1)+'Q'+p.map((q,i)=>xy(q)+' '+mid(q,i)).join(' ');
 }
+// Follow a joined terrace all the way around both wings. Work in the
+// plane of the deck, then compress the fibres by the camera's elevation.
+function ribbon(deck,house,rise){
+ const [u,v]=center(house),n=88;
+ function distance(poly,x,y){
+  let span=0;
+  for(const [a,b] of edgePairs(poly)){
+   const side=([s,t])=>(t-v)*x-(s-u)*y;
+   const l=side(a),r=side(b);
+   if((l<0)===(r<0))continue;
+   const [s,t]=lerp(a,b,l/(l-r));
+   span=Math.max(span,((s-u)*x+(t-v)*y)/(x*x+y*y));
+  }
+  return span;
+ }
+ const samples=Array.from({length:n},(_,i)=>{
+  const a=i*Math.PI*2/n,x=Math.cos(a),y=Math.sin(a)*rise;
+  const inner=distance(house,x,y),span=distance(deck,x,y)-inner;
+  return offset=>{
+   const wave=.56+.105*Math.sin(a*6+.68)+.044*Math.sin(a*11);
+   const width=.19+.245*Math.sin(3*a-.45);
+   const r=inner+span*(wave+width*offset);
+   return [u+x*r,v+y*r];
+  };
+ });
+ return Array.from({length:10},(_,i)=>mark(contour(samples.map(at=>at(i/4.5-1))),i%4?.86:1.04)).join('');
+}
 // The fibres of a flat board fan out around a knot. Locate it in the
 // strip that actually exists between the house and the edge of its deck.
-function grain(deck,house,{rise}){
+function grain(deck,house,{rise,banded}){
+ if(banded)return ribbon(deck,house,rise);
  const [u,v]=center(house),[l,r,t,b]=bounds(deck);
  const slope=.57*rise;
  function reach(poly){
@@ -82,7 +133,7 @@ function grain(deck,house,{rise}){
  if(end-start<5)return '';
  const x0=u+(start+end)/2,y0=v+(x0-u)*slope;
  const size=Math.min(27,(end-start)*.216),space=rise*21;
- let lines='',rings='';
+ let lines=['',''],rings='';
  for(let row=-Math.ceil((y0-t+64)/space);row<=Math.ceil((b-y0+64)/space);row++){
   const y=(row+.5)*space;
   const step=Math.max(9,Math.min(26,size*.85));
@@ -93,10 +144,11 @@ function grain(deck,house,{rise}){
    return [x,y0+y+bend*(1-Math.exp(-((dx/95)**2+(y/85)**2)))+fan];
   };
   let p=wave(l-step);
-  lines+='M'+xy(p)+'Q';
+  const k=row%4?0:1;
+  lines[k]+='M'+xy(p)+'Q';
   for(let x=l;x<=r+2*step;x+=step){
    const q=wave(x);
-   lines+=xy(p)+' '+xy(lerp(p,q,.5))+' ';
+   lines[k]+=xy(p)+' '+xy(lerp(p,q,.5))+' ';
    p=q;
   }
  }
@@ -108,7 +160,7 @@ function grain(deck,house,{rise}){
   });
   rings+=contour(points);
  }
- return mark(lines,.78)+mark(rings,.98);
+ return mark(lines[0],.65)+mark(lines[1],.92)+mark(rings,.98);
 }
 
 // The ends of supports sit behind the projected front fascia.
@@ -131,16 +183,18 @@ function deckFooting(view,plans,base){
   }
   pieces+=shape(border,3.8);
   const house=floor(p.ring).map(at);
-  let hatched='';
+  let hatched='',accents='';
   for(const [a,b] of edgePairs(house)){
-   const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/3.2);
+   const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/3.72);
    for(let j=0;j<n;j++){
     const [x,y]=lerp(a,b,j/n);
-    hatched+=path([[x-1,y],[x+5,y+7]]);
+    const h=7.6+2.55*Math.cos(x/44+y/37)+.73*Math.sin(1.42*j);
+    hatched+=path([[x-.6,y],[x-h*.63,y+h]]);
+    if(j%3===0)accents+=path([[x-.6,y],[x-h*.31,y+h*.45]]);
    }
   }
-  pieces+=clip('wood'+i,border,grain(border,house,view)+mark(hatched,.82)+shape(house,3.2));
-  pieces+=shape(border,3.9,'none');
+  pieces+=clip('wood'+i,border,grain(border,house,view)+mark(hatched,.77)+mark(accents,1.05)+shape(house,3.4));
+  pieces+=shape(border,4.35,'none');
  }
  return pieces;
 }
@@ -151,18 +205,28 @@ function stairView(view){
  const {at,steps,depth}=view;
  const rows=new Map();
  for(const q of steps){
+  if(!['tread','landing','apron','ramp'].includes(q.kind))continue;
   const key=q.kind+'/'+q.step;
   if(!rows.has(key))rows.set(key,{top:q.top,points:[]});
   rows.get(key).points.push(...q.p);
  }
  const stairs=[...rows.values()].sort((a,b)=>b.top-a.top);
- let out='';
+ // These are the actual support pieces below the treads. Print their
+ // shadow first so front boards obscure the construction behind them.
+ const feet=steps.filter(q=>q.kind==='step-support'||q.kind==='landing-support');
+ let out=run(pen=>{
+  for(const q of feet.sort((a,b)=>depth(mean(a.p))-depth(mean(b.p)))){
+   const p=hull([...ring(q.p,q.top),...ring(q.p,q.bottom)].map(at));
+   pen.polygon(p,2.25,dark,paper);
+   hatch(p,pen,3.1,-.65,dark,.62);
+  }
+ });
  for(const [i,q] of stairs.entries()){
   const top=hull(q.points.map(([x,,z])=>[x,z]),1e-6).map(([x,z])=>[x,q.top,z]);
   const foot=stairs[i+1]?.top??q.top-(i?stairs[i-1].top-q.top:.15);
   const sides=edgePairs(top).sort((a,b)=>depth(mean(a))-depth(mean(b)));
-  for(const [a,b] of sides)out+=shape([a,b,...ring([b,a],foot)].map(at),2.3);
-  out+=shape(top.map(at),2.6);
+  for(const [a,b] of sides)out+=shape([a,b,...ring([b,a],foot)].map(at),2.45);
+  out+=shape(top.map(at),2.82);
  }
  return out;
 }
@@ -170,11 +234,7 @@ function stairView(view){
 export function baseView({view,base,plans,source}){
  if(!base){
   const boundary=source.plan.canopy.floor.map(([x,z])=>view.at([x,0,z]));
-  const [u,v]=center(boundary);
-  const strokes=Array.from({length:6},(_,i)=>contour(boundary.map(([x,y],j)=>{
-   const q=1.026+i*.019+Math.sin(j*.72+i*.5)*.032;
-   return [u+(x-u)*q,v+(y-v)*q*.97];
-  }))).join('');
+  const strokes=earthLines(boundary).map(contour).join('');
   return '<g id="earth">'+mark(strokes,.83)+shape(boundary,3.5)+'</g>';
  }
  return '<g id="deck">'+deckFooting(view,plans,base)+stairView(view)+'</g>';

@@ -5,6 +5,8 @@ import {projectDetails} from './project-source.mjs';
 import {drawing} from './project-plan-drawing.mjs';
 import {dark,paper,ink,grey,family,metres,pair,format,trim,escape,flat,plane,datum,chart,project,
  hatch,reflections,outline,shade,strokesSvg,extremes} from './project-ink.mjs';
+import {wasteSheet} from './project-drainage.mjs';
+import {jointSheet} from './project-joint.mjs';
 import {facades,basin} from './project-elevations.mjs';
 import {bounds,oval} from './project-plan-geometry.mjs';
 import {pdfTools} from '../src/pdf-runtime.js';
@@ -13,9 +15,9 @@ import {hd6Finish} from '../src/hd6-reference.js';
 
 function assembly(source,{snapshot,plans,base}){
  const {plan,stats:s}=source,c=plan.canopy,stairs=snapshot.opening?.approach;
- const pen=chart('assembly',['Сборка','Assembly'],c?
+ const pen=chart('assembly',c?['Сборка','Assembly']:['Слои','Layers'],c?
   ['Покрытие и рёбра тента показаны над контуром на земле. Вырез полога учтён.','The membrane and ribs sit over the ground footprint. The flap is included.']:
-  ['Слои разнесены по высоте. Детали и марки приведены в чертежах каркаса.','Layers are separated vertically. See the frame drawings for part IDs.']);
+  ['Оболочка, рёбра модулей и основание показаны раздельно. На участке панели стыкуют целиком.','The shell, module ribs and base are shown apart. Complete panels are joined on site.']);
  const faces=c?[...c.panels,...c.door].map(f=>({p:f.p,n:f.normal,door:c.door.includes(f)})):
   snapshot.faces.filter(f=>!f.bottom&&f.p.length>2);
  const ribs=c?c.bars:snapshot.rails.rails;
@@ -314,9 +316,15 @@ function socketSheet({plan}){
 export function engineeringSheets(source){
  const data=projectDetails(source);
  const out=[assembly(source,data),facades(source,data)];
+ if(!source.plan.canopy){
+  const joint=jointSheet(source,data);
+  if(joint)out.unshift(joint);
+ }
  if(data.base)out.push(foundation(source,data));
  if(source.stats.waterDepth)out.push(basin(source));
  if(data.services?.lanes.length)out.push(routeSheet(source,data));
+ const waste=wasteSheet(source,data);
+ if(waste)out.push(waste);
  if(source.stats.outlet)out.push(socketSheet(source));
  return out;
 }

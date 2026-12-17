@@ -49,6 +49,10 @@ export function placementProblem(plan,opt){
   if(v?.unplaced)return 'places';
   if(v?.absent?.length)return 'zones';
  }
+ // The large swimming basin is the only furnished panel preset shown
+ // as a room without a WC. A saved drainage choice still requires one.
+ const poolOnly=opt.purpose==='pool'&&opt.poolMode==='basin'&&opt.sewage==='pending';
+ if(c.wcStatus==='no-fit'&&!poolOnly)return 'wc';
  return null;
 }
 
@@ -138,6 +142,7 @@ function problemMessage(code,t){
   size:['Размер купола вне диапазона расчёта.','The dome is outside the supported size range.'],
   table:['Подиум со столом не помещается. Попробуйте вариант с диваном.','The platform and folding table do not fit. Try a sofa layout.'],
   beds:['Не хватает спальных мест. Выберите вариант на меньшее число жильцов.','Not enough beds. Try a layout for fewer people.'],
+  wc:['Нет места для санузла с проходом. Выберите другую планировку.','No space for a WC and a clear aisle. Choose another layout.'],
   places:['Все места не помещаются. Попробуйте другую планировку.','There is not enough room for every station. Try another layout.'],
   zones:['Не все зоны помещаются. Попробуйте более простую планировку.','Some activity zones do not fit. Try a simpler layout.'],
   pool:['Чаша с проходом не помещается. Попробуйте меньший бассейн.','The pool and its walkway do not fit. Try a smaller pool.'],

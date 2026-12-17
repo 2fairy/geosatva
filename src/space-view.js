@@ -6,6 +6,7 @@ import {component} from './model-details.js';
 import {programmeViews,bridgePose,islandPose} from './space-program-views.js';
 import {gardenRig,optimizeGarden} from './space-garden-model.js';
 import {saunaRig} from './space-sauna-door.js';
+import {setPublicWC} from './space-public-wc.js';
 import {replantGarden} from './space-kasane.js';
 import {tentModel,setTentOpen,setTentCutaway} from './space-tent.js';
 import {pitchModel} from './space-pitch.js';
@@ -328,19 +329,20 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
   if(!inputFrame)inputFrame=requestAnimationFrame(()=>{inputFrame=0;draw()});
  }
  const lift=gardenRig(layers),sauna=saunaRig(layers);
+ const wc=c.publicWC&&layers.activities.getObjectByName('Гостевой санузел');
  const bridgeView=()=>state.camera==='bridges'||state.camera==='annex-bridges';
  function lookAt(pose){
   eye.position.copy(world(pose.eye));
   const d=world(pose.target).sub(eye.position).normalize();
   pan=Math.atan2(d.x,-d.z);tilt=Math.asin(d.y);fov=pose.fov;framed=pose.aspect??1;
  }
- let parts=Array(23).fill(0),slot=0;
+ let parts=Array(24).fill(0),slot=0;
  function adjust(animate=true){
   cancelAnimationFrame(animation);
   const desired=[+!!state.kitchen,state.slide??0,+!!state.door,+!!state.pantry,+!!state.fridge,+!!state.drawer,+!!state.project,+!!state.tray,+!!state.chairs,+!!state.mirror,+!!state.tent];
   if(state.lift)slot=state.lift;
   desired.push(+!!state.lift,+!!state.shade,+!!state.partition,+!!state.overhead,+!!state.chest,+!!state.table,state.laundry??0,state.utility??0,+!!state.cassette,+!!state.saunaClosed);
-  desired.push(+!!state.wc,+!!state.shower);
+  desired.push(+!!state.wc,+!!state.shower,+!!state.washroomOpen);
   const previous=parts,begin=performance.now();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shield=previous[6]&&(desired[0]||desired[4])||(previous[0]||previous[4])&&desired[6];
@@ -408,6 +410,7 @@ export function attachSpaceView(stage,host,plan,state,t,prepare){
    if(layers.pantry)openPantry(layers.pantry,service);
    if(layers.cassette)setHeatCassette(layers.cassette,parts[19]);
    sauna?.set(1-parts[20],state.camera==='orbit');
+   if(wc)setPublicWC(wc,parts[23],state.camera==='orbit');
    for(const o of leaves){
     const {bathDoor,slideX}=o.userData;
     o.position.x=(bathDoor==='wc'?parts[21]:bathDoor==='shower'?parts[22]:door)*slideX;

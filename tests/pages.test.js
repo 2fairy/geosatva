@@ -25,11 +25,12 @@ test('published runtime includes the interior, worker graph, preview images and 
  for(const id of ['pair','water','library','glade','longhall','film']){
   assert.ok(front.includes('href="./projects/'+id+'/"'));
   for(const suffix of ['','-cut']){
-   const file='assets/stories/ink-'+id+suffix+'.jpg';
+   const file='assets/plates/ink-'+id+suffix+'.svg';
    assert.ok(front.includes('./'+file+query));
-   assert.equal((await readFile(join(root,file))).readUInt16BE(),0xffd8);
+   assert.match(await read(file),/viewBox="0 0 800 800"/);
   }
  }
+ assert.doesNotMatch(front,/id="shape-(?:detail|sheet)"|В разрезе|Логотип SVG|В мой купол|Изображения созданы с помощью/);
  for(const name of ['open-frame','open-frame-s']){
   const file='assets/stories/'+name+'.jpg';
   assert.ok(front.includes('./'+file+query));
@@ -55,10 +56,13 @@ test('published runtime includes the interior, worker graph, preview images and 
  // Only the tiny launch hand-off and bundler helpers may be shared with the editor.
  for(const item of welcome.imports){
   const runtime=metafile.outputs[item.path];
-  assert.ok(Object.keys(runtime.inputs).every(file=>file==='src/project-intent.js'));
-  assert.equal(runtime.imports.length,0);
+  assert.ok(Object.keys(runtime.inputs).every(file=>['src/project-intent.js','src/site-dialogs.js'].includes(file)),item.path);
+  assert.ok(runtime.imports.every(child=>Object.keys(metafile.outputs[child.path].inputs).every(f=>f==='src/project-intent.js')));
  }
- for(const {id} of houseStories.slice(6))for(const suffix of ['','-cut']){
+ for(const {id} of houseStories){
+  assert.equal((await readFile(join(root,'assets','sites','series-'+id+'.jpg'))).readUInt16BE(),0xffd8);
+ }
+ for(const {id} of houseStories)for(const suffix of ['','-cut']){
   assert.ok((await read('assets/plates/ink-'+id+suffix+'.svg')).includes('viewBox="0 0 800 800"'));
  }
  for(const item of [...houses,...interiors]){

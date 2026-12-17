@@ -42,6 +42,10 @@ export function householdSettings(raw={}){
   Math.max(lo,Math.min(hi,Math.floor(raw[name]))):fallback;
  return {people:integer('people',1,8,2),guests:integer('guests',0,4,1),
   days:integer('days',1,14,3),water:integer('water',30,150,55),
+  // A mains feed does not imply a public sewer. Unknown use stays blank.
+  sewage:['network','wc','combined'].includes(raw.sewage)?raw.sewage:'pending',
+  pumpingDays:integer('pumpingDays',1,180,7),flushSize:integer('flushSize',1,12,5),
+  flushes:integer('flushes',0,10000,0),wasteDaily:integer('wasteDaily',0,100000,0),
   climate:['coast','plain','foothills'].includes(raw.climate)?raw.climate:'coast',
   lining:['wood','fabric','paint'].includes(raw.lining)?raw.lining:'auto',
   windows:['day','wide','reference'].includes(raw.windows)?raw.windows:'day',
@@ -88,7 +92,7 @@ export function shapeConfig(config,skirt){
 // Prices, finishes and ventilation readings do not move a single wall.
 // Daily water use changes the tank envelope only in the off-grid scenario.
 export function layoutKey(settings,manual){
- const {planting,style,lining,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
+ const {sewage,pumpingDays,flushSize,flushes,wasteDaily,planting,style,lining,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
  if(fit.purpose!=='pool'||fit.poolMode==='plunge')delete fit.poolDepth;
  if(fit.purpose!=='pool')delete fit.poolMode;
  if(fit.waterSource!=='tank'){delete fit.water;delete fit.days}

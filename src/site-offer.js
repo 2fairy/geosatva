@@ -1,5 +1,5 @@
 import {benchmark,choices,offerFrom,offerUrl,localNumber,priceGuide,projectMessage} from './offer-estimate.js';
-import {rooms,storyHome,storyPath} from './house-stories.js';
+import {rooms,storyHome,storyPath,roomPath} from './house-stories.js';
 import {mountStayCalculator} from './stay-calculator.js';
 
 const one=selector=>document.querySelector(selector);
@@ -21,39 +21,28 @@ const goTo=id=>{
 };
 
 export function mountOffer(initial){
- let lang=initial,project=null,wasEdited=false,handwritten=false,stale=false;
+ let lang=initial,project=null;
  // Navigation between albums and sections must leave an unfinished enquiry intact.
  function selectionId(){
   const url=here();
-  return JSON.stringify([url.searchParams.get('project'),offerFrom(url.searchParams)]);
+  return JSON.stringify([url.searchParams.get('project'),url.searchParams.get('view'),offerFrom(url.searchParams)]);
  }
  const tr=(...words)=>words[lang==='es'?2:lang==='en'?1:0];
  const frame=one('#selection-form'),request=one('#request-form'),f=request.elements;
- const draft=one('#draft'),telegram=one('#telegram'),status=one('#send-status');
- const stage=one('#shape-view'),sheet=one('#shape-sheet');
+ const picked=one('#request-project'),telegram=one('#telegram'),status=one('#send-status');
+ const stage=one('#shape-view');
  const directChat='https://t.me/Bearlove_Gregory';
  const read=()=>offerFrom(new URLSearchParams(new FormData(frame)));
  const option=key=>frame.querySelector('input[name="'+key+'"]:checked+span').textContent;
  const describe=()=>project?storyHome(project).code+' · '+tr(...rooms[project]):
   [option('family'),option('diameter'),option('layout')].join(' · ');
  const stay=mountStayCalculator(one('#economics'),{lang,investment:benchmark,onRequest:()=>{
+  f.withStay.closest('label').hidden=false;
   f.withStay.checked=true;
-  f.use.value='lodging';
-  invalidate();
+  updateChat();
   goTo('#contact');
  }});
 
- function invalidate(){
-  if(handwritten&&!draft.hidden){
-   stale=true;
-   updateChat();
-   return;
-  }
-  draft.hidden=true;
-  f.message.value='';
-  status.textContent='';
-  telegram.removeAttribute('href');
- }
  function price(n){
   return localNumber(n/1e6,lang);
  }
@@ -63,7 +52,7 @@ export function mountOffer(initial){
  function render(){
   const o=read(),g=priceGuide(o);
   stage.src=diagramSrc[o.family];
-  one('#shape-name').textContent=option('family');
+  stage.alt=option('family');
   one('#family-note').textContent=tr(...families[o.family]);
   const family=one('#family-project'),id=examples[o.family];
   family.href='./projects/'+storyPath(id);
@@ -97,9 +86,11 @@ export function mountOffer(initial){
    button.onclick=()=>frame.querySelector('[name="diameter"][value="'+diameter+'"]').click();
    return button;
   }));
-  f.build.value=o.build;
-  if(!wasEdited)f.choice.value=describe();
-  if(!draft.hidden){if(handwritten)updateChat();else makeDraft()}
+  f.note.placeholder=tr('Например, хотим два дома для аренды под Анапой',
+    'For example, we need two rental cabins near Anapa','Por ejemplo, dos casas de alquiler cerca de Anapa');
+  picked.href=project?'./projects/'+(here().searchParams.get('view')==='room'?roomPath(project):storyPath(project)):'#configurator';
+  picked.textContent=describe();
+  updateChat();
  }
  function configure(){
   const url=here(),params=url.searchParams;
@@ -111,20 +102,14 @@ export function mountOffer(initial){
  }
  function apply(){
   project=null;
-  wasEdited=false;
   const selection=read(),url=here();
-  url.searchParams.delete('project');
+  url.searchParams.delete('project');url.searchParams.delete('view');
   for(const [key,value] of Object.entries(selection))url.searchParams.set(key,value);
   history.replaceState(history.state,'',url);
   signature=selectionId();
-  invalidate();render();
+  render();
  }
  frame.addEventListener('change',apply);
- one('#shape-detail').onclick=()=>{
-  sheet.querySelector('img').src=stage.src;
-  sheet.showModal();
- };
- sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
  one('.request-choice').onclick=e=>{
   e.preventDefault();apply();goTo('#contact');
  };
@@ -134,77 +119,48 @@ export function mountOffer(initial){
   stay.setInvestment(priceGuide(read()).middle);
   goTo('#economics');
  };
- one('#change-selection').onclick=()=>{
-  apply();
- };
- f.build.onchange=()=>{
-  frame.elements.build.value=f.build.value;
-  const u=here();
-  u.searchParams.set('build',f.build.value);
-  history.replaceState(history.state,'',u);
-  signature=selectionId();
-  render();
- };
- request.addEventListener('input',e=>{
-  if(e.target===f.message){handwritten=true;stale=false;updateChat();return}
-  if(e.target===f.choice)wasEdited=f.choice.value.trim()!==describe();
-  invalidate();
- });
- one('#economics').addEventListener('input',()=>{if(f.withStay.checked)invalidate()});
- function updateChat(){
-  if(stale){
-   status.textContent=tr('Данные изменились. Составьте сообщение заново или поправьте текст.',
-    'Details changed. Rebuild the message or edit your text.','Los datos han cambiado. Genera el mensaje de nuevo o edita el texto.');
-   telegram.removeAttribute('href');
-   return;
-  }
-  const text=f.message.value.trim();
-  const url=new URL(directChat);
-  url.searchParams.set('text',text);
-  const tooLong=url.href.length>3800;
-  telegram.href=tooLong?directChat:url.href;
-  status.textContent=tooLong?tr('Длинное сообщение лучше скопировать и вставить в чат.','Copy the long message and paste it into the chat.','Copia el mensaje largo y pégalo en el chat.'):'';
-  if(!text)telegram.removeAttribute('href');
- }
- const selected=node=>node.selectedOptions[0].textContent;
- function makeDraft(){
-  handwritten=stale=false;
-  const link=wasEdited?'':project?new URL('./projects/'+storyPath(project),here()).href:offerUrl(location.href,read()).href;
-  f.message.value=projectMessage({
-   purpose:selected(f.use),region:f.region.value,count:f.units.value,choice:f.choice.value,
-   link,build:selected(f.build),note:f.note.value,stay:f.withStay.checked?stay.summary():null
+ one('#change-selection').onclick=()=>{apply()};
+ function message(){
+  return projectMessage({
+   choice:describe(),link:project?picked.href:offerUrl(location.href,read()).href,
+   build:project?null:option('build'),note:f.note.value,stay:f.withStay.checked?stay.summary():null
   },lang);
-  draft.hidden=false;
-  updateChat();
  }
- request.onsubmit=e=>{
-  e.preventDefault();
-  makeDraft();
-  f.message.focus({preventScroll:true});
-  draft.scrollIntoView({block:'nearest'});
- };
- async function copy(){
+ function updateChat(){
+  const url=new URL(directChat);
+  url.searchParams.set('text',message());
+  const long=url.href.length>3800;
+  telegram.href=long?directChat:url.href;
+  status.textContent=long?tr('Длинный текст лучше скопировать и вставить в чат.',
+   'Copy the long message and paste it into the chat.','Copia el texto largo y pégalo en el chat.'):'';
+ }
+ request.oninput=updateChat;
+ request.onsubmit=e=>e.preventDefault();
+ one('#economics').addEventListener('input',()=>{
+  f.withStay.closest('label').hidden=false;
+  if(f.withStay.checked)updateChat();
+ });
+ one('#copy-message').onclick=async()=>{
+  const text=message();
   try{
-   await navigator.clipboard.writeText(f.message.value);
-   status.textContent=tr('Сообщение скопировано','Message copied','Mensaje copiado');
+   await navigator.clipboard.writeText(text);
+   status.textContent=tr('Текст скопирован','Copied','Texto copiado');
   }catch{
-   f.message.focus();
-   f.message.select();
+   // Selection fallback does not overwrite what the visitor has typed.
+   const copy=document.createElement('textarea');
+   copy.readOnly=true;
+   copy.value=text;
+   copy.rows=4;
    status.textContent=tr('Скопируйте выделенный текст','Copy the selected text','Copia el texto seleccionado');
+   status.append(copy);
+   copy.select();
   }
- }
- one('#copy-message').onclick=copy;
- telegram.onclick=e=>{
-  if(stale||!f.message.value.trim()){e.preventDefault();f.message.focus();return}
-  // User reviews and sends in Telegram. No data leaves this form until this click.
-  copy();
  };
  let signature=selectionId();
  window.addEventListener('popstate',()=>{
   if(signature===selectionId())return;
   signature=selectionId();
-  wasEdited=false;
-  invalidate();configure();
+  configure();
  });
  configure();
  return {setLanguage(next){lang=next;stay.setLanguage(lang);render()}};

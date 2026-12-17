@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {houseStories,storyPath,storyHome,storyKey,currentPhotoOrder,rooms} from '../src/house-stories.js';
+import {houseStories,storyPath,storyHome,storyKey,roomPath,separateCover,houseCover,currentPhotoOrder,rooms} from '../src/house-stories.js';
 import {houses,interiors} from '../src/showcase.js';
 import {projectPage} from '../scripts/project-page.mjs';
 import {projectKey} from '../scripts/project-models.mjs';
@@ -36,14 +36,26 @@ test('All room routes lead with the selected photograph, show the full house, an
   assert.deepEqual(roomPhotos,currentPhotoOrder(item.id).map(x=>x.id));
   const targets=[...html.matchAll(/<a class="opening-image" data-photo="([\w-]+)" href="([^"]+)"/g)].map(m=>[m[1],m[2]]);
   assert.ok(html.includes(`<div class="opening-image" data-photo="${item.id}">`));
-  assert.deepEqual(targets,currentPhotoOrder(item.id).slice(1).map(entry=>[entry.id,'../'+storyPath(entry.id)]));
-  assert.equal((html.match(/sites\/duo-(?:wc|shower|hammock)\.jpg/g)??[]).length,home.id==='pair'?3:0);
-  assert.equal(html.includes('data-path="../'+storyPath(item.id)+'"'),true);
+  assert.deepEqual(targets,currentPhotoOrder(item.id).slice(1).map(entry=>[entry.id,'../'+roomPath(entry.id)]));
+  assert.equal((html.match(/sites\/duo-(?:wc|shower|hammock)\.jpg/g)??[]).length,storyKey(item)==='example-11'?3:0);
+  assert.equal(html.includes('data-path="../'+roomPath(item.id)+'"'),true);
   assert.equal(/data-zoom="(?:model|photo)"|Кадр из редактора|-model\.jpg/.test(html),false);
   assert.ok(html.includes('href="../files/'+storyKey(item)+'/project.json"'));
-  for(const other of home.items){
-   if(home.items.length>1)assert.ok(html.includes('href="../'+storyPath(other.id)+'"'));
-   assert.ok(html.includes('sites/'+storyKey(other)+'.jpg'));
+  assert.ok(!/room-links|data-zoom|id="enlarge"|id="shape-detail"/.test(html));
+  assert.ok(html.includes('sites/series-'+home.id+'.jpg'));
+  assert.ok(html.includes('files/'+storyKey(item)+'/shell.svg'));
+  assert.ok(html.indexOf('id="structure"')<html.indexOf('sites/series-'));
+  assert.ok(html.indexOf('id="files"')<html.lastIndexOf('?project='+item.id+(roomPath(item.id)!==storyPath(item.id)?'&amp;view=room':'')+'#contact'));
+  if(separateCover(home)){
+   assert.equal((html.match(/data-outside="/g)||[]).length,1);
+   assert.ok(html.includes('href="../'+storyPath(home.id)+'"'));
+   if(home.id===item.id){
+    const landing=projectPage({item,stats,plans:null,sheets:[{title:['Устройство','Assembly'],kind:'assembly',note:['План','Plan'],paths:[],labels:[]}],panelPages:{},files,coverFirst:true});
+    assert.ok(landing.includes('data-path="../'+storyPath(item.id)+'"'));
+    assert.ok(landing.includes('<div class="opening-image" data-outside="'+home.id+'">'));
+    assert.ok(landing.includes('href="../'+roomPath(item.id)+'"'));
+    assert.ok(landing.includes('assets/'+houseCover(home)));
+   }
   }
   assert.equal(/оконных граней|рабочих мест|мест для работы|на шестерых|на двоих/i.test(html.split('<main>')[1].split('id="structure"')[0]),false);
  }

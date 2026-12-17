@@ -8,6 +8,8 @@ import {cultureModule} from './space-culture.js';
 import {loungerModule} from './space-lounger.js';
 import {poolModule} from './space-pool.js';
 import {saunaModule} from './space-sauna.js';
+import {publicWCModel} from './space-public-wc.js';
+import {wallWC} from './space-bath.js';
 import {purposes} from './space-use.js';
 
 export function screenModule(q){
@@ -28,6 +30,7 @@ export function programmeModel(room){
   root.add(group);
  }
  cultureLight(root,room);
+ if(room.best.publicWC)root.add(publicWCModel(room.best.publicWC,wallWC));
  if(room.best.lounger)root.add(loungerModule(room.best.lounger));
  const sauna=room.best.sauna;
  if(sauna){

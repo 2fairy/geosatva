@@ -102,6 +102,10 @@ test('a solver result with missing facilities is never a successful placement',(
  assert.equal(placementProblem({best:{places:3,unplaced:1}},day),'places');
  assert.equal(placementProblem({best:{places:4},annex:{best:{unplaced:1}}},day),'places');
  assert.equal(placementProblem({best:{places:4,absent:['work']}},day),'zones');
+ const wcLoss={best:{places:4,wcStatus:'no-fit'}};
+ assert.equal(placementProblem(wcLoss,day),'wc');
+ assert.equal(placementProblem({best:{pool:{},wcStatus:'no-fit'}},{...wet,poolMode:'basin'}),null);
+ assert.equal(placementProblem({best:{pool:{},wcStatus:'no-fit'}},{...wet,poolMode:'basin',sewage:'wc'}),'wc');
 });
 
 test('a garden transfers its plants and overhead supports only when a garden is requested',()=>{

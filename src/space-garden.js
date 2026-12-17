@@ -21,6 +21,7 @@ export function serviceAccess(room,index){
  if(!tray)return;
  if(!impact.has(tray)){
   const shapes=[...items.filter(q=>!q.low),...g.columns,tray].map(q=>q.shape);
+  if(room.best.publicWC)shapes.push(room.best.publicWC.shape);
   const {unusable,stranded,enclosed,reachable}=circulation(room,{occupied:[],shapes});
   impact.set(tray,{unusable,stranded,enclosed,reachable});
  }

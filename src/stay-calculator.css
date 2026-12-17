@@ -1,7 +1,7 @@
 .stay-calculator{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
- column-gap:clamp(52px,9.5vw,176px);
- padding-top:clamp(72px,7vw,128px);scroll-margin-top:calc(20px - clamp(72px,7vw,128px));
+ column-gap:var(--column-gap);
+ padding-top:var(--chapter);scroll-margin-top:calc(16px - var(--chapter));
  color:var(--ink);font-size:var(--text);letter-spacing:-.02em
 }
 .stay-heading p,.stay-term>p:first-child,.stay-metrics dt{color:var(--muted)}

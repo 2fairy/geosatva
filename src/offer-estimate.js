@@ -45,7 +45,10 @@ const phrases={
 
 export function projectMessage({region,purpose,count,choice,build,note,link,stay},lang){
  const w=phrases[lang]??phrases.ru;
- const rows=[w[0],...([purpose,region,count,choice,build].map((v,i)=>w[i+1]+' — '+String(v).trim())),link];
+ const rows=[w[0],...[purpose,region,count,choice,build].map((v,i)=>{
+  const value=String(v??'').trim();
+  return value?w[i+1]+' — '+value:'';
+ }),link];
  if(stay){
   const money=n=>localNumber(n,lang)+' ₽';
   rows.push(w[6],`${w[7]} ${money(stay.investment)} · ${money(stay.rate)} ${w[8]}`,

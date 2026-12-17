@@ -67,7 +67,7 @@ function dayRoom(room,settings,entry,single){
 
 function dayAnnex(room,settings,single){
  const {portal}=room,{x,z,width}=portal;
- const plan=dayRoom(room,settings,portal,single);
+ const plan=dayRoom(room,settings,{...portal,dayAnnex:true},single);
  if(plan.error)return plan;
  // Keep the walk/view/diagram contract of a residential annex. The
  // threshold is the open joint, not the standing pose behind the joint.

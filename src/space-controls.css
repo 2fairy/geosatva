@@ -151,3 +151,15 @@
   }
   #group-space .space-mix button[aria-pressed=true] { border-color: Highlight }
 }
+
+#group-space .drainage-figure {
+  display: grid;
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#group-space .drainage-figure svg { width: 100%; height: auto; display: block }
+#group-space .drainage-figure span { display: block; opacity: .76; margin-top: 5px }

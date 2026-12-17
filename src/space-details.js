@@ -103,7 +103,7 @@ export function detailAssembly(plan){
   root.removeFromParent();
   const resources=new Set();
   root.traverse(o=>{
-   if(o.isInstancedMesh)resources.add(o);
+   if(o.isInstancedMesh||o.isLight)resources.add(o);
    if(o.geometry)resources.add(o.geometry);
    if(o.material)resources.add(o.material);
   });

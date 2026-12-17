@@ -1,5 +1,6 @@
-import {draftKey,saveIntent} from './project-intent.js';
-import {amounts,readRate,checked} from './project-budget.js';
+import {mountSiteDialogs} from './site-dialogs.js';
+import {draftKey} from './project-intent.js';
+import {amounts,readRate,checked,ruUnit} from './project-budget.js';
 
 const one=(selector,root=document)=>root.querySelector(selector);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
@@ -25,8 +26,9 @@ function translate(){
   img.dataset.ruAlt??=img.alt;
   img.alt=tr(img.dataset.ruAlt,img.dataset.alt);
  }
- const choice=one('.room-links [aria-current]');
- document.title='GeoSatva · '+one('#project-title').textContent+(choice?' · '+choice.textContent:'');
+ const lead=one('.opening-image img');
+ document.title='GeoSatva · '+one('#project-title').textContent+' · '+lead.alt;
+ if(picker)selectPanel(code.value);
  for(const {input} of rows){
   const n=readRate(input.value);
   if(!Number.isNaN(n))input.value=decimal(n);
@@ -39,17 +41,6 @@ lang.onclick=()=>{
  translate();
 };
 
-// Connect the uncaptioned photographs to the same choices in the room list.
-// Native links retain back/forward history and work without scripts.
-for(const photo of all('a.opening-image')){
- const room=all('.room-links a').find(link=>link.href===photo.href);
- if(!room)continue;
- for(const [from,to] of [[photo,room],[room,photo]]){
-  const sync=()=>to.classList.toggle('related',from.matches(':hover,:focus-visible'));
-  for(const name of ['pointerenter','pointerleave','focus','blur'])from.addEventListener(name,sync);
- }
-}
-
 // A direct visit is a preview. Forward an editable draft only on an
 // intentional click, using the editor's one-use handoff.
 const opening=one('#open-design'),fit=one('#fit-design');
@@ -59,14 +50,9 @@ function setActions(){
  const count=draft?.nodes?.length??0;
  if(fit)fit.hidden=!((count===1&&info.pair!=='1'||count===2)&&
   (!info.cover||info.cover===(draft?.space?.cover??'panels')));
- function onClick(action){
-  return e=>{
-   if(e.button||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
-   try{saveIntent(sessionStorage,e.currentTarget.href,action)}catch{}
-  };
- }
- opening.onclick=count?null:onClick('create');
- if(fit)fit.onclick=onClick('fit');
+ if(count)delete opening.dataset.intent;
+ else opening.dataset.intent='create';
+ if(fit)fit.dataset.intent='fit';
 }
 window.addEventListener('pageshow',e=>{
  if(e.persisted){readLanguage();translate();setActions()}
@@ -80,31 +66,53 @@ const drawing=one('[data-switcher]');
 const view=one('.spec-view');
 const layers=all('[data-layer-view]',view),choices=all('[data-choice]',drawing);
 function showLayer(key){
- for(const figure of layers)figure.hidden=figure.dataset.layerView!==key;
+ // Layer the cut over its identical base. Replacing the painted shell
+ // while the browser is still decoding a complex SVG causes a flash.
+ for(const figure of layers){
+  const layer=figure.dataset.layerView;
+  figure.setAttribute('aria-hidden',String(layer!==key));
+  figure.hidden=layer==='air'?key!=='air':key==='air';
+ }
  one('[data-air-note]').hidden=key!=='air';
  for(const button of choices)button.setAttribute('aria-pressed',String(key===button.dataset.choice));
 }
 for(const btn of choices)btn.onclick=()=>showLayer(btn.dataset.choice);
 
 const systems=all('[data-system]'),drawings=all('[data-system-plate]'),notes=all('[data-system-note]');
+const contents=one('#systems .floor-print');
+const sheetIndex=one('#sheet-index');
+// Keep all drawings reachable when the translated labels do not fit in
+// one line. The inactive group stays measurable, never focusable.
+if(sheetIndex){
+ const group=sheetIndex.parentElement,strip=one('.drawing-mode',group);
+ const fit=()=>group.classList.toggle('compact',strip.scrollWidth>strip.clientWidth+1);
+ new ResizeObserver(fit).observe(strip);
+ document.fonts.ready.then(fit);
+ lang.addEventListener('click',fit);
+ fit();
+}
+const picker=one('#module-picker'),code=one('#panel-code'),panelPage=one('#panel-page');
 function showSheet(key){
  const chosen=systems.find(button=>button.dataset.system===key)??systems[0];
  for(const control of systems)control.setAttribute('aria-pressed',String(control===chosen));
  for(const note of notes)note.setAttribute('aria-hidden',String(note.dataset.systemNote!==chosen.dataset.system));
  for(const sheet of drawings)sheet.hidden=sheet.dataset.systemPlate!==chosen.dataset.system;
+ if(picker)picker.hidden=chosen.dataset.system!=='facades';
+ if(sheetIndex)sheetIndex.value=chosen.dataset.system;
 }
 function readSheet(){
  const key=new URLSearchParams(location.search).get('sheet');
  if(systems.length)showSheet(key);
 }
-for(const button of systems)button.onclick=()=>{
- const key=button.dataset.system;
+function chooseSheet(key){
  showSheet(key);
  const url=new URL(location.href);
  url.searchParams.set('sheet',key);
  url.hash='systems';
  history.replaceState(history.state,'',url);
-};
+}
+for(const button of systems)button.onclick=()=>chooseSheet(button.dataset.system);
+if(sheetIndex)sheetIndex.onchange=()=>chooseSheet(sheetIndex.value);
 readSheet();
 window.addEventListener('popstate',readSheet);
 
@@ -150,8 +158,6 @@ function enableRetry(img){
 }
 for(const img of all('main img'))enableRetry(img);
 
-const popup=one('#enlarge'),contents=one('.detail-body'),zoom=one('#bigger');
-const picker=one('#module-picker'),code=one('#panel-code'),panelPage=one('#panel-page');
 function selectPanel(value){
  code.value=value;
  const page=code.selectedOptions[0]?.dataset.page;
@@ -169,34 +175,6 @@ if(picker){
   if(part)selectPanel(code.value===part?'':part);
  });
 }
-let trigger;
-function scaleDetail(on){
- zoom.setAttribute('aria-pressed',String(on));
- zoom.querySelector('span').textContent=on?tr('Уместить','Fit'):tr('Увеличить','Zoom');
- contents.classList.toggle('magnified',on);
- contents.scrollTo({left:Math.max(0,contents.scrollWidth-contents.clientWidth)/2,top:Math.max(0,contents.scrollHeight-contents.clientHeight)/2,behavior:'instant'});
-}
-for(const btn of all('[data-zoom]'))btn.onclick=()=>{
- trigger=btn;
- const svg=btn.dataset.zoom==='systems'?one('[data-system-plate]:not([hidden]) svg',btn):
-  one(english?'.en-plan svg':'.ru-plan svg',btn);
- contents.replaceChildren(svg.cloneNode(true));
- if(picker){
-  picker.hidden=!one('[data-module]',contents);
-  if(!picker.hidden)selectPanel('');
- }
- popup.showModal();
- scaleDetail(false);
-};
-zoom.onclick=()=>scaleDetail(zoom.getAttribute('aria-pressed')!=='true');
-one('#close').onclick=()=>popup.close();
-popup.addEventListener('click',e=>{if(e.target===popup)popup.close()});
-popup.addEventListener('close',()=>{
- contents.replaceChildren();
- if(picker)picker.hidden=true;
- trigger?.focus({preventScroll:true});
-});
-
 const rows=all('[data-material]').map(el=>({
  key:el.dataset.material,quantity:Number(el.dataset.quantity),rate:readRate(el.dataset.rate),
  input:one('input',el),value:one('output',el),name:one('label',el),source:one('a',el)?.href,
@@ -224,7 +202,7 @@ function updateBill(){
  const csv=[
   ['GeoSatva',one('#project-title').textContent,checked],
   [tr('Позиция','Material'),tr('Количество','Quantity'),tr('Единица','Unit'),tr('Цена, ₽','Rate, ₽'),tr('Сумма, ₽','Cost, ₽'),tr('Источник примера','Example source')],
-  ...rows.map((row,i)=>[row.name.textContent,decimal(row.quantity),tr(row.unit==='set'?'компл.':row.unit.replace('m','м'),row.unit),
+  ...rows.map((row,i)=>[row.name.textContent,decimal(row.quantity),tr(ruUnit(row.unit),row.unit),
    decimal(prices[row.key]),decimal(result.lines[i]),row.source??'']),
   [tr('Итого по указанным ставкам','Priced items only'),'','','',decimal(result.subtotal)],
   [one('.worksheet .note').textContent.trim().replace(/\s+/g,' ')]
@@ -241,3 +219,4 @@ one('#reset-rates').onclick=()=>{
 readLanguage();
 translate();
 setActions();
+mountSiteDialogs();

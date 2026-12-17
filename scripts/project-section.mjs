@@ -36,7 +36,7 @@ export function airDrawing(model){
  const section=sectionOf(model);
  if(!section)return '';
  const {left,right,top,edges}=section;
- const scale=Math.min(652/(right-left),384/top);
+ const scale=Math.min(702/(right-left),404/top);
  const middle=(left+right)*.5,base=292+top*scale*.5;
  const point=([x,y])=>[400+(x-middle)*scale,base-y*scale];
  const pen=chart('air');

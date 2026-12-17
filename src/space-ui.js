@@ -13,7 +13,7 @@ import {serviceAccess} from './space-garden.js';
 import {activityDiagram} from './space-activity-diagram.js';
 import {roomAction} from './space-actions.js';
 import {layoutQueue,viewTasks,shapeSearch,afterPaint} from './editor-flow.js';
-import {heatCassettePlan,underfloorPlan} from './space-underfloor.js';
+import {heatCassettePlan,underfloorPlan,underfloorBase} from './space-underfloor.js';
 import {bottomFridge} from './space-counter-run.js';
 import {assemblyPanel,assemblyCSV,deckMeasure} from './space-kit.js';
 import {BASE,basePitch,podiumStock} from './space-podium-layout.js';
@@ -22,6 +22,8 @@ import {area} from './space-contours.js';
 import {measures} from './space-measures.js';
 import {diagram} from './space-diagram.js';
 
+import {drainagePanel,drainageSketch} from './space-wastewater.js';
+import {drainageRoute} from './space-drainage.js';
 import {householdChoices,householdPanel} from './space-household-ui.js';
 
 const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]%1000000+1;
@@ -73,6 +75,9 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   const id=state.camera??'orbit';
   let actions='',notice='';
   const add=(name,text)=>{actions+='<button type="button" data-'+name+'>'+text+'</button>'};
+  if(plan.best.publicWC&&['orbit','public-wc'].includes(id)){
+   add('washroom-open',state.washroomOpen?t('Закрыть санузел','Close WC'):t('Открыть санузел','Open WC'));
+  }
   if(plan.best.sauna&&['orbit','use-pool','centre','sauna-entry','sauna','lounger'].includes(id)){
    add('sauna-closed',state.saunaClosed?t('Открыть парную','Open sauna'):t('Закрыть парную','Close sauna'));
   }
@@ -258,7 +263,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
  function install(record,stage,manual,task){
   const prior=plan;
   accept(record);({entry,plan}=record);
-  if(plan.best!==prior?.best){state.lift=0;state.gardenSlot=0;state.island=0;state.saunaClosed=false}
+  if(plan.best!==prior?.best){state.lift=0;state.gardenSlot=0;state.island=0;state.saunaClosed=false;state.washroomOpen=false}
   if(stage){
    if(plan.best&&plan.settings?.boiler?.startsWith('shared-'))plan.underfloor=underfloorPlan(stage,plan);
    stage.homeDirty=true;
@@ -587,6 +592,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    if(opt.purpose==='pool')html+=moisturePanel(opt,t,row,section);
    html+=useSummary({t,plan,opt,row,sq,fmt,section});
   }
+  if(!air)html+=drainagePanel({t,plan,opt,row,section,select});
   if(!c.activity){
   if(!air&&!resources){
    html+=section('living','ruler',t('Общая комната','Living space'),sq(c.comfort))
@@ -664,6 +670,17 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   }
   }
   panel.innerHTML=html;
+  const outlet=panel.querySelector('[data-drainage-plan]');
+  if(outlet){
+   const details=outlet.closest('details');
+   const draw=()=>{
+    if(!details.open||!details.isConnected||outlet.hasChildNodes())return;
+    const q=drainageRoute(plan,{base:underfloorBase(stage),plans:stage.plans},opt.sewage==='wc');
+    outlet.innerHTML=drainageSketch(q,t,plan);
+   };
+   details.addEventListener('toggle',draw);
+   if(details.open)draw();
+  }
   syncSearch();syncDecisions();
   const footer=c.activity?t('Пунктир · подходы к зонам','Dashed lines · access routes'):mode==='upper'?t('Зелёный · от 1,20 м. Пунктир · от 2 м','Green ≥ 1.20 m · dashed ≥ 2 m'):
    mode==='section'?t('Сетка 0,5 м · пунктир на 2 м','0.5 m grid · dashed line at 2 m'):
@@ -888,7 +905,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    state.mirror=false;preview.camera(state.camera);motion?.reveal();tools();
    toolbar.focus('[data-area="'+target.dataset.area+'"]');
   }
-  else if(target.matches('[data-sauna-closed],[data-cassette],[data-utility-left],[data-utility-right],[data-laundry-left],[data-laundry-right],[data-table],[data-chest],[data-partition],[data-shade],[data-overhead],[data-tent],[data-chairs],[data-mirror],[data-door],[data-wc],[data-shower],[data-kitchen],[data-pantry],[data-night],[data-drawer],[data-inspect],[data-project],[data-tray],[data-left],[data-right],[data-fridge]')){
+  else if(target.matches('[data-washroom-open],[data-sauna-closed],[data-cassette],[data-utility-left],[data-utility-right],[data-laundry-left],[data-laundry-right],[data-table],[data-chest],[data-partition],[data-shade],[data-overhead],[data-tent],[data-chairs],[data-mirror],[data-door],[data-wc],[data-shower],[data-kitchen],[data-pantry],[data-night],[data-drawer],[data-inspect],[data-project],[data-tray],[data-left],[data-right],[data-fridge]')){
    const key=Object.keys(target.dataset)[0];
    const inspecting=state.inspect||state.area;
    if(key==='inspect')state.inspect=!state.inspect;

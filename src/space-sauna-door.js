@@ -94,7 +94,7 @@ export function saunaVisit(stage,plan,state,layers,sync){
   const distance=hit.distanceToSquared(ray.origin);
   if(distance>2.25**2)return;
   if(occluded(q.walls,ray.origin,hit))return;
-  return {blocked:blocked()};
+  return {blocked:blocked(),distance:Math.sqrt(distance)};
  }
  function label(target){
   const en=document.documentElement.lang==='en';

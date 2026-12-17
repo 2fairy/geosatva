@@ -1,6 +1,7 @@
 import {loungerView} from './space-lounger-plan.js';
 import {saunaGeometry,saunaView} from './space-sauna-plan.js';
 import {purposes,activityRole} from './space-use.js';
+import {byPublicWC} from './space-public-wc-plan.js';
 
 export function islandPose(plan,annex,index=0,layer){
  const room=annex?plan.annex:plan;
@@ -137,12 +138,17 @@ export function programmeViews(plan,t=(ru)=>ru){
     }
    }
    if(q.role==='atlas'||q.role==='console'){
-    const side=q.role==='atlas'?1:-1;
+    const side=q.role==='atlas'?(room.best.publicWC?.x>0?-1:1):-1;
     eye[0]=room.entry[0]*.52+side*.77;eye[2]=room.entry[1]*.52;
     eye[1]=q.role==='atlas'?1.54:1.46;
     aim[1]=q.role==='atlas'?.97:1.02;
    }
    add(id,title||t(...purposes[q.purpose]),map(eye),map(aim),near?91:title?62:65,map([q.x,Math.min(1.35,q.h+.1),q.z]));
+  }
+  const wc=room.best.publicWC;
+  if(wc){
+   const [x,z]=byPublicWC(wc,.24,.255),[u,v]=byPublicWC(wc,.035,-.145);
+   add('public-wc',t('Санузел','WC'),map([x,1.51,z]),map([u,.855,v]),96,map([wc.x,wc.h,wc.z]));
   }
  }
  subjects(plan);

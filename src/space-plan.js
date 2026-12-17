@@ -99,6 +99,7 @@ function solve(model,input,entry,dna,rotation,cache){
  const plan={shell,cells,width,rotation,seed:input.seed,settings:input,variants:[],tested:0,
   waterUsers:entry.waterUsers??input.people+input.guests,
   opening:entry.z==null?null:{width:entry.width??1,height:entry.height??2.1,side:entry.side??0,tip:entry.tip??0}};
+ if(entry.dayAnnex)plan.dayAnnex=true;
  if(entry.familyDuo)plan.familyDuo=true;
  if(entry.width!=null&&entry.width<width-1e-6||entry.height!=null&&entry.height<2)return {...plan,error:'door'};
  if(depth>15||span>15)return {...plan,error:'size'};
@@ -121,7 +122,11 @@ function solve(model,input,entry,dna,rotation,cache){
  if(entry.connection)plan.link=connection(shell,entry.connection);
  plan.standingArea=area(bands.standing);
  plan.lowArea=shell.area-plan.standingArea;
- if(input.purpose!=='home')return activities(plan,input);
+ if(input.purpose!=='home'){
+  const readingRoom=model.design==='zd8'&&model.system==='zome'&&input.purpose==='library'&&
+   input.cover==='panels'&&!input.mix.length&&!entry.connection;
+  return activities(plan,input,readingRoom);
+ }
  plan.variants=studioPlans(plan,input,dna);
  if(!plan.variants.length&&input.bath==='tub')plan.variants=studioPlans(plan,{...input,bath:'shower'},dna);
  if(plan.variants.length)return plan;

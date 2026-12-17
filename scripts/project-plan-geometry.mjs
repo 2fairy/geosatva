@@ -1,6 +1,6 @@
-export const ink='#090a08',lead='#282a24',stone='#5d5f56',ash='#a5a69c',mist='#dfdfd8',
- paper='#ffffff',warm='#f8f8f5',wood='#f2f2eb',green='#161912',sage='#454b3e',leaf='#eceee5',
- blue='#494f48',water='#f2f3ee';
+export const ink='#090909',lead='#282828',stone='#5d5d5d',ash='#a5a5a5',mist='#dfdfdf',
+ paper='#ffffff',warm='#f8f8f8',wood='#f1f1f1',green='#161616',sage='#454545',leaf='#ececec',
+ blue='#494949',water='#f3f3f3';
 export const decimal=(n,d=2,en=false)=>n.toFixed(d).replace('.',en?'.':',');
 export const size=([l,r,a,b])=>decimal(r-l)+' × '+decimal(b-a)+' м';
 export const box=([l,r,a,b])=>[[l,a],[r,a],[r,b],[l,b]];

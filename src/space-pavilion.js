@@ -120,20 +120,30 @@ export function pavilion(stage,plan,state,room){
   });
  }
  function visit(){
-  const action=room?.saunaVisit?.(stage,plan,state,assembly.layers,sync)??
-   room?.gardenVisit?.(stage,plan,state,assembly.layers,sync);
-  const ui=action&&document.querySelector('#roomAction');
+  const actions=[room?.saunaVisit,room?.publicWCVisit,room?.gardenVisit]
+   .map(create=>create?.(stage,plan,state,assembly.layers,sync)).filter(Boolean);
+  const ui=actions.length?document.querySelector('#roomAction'):null;
   let focus;
-  function sync(){
-   if(!action)return;
-   focus=action.pick();ui.hidden=!focus;
-   if(focus)ui.textContent=action.label(focus);
+  function pick(cursor){
+   let best;
+   for(const action of actions){
+    const target=action.pick(cursor);
+    if(!target||best&&best.target.distance<=target.distance)continue;
+    if(!target.retract&&actions.some(other=>other!==action&&other.obscures?.(cursor,target.distance)))continue;
+    best={action,target};
+   }
+   return best;
   }
-  const use=()=>action?.use(focus);
+  function sync(){
+   if(!ui)return;
+   focus=pick();ui.hidden=!focus;
+   if(focus)ui.textContent=focus.action.label(focus.target);
+  }
+  const use=()=>focus?.action.use(focus.target);
   if(ui)ui.onclick=use;
   return {plan:{clear},spawn,sync,use,wake(){},
-   click(ray){const q=action?.pick(ray);if(q)action.use(q);return !!q},
-   dispose(){action?.dispose();if(ui){ui.onclick=null;ui.hidden=true}}};
+   click(ray){const hit=pick(ray);if(hit)hit.action.use(hit.target);return !!hit},
+   dispose(){for(const action of actions)action.dispose();if(ui){ui.onclick=null;ui.hidden=true}}};
  }
  const passage=(x,z)=>Math.abs(x)<69&&Math.abs(z)<69&&!stage.clearing?.setting?.blocked?.(x,z)&&coverClear(plan,x,z,state.tent);
  function door(pad){

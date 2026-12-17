@@ -12,6 +12,7 @@ import {loftFrame} from './space-loft-model.js';
 import {TABLE,podiumLayout} from './space-podium-layout.js';
 import {byLounger,loungerBoards} from './space-lounger-plan.js';
 import {saunaGeometry,saunaLocal} from './space-sauna-plan.js';
+import {publicWCModel} from './space-public-wc.js';
 
 function face(vertices,points,normal){
  if(points.length<3)return;
@@ -301,6 +302,7 @@ export function zoneAssembly(plan){
   }
  }
  items('activities',c.items);garden('activities',c.gantry);
+ if(c.publicWC)layers.activities.add(publicWCModel(c.publicWC));
  const wood=0xb48057,lightWood=0xe6bb83,wall=0x6dad9d,shadow=0x38625c,linen=0xc9d8fa;
  if(!c.activity){
  const {sign:s,z,edge,bathBox,bed,familyBath}=c;

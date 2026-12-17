@@ -1,4 +1,4 @@
-// The extra catalogue plates are projections of the same cut snapshot
+// The catalogue plates are projections of the same cut snapshot
 // as the fabrication drawings. No meshes, dimensions or project files
 // are written by this renderer.
 import {fileURLToPath} from 'node:url';
@@ -11,8 +11,9 @@ import {area} from '../src/space-contours.js';
 import {projectSource,projectDetails} from './project-source.mjs';
 import {dark,paper,outline,hatch,shade} from './project-ink.mjs';
 import {center,lerp} from './project-plan-geometry.mjs';
-import {camera,baseView,run,path,mark,shape,clip,floor,edgePairs} from './house-etch-view.mjs';
-import {interior} from './house-etch-interior.mjs';
+import {camera,baseView,run,path,mark,shape,clip,floor,edgePairs,hull} from './house-etch-view.mjs';
+import {interior,fittings} from './house-etch-interior.mjs';
+import {filmInk} from './house-etch-film.mjs';
 
 function build(source){
  const data=projectDetails(source),m=data.snapshot,tent=source.plan.canopy;
@@ -35,14 +36,14 @@ function glazing(p,pen){
   const sign=Math.sign(cross(o));
   return [q=>cross(q)*sign];
  });
- const width=Math.min(3.48,...sides.map(side=>side(o)*.34));
+ const width=Math.min(4.05,...sides.map(side=>side(o)*.38));
  const inner=sides.reduce((q,side)=>trim(q,v=>side(v)-width),p);
  pen.polygon(p,.22,paper,paper);
  if(inner.length<3)return;
  pen.polygon(inner,.29,dark,dark);
  const middle=center(inner),slant=.71;
  const delta=([x,y])=>(x-middle[0])*(1-slant*slant)**.5+(y-middle[1])*slant;
- const spacing=Math.min(2.84,...sides.map(side=>side(middle)*.23));
+ const spacing=Math.min(3.02,...sides.map(side=>side(middle)*.25));
  for(const sign of [-1,1]){
   const hits=[];
   for(const [a,b] of edgePairs(inner)){
@@ -74,7 +75,32 @@ function canvas(p,pen){
  }
 }
 
-function outerView({view,snapshot:m,faces,tent}){
+// Cast a tapered fringe from the canopy over the plane of the real
+// door. The pen follows the projected header and stays inside the leaf.
+function doorway(pen,opening,view){
+ if(!opening?.dimensions?.projection)return;
+ const p=hull(opening.fillings.filter(q=>q.name.startsWith('Дверь · секция'))
+  .flatMap(q=>q.surfaces.flat()).map(view.at));
+ if(p.length<3)return;
+ const canopy=opening.skins.flat().filter(triangle=>triangle.every(q=>q[1]>=opening.dimensions.height-.075))
+  .map(triangle=>triangle.map(view.at));
+ const crossings=(shape,x)=>edgePairs(shape).flatMap(([a,b])=>(a[0]<x)!==(b[0]<x)?
+  [a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])]:[]);
+ const xs=p.map(q=>q[0]),l=Math.min(...xs),r=Math.max(...xs);
+ const drop=Math.min(19,view.scale*opening.dimensions.projection*.55);
+ for(let i=0,x=l+1.3;x<r-1;x+=2.79,i++){
+  const y=crossings(p,x).sort((a,b)=>a-b);
+  if(y.length!==2)continue;
+  const top=Math.max(y[0],...canopy.flatMap(face=>crossings(face,x)));
+  const v=(x-l)/(r-l),h=drop*(.76+.14*Math.cos(v*5.4)+.09*Math.sin(i*3.89));
+  if(y[1]-top>h)pen.line([[x,top],[x,top+h]],i%4?.65:1.04,dark);
+ }
+}
+
+const ribWidth=(m,tent)=>tent?2.14:m.system==='zome'?2.15:m.system==='hexa'?3.02:2.62;
+
+function outerView(scene){
+ const {view,snapshot:m,faces,tent}=scene,film=tent?.cover==='film';
  const body=tent?{faces,edges:tent.bars}:drawingAssembly(m);
  const edges=tent?body.edges:m.edges;
  const front=projection({faces:body.faces,edges},view.direction);
@@ -88,16 +114,18 @@ function outerView({view,snapshot:m,faces,tent}){
    const [side,vertical]=front.to(f.n);
    if(glass){glazing(p,pen);continue}
    pen.polygon(p,.22,paper,paper);
-   if(f.flap)hatch(p,pen,3.8,.69,dark,.95);
+   if(film)continue;
+   if(f.flap)hatch(p,pen,4.2,.69,dark,.95);
    else if(main){
     if(tent)canvas(p,pen);
-    shade(p,pen,(side*.86-vertical*.66-.045)*(tent?1.55:1),.6+side*.4);
+    shade(p,pen,(side*.92-vertical*.77-.025)*(tent?1.55:1.18),.6+side*.4);
    }
    else if(vertical<-.63||side>.68)hatch(p,pen,2.6,.51,dark,.64);
   }
+  if(!tent)doorway(pen,m.opening,view);
   for(const line of front.lines){
    const p=line.map(view.project);
-   pen.line(p,silhouette(p)?4.85:tent?2.16:2.55,dark);
+   pen.line(p,silhouette(p)?5.18:ribWidth(m,tent),dark);
   }
   if(!tent){
    // Keep the entry reveals and canopy; don't thicken every detail as
@@ -105,13 +133,13 @@ function outerView({view,snapshot:m,faces,tent}){
    const extra=projection({faces:body.faces,edges:body.edges.slice(edges.length)},view.direction);
    for(const line of extra.lines){
     const p=line.map(view.project);
-    if(Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])>.72)pen.line(p,silhouette(p)?3.3:1.42,dark);
+    if(Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])>.72)pen.line(p,silhouette(p)?3.65:1.6,dark);
    }
   }else{
    for(const {a,b,edge} of tent.bars)if(edge)pen.line([view.at(a),view.at(b)],4.2,dark);
   }
  });
- return ink;
+ return ink+(film?filmInk(scene,front.faces,shapes):'');
 }
 
 function trim(p,signed){
@@ -142,6 +170,14 @@ function split({faces,view,source,snapshot}){
  const h=source.stats.height,level=Math.min(.403,h*.095);
  const cross=q=>(length?.535:.62)*h-(axis(q)-(l+r)/2)*(h*1.94/(r-l))-q[1];
  const back=[],near=[];
+ // A door can split one cassette into triangular fragments. Edges in
+ // the middle of those fragments aren't seams in either impression.
+ const seen=new Set(),fragments=new Map();
+ for(const {faceKey:key} of faces){
+  if(key&&seen.has(key))fragments.set(key,[]);
+  seen.add(key);
+ }
+ for(const e of snapshot.edges)for(const key of e.signature.split(','))fragments.get(key)?.push(e);
  for(const f of faces){
   const front=dot(f.n,view.direction)>0;
   const lower=trim(f.p,q=>level-q[1]);
@@ -163,7 +199,14 @@ function split({faces,view,source,snapshot}){
       cuts.push(x<=0?[a,mid]:[mid,b]);
      }
     }else if(Math.abs(cross(a))+Math.abs(cross(b))<1e-6)cuts.push([a,b]);
-    else strokes.push([a,b]);
+    else{
+     const original=fragments.get(f.faceKey);
+     if(original?.length){
+      const mid=mean([a,b]);
+      if(!original.some(e=>dist(e.a,mid)+dist(mid,e.b)-dist(e.a,e.b)<1e-6))continue;
+     }
+     strokes.push([a,b]);
+    }
    }
    (front?near:back).push({f,p,strokes,cuts});
   }
@@ -180,11 +223,14 @@ function cutSurface({view,tent,snapshot:m},items,front){
    if(glass)glazing(points,pen);
    else{
     pen.polygon(points,.18,paper,paper);
-    if(tent)canvas(points,pen);
+    if(tent&&tent.cover!=='film')canvas(points,pen);
     const [side,up]=view.to(f.n);
     shade(points,pen,front?.68*side-.44*up:Math.max(-side*.65,.56*up),.66+side*.27);
    }
-   for(const e of strokes)pen.line(e.map(at),front?2.45:tent?1.55:1.31,dark);
+   for(const e of strokes){
+    const foot=front&&e.every(q=>Math.abs(q[1])<1e-5);
+    pen.line(e.map(at),foot?5.18:front?ribWidth(m,tent):tent?1.55:1.31,dark);
+   }
    for(const e of cuts)section+=path(e.map(at));
   }
  });
@@ -211,14 +257,20 @@ function cutView(scene){
 }
 
 function printer(scene,mirror){
- const base=baseView(scene);
+ const base=baseView(scene),{front,back}=fittings(scene);
  return content=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" stroke-linecap="round" stroke-linejoin="round">'+
   '<rect width="800" height="800" fill="#fff"/>'+(mirror?'<g transform="translate(800 0) scale(-1 1)">':'')+
-  base+'<g id="shell">'+content+'</g>'+(mirror?'</g>':'')+'</svg>\n';
+  base+back+'<g id="shell">'+content+'</g><g id="foreground">'+front+'</g>'+(mirror?'</g>':'')+'</svg>\n';
 }
 
-// For the project bundle, reuse its already open source and skip the
-// exterior pass. The caller retains ownership of source.dispose().
+// Standalone plates reuse the open project. The caller retains ownership
+// of source.dispose(). For both plates use houseEtchings to share the
+// entire base impression, including the camera and far deck edge.
+export function houseShellSvg(source,{mirror=false}={}){
+ const scene=build(source);
+ return printer(scene,mirror)(outerView(scene));
+}
+
 export function houseSectionSvg(source,{mirror=false}={}){
  const scene=build(source);
  return printer(scene,mirror)(cutView(scene));
@@ -231,7 +283,8 @@ export function houseEtchings(source,{mirror=false}={}){
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const only=process.argv.slice(2);
- for(const {id,items} of houseStories.slice(6)){
+ for(const name of only)if(!houseStories.some(q=>q.id===name))throw Error('Unknown house '+name);
+ for(const {id,items} of houseStories){
   if(only.length&&!only.includes(id))continue;
   const source=await projectSource(items[0]);
   try{

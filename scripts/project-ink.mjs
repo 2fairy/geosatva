@@ -2,7 +2,7 @@
 // Strokes, including the engraving, are plain paths in both formats.
 import {bounds,decimal,oval,lerp,center} from './project-plan-geometry.mjs';
 
-const dark='#090a08',paper='#ffffff',ink='#272923',grey='#61635b';
+const dark='#090909',paper='#ffffff',ink='#282828',grey='#626262';
 const family='Manrope, sans-serif';
 const metres=(n,d=2)=>[decimal(n,d)+' м',decimal(n,d,true)+' m'];
 const pair=(n,ru,en)=>[n+' '+ru,n+' '+en];

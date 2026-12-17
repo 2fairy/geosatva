@@ -33,8 +33,15 @@ test('same locations and orientations in both Sculta assemblies, with no inherit
  try{
   for(const a of [plain,full]){
    assert.deepEqual(Object.keys(a.layers),['activities']);
-   assert.equal(a.layers.activities.children.length,p.best.items.length);
-   for(const [i,m] of a.layers.activities.children.entries()){
+   const children=a.layers.activities.children;
+   const wc=children.filter(m=>m.userData.kind==='public-wc');
+   assert.ok(p.best.publicWC);
+   assert.equal(wc.length,1);
+   const {x,z,yaw}=p.best.publicWC;
+   assert.deepEqual([wc[0].position.x,wc[0].position.z,wc[0].rotation.y],[x,z,yaw]);
+   const modules=children.filter(m=>m.userData.kind!=='public-wc');
+   assert.equal(modules.length,p.best.items.length);
+   for(const [i,m] of modules.entries()){
     const q=p.best.items[i];
     assert.deepEqual([m.position.x,m.position.z,m.rotation.y],[q.x,q.z,q.yaw]);
    }

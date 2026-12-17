@@ -54,8 +54,9 @@ async function exported(source){
  for(const name of entries)assert.ok(page.includes('../files/'+key+'/'+name+'?v='+version+'"'),name);
  assert.ok(!/undefined|Infinity|NaN/.test(page));
  assert.equal(/data-zoom="(?:model|photo)"|-model\.jpg|Кадр из редактора|Визуализация ИИ/.test(page),false);
- assert.ok(page.includes('../../assets/sites/'+key+'.jpg?v='+version+'"'));
- assert.deepEqual([...page.matchAll(/data-zoom="(\w+)"/g)].map(m=>m[1]),['plan','systems']);
+ assert.ok(page.includes('../../assets/sites/series-'));
+ assert.doesNotMatch(page,/data-zoom=|id="enlarge"|Увеличить|room-links/);
+ assert.ok(page.includes('../files/'+key+'/shell.svg?v='+version+'"'));
  assert.ok(page.includes('../../?project='+item.id+'#contact'));
  assert.ok(page.includes('../files/'+key+'/section.svg?v='+version+'"'));
  assert.deepEqual([...page.matchAll(/data-system-plate="(\w+)"/g)].map(m=>m[1]),sheets.map(s=>s.kind));

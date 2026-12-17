@@ -215,7 +215,7 @@ function pool(d,item,room){
   d.line(Array.from({length:29},(_,i)=>[x+p.innerRadius*(i-14)/38,y+.028*Math.sin(i*Math.PI/4)]),blue,.16);
  }
  for(const a of p.steps)d.poly(a,wood,lead,.19,null,'step');
- for(const a of p.inside)d.poly(a,'#f1f8f6',blue,.19,null,'water-step');
+ for(const a of p.inside)d.poly(a,warm,blue,.19,null,'water-step');
  for(const a of p.benches)d.poly(a,leaf,lead,.21,null,'pool-bench');
  d.mark('pool',p.center,plunge?'Купель':'Бассейн',plunge?'Plunge pool':'Pool',decimal(p.diameter)+' × '+decimal(p.across)+' м');
  if(p.inside.length)d.mark('water-step',center(p.inside[0]),'Спуск в воду','Water entry',p.inside.length+' шт.');
@@ -324,7 +324,20 @@ function station(d,item){
   d.line([[-w*.28,-h*.245],[w*.28,-h*.245]],stone,.19);
  }
 }
+// The same cabin, door axis and fixtures are used for walking and print.
+function publicWashroom(d,w){
+ d.poly(w.shape,warm,lead,.25,null,'public-wc');
+ for(const strip of w.walls)d.poly(strip,ink,ink,.12);
+ d.line([w.door.a,w.door.b],lead,.22,[1,.6],'wc-door');
+ d.poly(w.wcShape,paper,lead,.16);
+ d.poly(shrunk(w.wcShape,.72),warm,lead,.22);
+ d.poly(w.basinShape,paper,lead,.24);
+ d.poly(shrunk(w.basinShape,.8),warm,stone,.15);
+ d.poly(oval(w.basinCenter,.02),ink,null);
+ d.mark('public-wc',w.stance,'Санузел','WC',decimal(w.w)+' × '+decimal(w.d)+' м');
+}
 export function activities(d,room){
+ if(room.best.publicWC)publicWashroom(d,room.best.publicWC);
  for(const item of room.best.items??[]){
   if(item.pool){pool(d,item,room);continue}
   const [a,b,,e]=item.shape;
