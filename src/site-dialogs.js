@@ -31,7 +31,33 @@ const text={
  more:['Подробнее','Details','Detalles'],ok:['Понятно','Got it','Entendido'],close:['Закрыть','Close','Cerrar']
 };
 
+// Both the catalogue and the generated project pages keep the same bar.
+function sectionMenu(){
+ const toggle=document.querySelector('#sections-toggle'),links=document.querySelector('#sections');
+ if(!toggle||!links)return;
+ const shown=()=>toggle.getAttribute('aria-expanded')==='true';
+ const show=open=>{
+  toggle.setAttribute('aria-expanded',String(open));
+  links.classList.toggle('open',open);
+ };
+ const close=()=>show(false);
+ const outside=e=>{
+  if(shown()&&!links.contains(e.target)&&!toggle.contains(e.target))close();
+ };
+ toggle.addEventListener('click',()=>show(!shown()));
+ links.addEventListener('click',e=>{if(e.target.closest('a'))close()});
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&shown()){close();toggle.focus({preventScroll:true})}
+ });
+ document.addEventListener('pointerdown',outside);
+ document.addEventListener('focusin',outside);
+ window.addEventListener('hashchange',close);
+ window.addEventListener('pagehide',close);
+ matchMedia('(max-width:1050px)').addEventListener('change',close);
+}
+
 export function mountSiteDialogs(){
+ sectionMenu();
  const notice=document.createElement('aside'),dialog=document.createElement('dialog');
  notice.className='data-notice';
  notice.innerHTML='<span data-word="short"></span><button type="button" data-privacy data-word="more"></button><button type="button" data-dismiss data-word="ok"></button>';

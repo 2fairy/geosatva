@@ -20,9 +20,9 @@
   width: 100%;
   max-width: 100%;
   min-height: var(--room-height);
-  padding-inline: 5px 25px;
+  padding-inline: 10px 32px;
   background-color: transparent;
-  background-position: right 2px center;
+  background-position: right 10px center;
   border: 0;
   border-radius: 12px;
   box-shadow: none;

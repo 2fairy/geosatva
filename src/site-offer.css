@@ -2,18 +2,21 @@
 .landing :is(input,textarea,select){font:inherit;color:inherit;min-width:0;box-sizing:border-box}
 .landing :is(input,textarea,select):focus-visible{outline:2px solid var(--moss);outline-offset:3px}
 .landing section[tabindex="-1"]:focus{outline:none}
-.landing .mast-inner{gap:clamp(17px,1.8vw,32px)}
+@media(min-width:1051px){.landing .mast-inner{gap:clamp(17px,1.8vw,32px)}}
+.landing .contact-link{color:var(--moss)}
+.landing #language{
+ display:block;cursor:pointer;background:var(--surface) var(--triangle) right 11px center/10px 7px no-repeat;
+ border:0;border-radius:13px;min-height:44px;width:66px;padding:0 28px 0 11px;appearance:none;
+ text-align:center;text-align-last:center;font-size:16px;font-weight:650;color:var(--ink)
+}
 .landing nav{gap:clamp(17px,2.1vw,34px)}
-.landing nav a,.landing .editor-link,.contact-link,#sections-toggle,.foot a:not(.signature),.more,.house-expansion a,.offer-actions>*,
+.landing nav a,.landing .editor-link,.contact-link,.foot a:not(.signature),.more,.house-expansion a,.offer-actions>*,
 .offer-presentation a,.architect a{
  font-size:var(--small);line-height:1.35;font-weight:650;letter-spacing:-.02em
 }
-.contact-link,#sections-toggle,.foot a:not(.signature),.more,.house-expansion a,.offer-actions>*,.offer-presentation a{
+.contact-link,.foot a:not(.signature),.more,.house-expansion a,.offer-actions>*,.offer-presentation a{
  display:inline-flex;align-items:center;justify-content:center;min-height:44px
 }
-#sections-toggle,.landing nav .mobile-route{display:none}
-.landing .contact-link{color:var(--moss)}
-.landing #language{display:block;cursor:pointer;background:transparent;border:0;border-radius:8px;min-height:40px;padding:0 3px;appearance:none;text-align:center;text-align-last:center;font-size:13px;font-weight:650;color:var(--muted)}
 .intro-copy h1{font-size:clamp(48px,5.25vw,92px);line-height:1.015}
 #houses{scroll-margin-top:12px;flex-wrap:wrap}
 .landing .cover{overflow:hidden;border-radius:var(--radius)}
@@ -61,20 +64,30 @@
 #choices-title::before{
  content:"";width:1em;aspect-ratio:1;flex-shrink:0;border-radius:26%;background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 4 16 15H4Z' fill='%23c9c862'/%3E%3C/svg%3E") center/contain no-repeat
 }
-#selection-form{display:grid;gap:15px;min-width:0}
+#selection-form{display:grid;gap:20px;min-width:0}
 #selection-form fieldset{margin:0;padding:0;min-width:0;border:0;display:block}
-#selection-form legend{float:left;display:flex;align-items:center;width:27%;min-height:52px;font:inherit;font-weight:580;letter-spacing:-.02em;padding:0 10px 0 0}
-.options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;padding:4px;background:var(--surface);border-radius:14px}
+#selection-form legend{float:left;display:flex;align-items:center;width:27%;min-height:60px;font:inherit;font-weight:580;letter-spacing:-.02em;padding:0 10px 0 0}
+.options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;padding:6px 8px;background:var(--surface);border-radius:17px}
 .options label{display:flex;position:relative;cursor:pointer;min-width:0}
-.options span{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;text-align:center;padding:5px 6px;border-radius:11px;line-height:1.2;font-size:var(--small);font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
+.options span{display:flex;flex:1;align-items:center;justify-content:center;min-height:48px;text-align:center;padding:9px 14px;border-radius:12px;line-height:1.2;font-size:var(--small);font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
 .options input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
 .options input:checked+span{background:var(--ink);color:var(--paper)}
 .options input:focus-visible+span{outline:2px solid var(--moss);outline-offset:3px}
-@container (max-width:430px){
- #selection-form legend{float:none;min-height:0;width:auto;margin-bottom:7px;padding:0}
+@container (max-width:490px){
+ #selection-form legend{float:none;min-height:0;width:auto;margin-bottom:10px;padding:0}
 }
-@container (max-width:295px){
- .options span{font-size:13px;padding:5px 2px}
+@container (max-width:340px){
+ .options span{padding-inline:10px}
+ .options:has(label:nth-child(2):last-child) span{text-wrap:balance}
+}
+@container (max-width:270px){
+ .options:has(label:nth-child(2):last-child){grid-auto-flow:row}
+}
+.kit-project{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-weight:580;letter-spacing:-.02em}
+#kit-project{
+ width:100%;min-height:56px;font-weight:640;cursor:pointer;appearance:none;
+ padding:12px 42px 12px 16px;border:0;border-radius:14px;text-overflow:ellipsis;
+ background:var(--surface) var(--triangle) right 16px center/11px 8px no-repeat
 }
 .offer-price{margin-top:5px}
 .offer-price h3{font-size:var(--body);letter-spacing:-.02em;font-weight:620}
@@ -121,8 +134,7 @@
 .landing #scope .answers{align-self:center}
 .landing #scope summary:hover{text-decoration:none}
 .landing #scope summary{font-size:var(--body);padding-block:14px}
-.landing #scope summary svg{width:19px;height:19px}
-.landing #scope .answers details:first-child summary{padding-top:3px}
+.landing #scope .answers summary{min-height:54px}
 .landing #scope p{font-size:var(--body)}
 @media (hover:hover){
  .offer-actions>:not(.primary,.method-trigger):hover,.house-expansion a:hover,.offer-presentation a:hover,.contact-link:hover,
@@ -132,21 +144,26 @@
 @media(min-width:1000px){.landing .stories{row-gap:24px}}
 @media(max-width:999px){#all-rooms{margin-top:24px}}
 @media(max-width:1100px){
- .landing .mast-inner,.landing nav{gap:16px}
+ .landing nav{gap:16px}
 }
 @media(max-width:1050px){
- #sections-toggle{display:inline-flex}
- .landing nav{display:none}
- .landing nav.open{position:absolute;inset:calc(100% - 1px) var(--gutter) auto auto;display:grid;grid-template-columns:1fr 1fr;width:min(410px,88vw);padding:14px;gap:4px 10px;background:var(--paper);box-shadow:0 12px 40px #292c141e;border-radius:var(--radius);max-height:calc(100svh - 92px);overflow:auto}
- .landing nav.open a,.landing nav .mobile-route{display:flex;justify-content:flex-start;padding-inline:12px}
- .landing .editor-link{display:none}
  .self-build{grid-template-columns:1fr 2.4fr}
  .origin img{aspect-ratio:3/4}
 }
 @media(max-width:770px){
- .intro-copy h1{font-size:clamp(34px,8.2vw,56px);line-height:1.08}
+ .intro-copy h1,#choices-title,.landing .site-dialog h2{font-size:var(--title);line-height:1.12}
+ .landing .scope-shortcut{font-size:var(--text)}
+ .landing .intro .lead{gap:18px 24px}
+ .landing .lead a,.landing .more,.landing .house-expansion a{min-height:50px}
+ .landing .house-expansion{gap:12px 24px}
+ .landing #selection-form{gap:24px}
+ .landing .options span{min-height:50px}
+ .landing .offer-fields{gap:28px}
+ .landing .offer-price p{margin-top:14px}
+ .landing .offer-actions{row-gap:14px}
+ .landing #scope .answers summary{padding-block:20px}
+ .landing .cost-scale button{min-height:50px}
  .intro-copy h1 span{display:inline}
- .landing .mast-inner{gap:12px}
  .landing{--chapter:60px}
  .offer,.origin{grid-template-columns:1fr;gap:24px}
  .shape-study{margin-block:14px;width:min(100%,46svh,430px)}
@@ -161,27 +178,23 @@
  .build-sequence h3{margin-top:14px}
  .self-build{grid-template-columns:1fr;gap:10px}
  .offer-actions{column-gap:18px}
- .landing .spread{grid-template-columns:1fr 1fr;gap:22px 14px}
- .landing .spread .caption strong{font-size:15px}
- .landing .studies{row-gap:24px}
+ .landing .spread{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 18px}
+ .landing .spread .caption strong{font-size:var(--text)}
+ .landing .studies{gap:32px 18px}
 }
 @media(max-width:500px){
- .landing .mast-inner{gap:10px}
- .offer-fields{padding:18px 15px}
- .offer-fields>.offer-actions{column-gap:9px}
- .offer-fields>.offer-actions>:not(.primary){font-size:13px}
- .landing #language{min-width:35px}
+ .offer-fields{padding:24px 18px}
+ .landing .offer-fields{margin-inline:-8px}
+ .offer-fields>.offer-actions{column-gap:18px}
+ .offer-fields>.offer-actions>:not(.primary){font-size:var(--text)}
  .landing .foot{gap:8px 18px}
 }
 @media(max-width:390px){
- .landing .mast-inner{gap:8px}
- .landing .contact-link{display:none}
- .landing .brand svg{display:block}
  .landing .foot .signature svg{width:93px}
  .landing .foot{gap:9px 14px}
- .landing nav.open a{padding-inline:7px}
 }
 @media(forced-colors:active){
+ .landing #language,#kit-project{appearance:auto;background:none;padding:0 6px;border:1px solid ButtonText}
  .options span,.more{border:1px solid ButtonText}
  .options input:checked+span{outline:3px double Highlight}
 }

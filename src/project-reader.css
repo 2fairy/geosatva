@@ -78,7 +78,7 @@ a.opening-image:focus-visible .photo-caption{opacity:1}
 .reader small,.reader figcaption,.bill-head,.reader .note{color:var(--muted)}
 .reader small{display:block}
 .reader .chapter{
- margin-top:var(--section);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+ margin-top:var(--section);display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);
  align-items:start;column-gap:var(--space);row-gap:28px
 }
 .chapter-heading{min-width:0}
@@ -135,21 +135,25 @@ a.opening-image:focus-visible .photo-caption{opacity:1}
 .window-list p.note{padding:0 10px 0 0;margin-top:12px;max-width:56ch}
 .currents .stream{stroke-dasharray:13 11}
 .plan .chapter-heading{align-self:center}
-.sheet-choices{display:grid;grid-template-columns:minmax(0,1fr);margin-top:22px;align-items:center}
+.sheet-choices{display:grid;grid-template-columns:minmax(0,1fr);margin-top:26px;align-items:center;min-width:0;container-type:inline-size}
 .sheet-choices>*{grid-area:1/1}
 .sheet-choices .drawing-mode{
  width:100%;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
- gap:4px;padding:4px;background:var(--surface);border:0;border-radius:15px
+ gap:6px;padding:6px 8px;background:var(--surface);border:0;border-radius:17px
 }
 .sheet-choices.compact .drawing-mode,.sheet-choices:not(.compact) #sheet-index{visibility:hidden}
-.sheet-choices.compact{max-height:52px;align-items:start}
+.sheet-choices.compact{height:52px;align-items:start;overflow:clip}
 #sheet-index{max-width:100%;width:100%;min-height:50px;padding:0 16px;
  font:650 var(--text)/1.3 Manrope,sans-serif;background:var(--quiet);color:var(--ink);border:0;border-radius:13px;cursor:pointer}
 #sheet-index:focus-visible{outline:2px solid var(--moss);outline-offset:3px}
-.reader .technology .drawing-mode button{grid-column:span 2;min-height:44px;padding-inline:5px;border-radius:11px;font-size:var(--small);text-align:center}
+.reader .technology .drawing-mode button{grid-column:span 2;min-height:48px;padding:10px 12px;border-radius:12px;font-size:var(--small);text-align:center;line-height:1.28;white-space:normal;text-wrap:balance}
 .technology .drawing-mode:is(:has(:nth-child(4):last-child),:has(:nth-child(2):last-child)) button,
 .technology .drawing-mode:is(:has(:nth-child(5):last-child),:has(:nth-child(8):last-child)) button:nth-last-child(-n+2),
 .technology .drawing-mode:has(:nth-child(7):last-child) button:nth-last-child(-n+4){grid-column:span 3}
+@container(max-width:365px){
+ .reader .technology .sheet-choices .drawing-mode button{grid-column:span 3}
+ .reader .technology .sheet-choices .drawing-mode button:last-child:nth-child(odd){grid-column:1/-1}
+}
 .sheet-notes{display:grid;grid-template-columns:minmax(0,1fr)}
 .reader .technology .chapter-heading{align-self:start;padding-top:clamp(0px,14vw - 120px,108px)}
 .reader .technology .floor-print{align-self:start}
@@ -166,14 +170,25 @@ a.opening-image:focus-visible .photo-caption{opacity:1}
  content:"";width:.54em;height:.46em;margin-left:.55em;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)
 }
 @media(min-width:991px){
- .reader .technology{grid-template-columns:minmax(0,4.55fr) minmax(0,7.45fr)}
+ .reader .chapter:is(.estimate,.files){grid-template-columns:minmax(0,31fr) minmax(0,69fr);column-gap:clamp(38px,4.5vw,86px)}
 }
 .floor-print{align-self:center;min-width:0}
 html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .budget-total{display:grid;justify-items:start;gap:6px;font-weight:540;margin-top:34px}
 .budget-total .overline{color:var(--muted);font-weight:550}
-#delivered{font-size:var(--title);line-height:1.13;font-weight:590;letter-spacing:-.045em;overflow-wrap:anywhere;max-width:100%}
-.budget-total small b{color:var(--ink);font-weight:660;white-space:nowrap}
+#kit-price{font-size:var(--title);line-height:1.13;font-weight:590;letter-spacing:-.045em;overflow-wrap:anywhere;max-width:100%}
+.reader .budget-total small,.bill-intro small{font-size:var(--small);line-height:1.45;color:var(--muted)}
+.reader .bill-intro,.reader .work-heading{margin:32px 0 16px}
+.reader .bill-intro{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 18px}
+.reader .bill-intro h3,.reader .work-heading{font-size:var(--text);font-weight:730}
+.mount-choice{display:flex;align-items:center;gap:12px;padding:14px 16px;min-height:56px;cursor:pointer;background:var(--surface);border-radius:14px;margin-top:18px;font-size:var(--text)}
+.mount-choice input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--moss);cursor:pointer}
+.mount-choice>span{display:flex;flex:1;align-items:baseline;justify-content:space-between;gap:4px 14px;flex-wrap:wrap}
+.mount-choice strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.mount-choice:has(:checked){background:#f2f1d2}
+.bill-sum.delivered-total{margin-top:24px}
+.delivered-total output{font-size:var(--card);letter-spacing:-.03em}
+.worksheet .bill-sum+.bill-sum{margin-top:10px}
 .worksheet,.file-grid{min-width:0}
 .bill-row{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr) minmax(86px,.94fr) minmax(0,1.05fr);gap:clamp(12px,1.3vw,24px);align-items:center;text-align:right;padding-bottom:24px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
 .bill-row>:first-child{text-align:left}
@@ -193,13 +208,17 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .reader .bill-row a,.reader .file>span{color:#090a08;font-weight:700}
 .reader .cost input{font-size:var(--text);font-weight:620;min-height:50px;border-radius:13px;padding:0 10px}
 .price-example{
- margin:2px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;
- padding:15px 16px;border-radius:15px;background:var(--surface);font-size:var(--small)
+ margin:12px -12px 16px;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;
+ padding:22px 12px;border-radius:15px;background:var(--surface);font-size:var(--text);line-height:1.45
 }
 .price-example strong,.price-example a{display:block;font-weight:650}
-.price-example a{margin-top:2px;color:#0a0a09;text-decoration:underline;text-underline-offset:3px}
-.price-example button{font-weight:680;min-height:46px;padding:10px 15px;border-radius:11px;background:white;color:var(--ink)}
-.price-example button:hover{background:#e8e9db}
+.price-example a{margin-top:6px;color:#0a0a09;text-decoration:underline;text-underline-offset:3px}
+.price-example button{font-weight:680;min-height:50px;padding:12px 18px;border-radius:11px;background:white;color:var(--ink)}
+.price-example button:is(:hover,:focus-visible){background:var(--ink);color:var(--paper)}
+@media(max-width:600px){
+ .price-example button{width:100%;text-align:center}
+ .reader .price-example a{display:flex;align-items:center;min-height:44px}
+}
 .worksheet .note{margin-top:18px;max-width:75ch}
 .reader .cost-groups{margin-top:20px;max-width:39ch}
 .cost-groups .dimension{position:relative;isolation:isolate}
@@ -210,8 +229,8 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .reader .estimate .chapter-heading .note{margin-top:18px}
 .estimate .worksheet-tools{margin-top:12px;max-width:39ch;gap:8px 18px}
 .reader .worksheet-tools button{font-size:var(--small);color:var(--muted)}
-.reader .bill-row[data-material]{padding-block:12px;position:relative;isolation:isolate;scroll-margin-block:110px 16px}
-.bill-row[data-material]::before{
+.reader .bill-row[data-quantity]{padding-block:12px;position:relative;isolation:isolate;scroll-margin-block:110px 16px}
+.bill-row[data-quantity]::before{
  content:"";position:absolute;inset:0 -12px;z-index:-1;border-radius:13px;
  background:#f2f1d2;opacity:0;pointer-events:none
 }
@@ -227,7 +246,7 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .freight-title h3,.freight-title output,.bill-sum{font-size:var(--text);line-height:1.35;letter-spacing:-.02em;font-weight:720}
 .bill-sum{margin-top:22px}
 .bill-sum output,.freight-title output{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.bill-delivered{display:none;margin-top:8px}
+.bill-delivered{display:flex;margin-top:12px}
 .freight-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,.38fr) minmax(66px,.25fr);gap:12px;margin:18px 0 14px}
 .freight[data-route=distance] .freight-fields{grid-template-columns:minmax(0,1fr) minmax(128px,1fr) minmax(66px,.7fr)}
 .freight[data-route=distance] .freight-fields label:first-child,.freight[data-route=pickup] .freight-fields label:first-child{grid-column:1/-1}
@@ -244,19 +263,16 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 .freight-rate a{display:inline-block;margin-left:4px;color:#0a0a09;font-weight:700;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#ababa3}
 #freight-scope{margin-top:8px;max-width:68ch;text-wrap:pretty}
 #freight-error,#missing-price,#bad-price{font-size:var(--small);color:#893614;margin-block:8px}
-@media(min-width:991px) and (min-height:670px){
- .estimate .chapter-heading{position:sticky;top:calc(var(--mast,74px) + 32px)}
-}
-@media(min-width:991px){
- .reader .estimate{grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:clamp(38px,5.2vw,104px)}
+@media(min-width:1180px) and (min-height:1030px){
+ .estimate .chapter-heading{position:sticky;top:92px}
 }
 @media(max-width:990px){
  .bill-delivered{display:flex}
 }
 @media(max-width:990px) and (min-width:721px){
  .reader .estimate .chapter-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--space);align-items:start}
- .reader .estimate .cost-groups{grid-area:1/2/5/3;margin-top:0}
- .estimate .budget-total,.estimate .worksheet-tools,.reader .estimate .chapter-heading .note{grid-column:1}
+ .reader .estimate .cost-groups{grid-area:1/2/7/3;margin-top:0}
+ .estimate .budget-total,.estimate .mount-choice,.estimate .delivered-total,.estimate .worksheet-tools,.reader .estimate .chapter-heading .note{grid-column:1}
  .estimate .budget-total{margin-top:16px}
 }
 @media(max-width:720px),(min-width:991px) and (max-width:1100px){
@@ -270,10 +286,10 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
  .reader .budget-total{margin-top:16px}
  .reader .bill-row .quantity,.reader .bill-row output{font-size:var(--text)}
  .reader .cost input,.freight-fields :is(input,select){font-size:max(var(--text),16px)}
- .reader .bill-row[data-material]{padding-block:16px}
+ .reader .bill-row[data-quantity]{padding-block:20px}
 }
 @media(prefers-reduced-motion:no-preference){
- .bill-row[data-material]::before,.freight,.price-example,.cost-groups .dimension::before{transition:opacity .15s,background-color .15s,width .18s}
+ .bill-row[data-quantity]::before,.freight,.price-example,.cost-groups .dimension::before{transition:opacity .15s,background-color .15s,width .18s}
 }
 .file-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px var(--space)}
 .file-grid h3{margin-bottom:20px;font-size:var(--text);font-weight:640;letter-spacing:-.02em}
@@ -289,6 +305,15 @@ html[lang=ru] .en-plan,html[lang=en] .ru-plan{display:none}
 #module-picker{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;padding-top:18px}
 #panel-code,#panel-page{font:650 var(--text)/1.3 Manrope,sans-serif;min-height:44px}
 #panel-code{min-width:0;max-width:100%;padding:0 12px;border:0;border-radius:13px;background:var(--quiet);color:var(--ink);cursor:pointer}
+/* Keep the OS picker and a clear triangle gutter, including on iOS. */
+@media(forced-colors:none){
+ .reader :is(#panel-code,#sheet-index,.freight-fields select){
+  appearance:none;-webkit-appearance:none;min-height:50px;padding-inline:16px 40px;
+  background-image:var(--triangle);background-size:11px 8px;
+  background-repeat:no-repeat;background-position:right 15px center;
+  font-size:var(--text);text-overflow:ellipsis
+ }
+}
 #panel-code:focus-visible{outline:2px solid var(--moss);outline-offset:3px}
 #panel-page{display:flex;align-items:center;color:var(--accent);white-space:nowrap}
 #panel-page:hover{text-decoration:underline}
@@ -353,7 +378,7 @@ img.unavailable{background:#d9dacf;color:#222}
  .bill-row{grid-template-columns:minmax(0,1.36fr) 1fr 1fr 1fr}
 }
 @media(max-width:790px){
- .reader nav a:not(:first-child){display:none}
+
  .reader .chapter,.reader .structure .chapter-heading,.reader .plan .chapter-heading,.reader .plan .floor-print,.reader .drawing{grid-column:1/-1}
  .reader .structure .chapter-heading,.reader .plan .chapter-heading{display:contents}
  .reader #plan .chapter-heading>*{grid-column:1/-1;margin:0}
@@ -365,7 +390,7 @@ img.unavailable{background:#d9dacf;color:#222}
  .reader .sheet-notes>div{display:flex;flex-direction:column;gap:12px}
  .reader .sheet-notes .figure-facts{order:-1;margin:0}
  .reader .technology :is(h2,.sheet-choices,.sheet-notes,#module-picker,.system-actions){grid-column:1/-1}
- .reader .technology .sheet-choices{order:1;margin:0}
+ .reader .technology .sheet-choices{order:1;margin-block:0 6px}
  .reader .technology .floor-print{order:2;margin:0;width:min(100%,520px);justify-self:center}
  .reader .technology .sheet-notes{order:3}
  .reader .technology .sheet-notes [aria-hidden=true]{display:none}
@@ -378,7 +403,7 @@ img.unavailable{background:#d9dacf;color:#222}
  .reader .spec-view:focus-visible{outline-offset:0}
  .reader .window-list{font-size:var(--small)}
  .reader .structure h2{grid-column:1/-1}
- .reader .chapter{row-gap:18px}
+ .reader .chapter{row-gap:24px}
  .reader-footer [data-privacy]{order:3}
  .reader-footer{gap:10px 21px}
 
@@ -389,29 +414,28 @@ img.unavailable{background:#d9dacf;color:#222}
  .reader-footer{padding-bottom:40px}
 }
 @media(max-width:600px){
- .reader .tool-group{column-gap:16px}
+ .reader .tool-group{gap:8px 22px}
  .reader .tool-group a{font-size:var(--small)}
  .reader #open-design{min-height:54px}
  .reader .all-files{display:none}
- .reader .chapter{row-gap:18px}
- .reader .brand svg{width:96px}
+ .reader .chapter{row-gap:24px}
+
  .reader .file-grid{grid-template-columns:minmax(0,1fr);row-gap:26px}
  .reader .file-grid h3{margin-bottom:14px}
  .reader .file{padding:15px 16px;min-height:74px}
 
  .reader .file small{font-size:var(--small)}
 
- .reader .drawing-mode{gap:1px}
- .reader .drawing-mode button{padding-inline:14px}
+ .reader .sheet-choices .drawing-mode{gap:8px;padding:8px}
  .reader .bill-row{grid-template-columns:minmax(0,.88fr) minmax(88px,1fr) minmax(0,1.1fr);row-gap:12px;font-size:var(--small)}
  .reader .cost input{padding:0 7px}
  .reader .window-list a{font-size:var(--small)}
  .reader .window-links{gap:0 16px}
- .reader .dimension{padding-block:7px;min-height:44px}
+ .reader .dimension{padding-block:12px;min-height:52px}
    .reader .window-list>div{max-height:min(52dvh,470px)}
- .reader .bill-row>:first-child{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+ .reader .bill-row>:first-child{grid-column:1/-1;display:grid;gap:6px}
  .reader .bill-row label{min-width:36%}
- .reader .bill-row small{text-align:right;line-height:1.5;margin:0}
+ .reader .bill-row small{text-align:left;line-height:1.5;margin:0}
  .reader .bill-row .quantity{text-align:left}
  .reader .bill-head>:first-child{display:none}
  .reader .bill-head{font-size:var(--small);padding:4px 0 20px}
@@ -424,14 +448,14 @@ img.unavailable{background:#d9dacf;color:#222}
  .reader-footer .next-project{flex-direction:column;gap:5px;align-items:flex-end}
  .reader-footer a:first-of-type{flex-shrink:0;justify-content:flex-start}
  .reader-footer [data-privacy]{width:100%}
- .reader .technology .drawing-mode button{padding-inline:2px}
- .tool-group{row-gap:0}
+ .reader .technology .drawing-mode button{padding:10px 12px;min-height:50px}
+ .reader .tool-group a,.reader .text-action,.reader .worksheet-tools>*{min-height:48px}
  .window-list tr>*{padding-inline:3px}
- .reader .mast-inner{gap:12px}
+
 }
 @media(max-width:420px){
- .reader .brand svg{width:82px}
- .reader .mast-inner{gap:6px}
+
+
  .reader nav a,.reader .file-nav{font-size:var(--small)}
  .reader .bill-row>:first-child{align-items:start}
 
@@ -439,9 +463,9 @@ img.unavailable{background:#d9dacf;color:#222}
  .window-list svg{margin-inline:2px 6px;width:19px;height:20px}
 }
 @media(max-width:379px){
- .reader .brand svg{display:none}
- .reader .mast-inner{gap:10px}
+
+
 
  .reader .file{align-items:start;flex-direction:column}
- .reader .drawing-mode button{padding-inline:11px}
+
 }

@@ -38,7 +38,7 @@
           <use class="wordmark-latin" href="./assets/geosatva.svg#wordmark-latin"/>
         </svg>
       </a>
-      <button type="button" id="sections-toggle" aria-controls="sections" aria-expanded="false"><span data-en="Menu" data-es="Menú">Меню</span></button>
+      <button type="button" id="sections-toggle" aria-label="Меню" data-label="Menu" data-label-es="Menú" aria-controls="sections" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18"/><path d="M3 16h18"/></svg></button>
       <nav id="sections" aria-label="Разделы" data-label="Sections" data-label-es="Secciones">
         <a href="#houses" data-en="Homes" data-es="Casas">Дома</a>
         <a href="#interiors" data-en="Interiors" data-es="Interiores">Интерьеры</a>
@@ -149,11 +149,10 @@
             </div>
           </fieldset>
           <fieldset>
-            <legend data-en="Diameter" data-es="Diámetro">Диаметр</legend>
+            <legend data-en="Assembly" data-es="Montaje">Сборка</legend>
             <div class="options">
-              <label><input type="radio" name="diameter" value="4"><span data-en="4 m" data-es="4 m">4 м</span></label>
-              <label><input type="radio" name="diameter" value="6" checked><span data-en="6 m" data-es="6 m">6 м</span></label>
-              <label><input type="radio" name="diameter" value="9"><span data-en="9 m" data-es="9 m">9 м</span></label>
+              <label><input type="radio" name="build" value="team" checked><span data-en="GeoSatva" data-es="GeoSatva">Геосатва</span></label>
+              <label><input type="radio" name="build" value="kit"><span data-en="Self-build" data-es="Por tu cuenta">Своими силами</span></label>
             </div>
           </fieldset>
           <fieldset>
@@ -164,12 +163,17 @@
             </div>
           </fieldset>
           <fieldset>
-            <legend data-en="Assembly" data-es="Montaje">Сборка</legend>
+            <legend data-en="Diameter" data-es="Diámetro">Диаметр</legend>
             <div class="options">
-              <label><input type="radio" name="build" value="team" checked><span data-en="GeoSatva" data-es="GeoSatva">Геосатва</span></label>
-              <label><input type="radio" name="build" value="kit"><span data-en="Self-build" data-es="Por tu cuenta">Своими силами</span></label>
+              <label><input type="radio" name="diameter" value="4"><span data-en="4 m" data-es="4 m">4 м</span></label>
+              <label><input type="radio" name="diameter" value="6" checked><span data-en="6 m" data-es="6 m">6 м</span></label>
+              <label><input type="radio" name="diameter" value="9"><span data-en="9 m" data-es="9 m">9 м</span></label>
             </div>
           </fieldset>
+          <label class="kit-project" hidden>
+            <span data-en="Project" data-es="Proyecto">Проект</span>
+            <select id="kit-project"></select>
+          </label>
         </form>
         <div class="offer-price" aria-live="polite" aria-atomic="true">
           <h3 id="cost-label"></h3>
@@ -178,7 +182,7 @@
         </div>
         <div class="offer-actions">
           <a href="#contact" class="primary request-choice" data-en="Discuss project" data-es="Consultar proyecto">Обсудить проект</a>
-          <a id="example-cost" href="./projects/glade/#materials" hidden>Материалы и доставка · HD6</a>
+          <a id="example-cost" href="./projects/glade/#materials" hidden>Смета и доставка · HD6</a>
           <a href="#economics" class="apply-cost" data-en="Use in rental estimate" data-es="Calcular alquiler">В расчёт аренды</a>
           <button type="button" class="method-trigger" aria-haspopup="dialog" aria-controls="cost-method"><span data-en="How it works" data-es="Cómo se calcula">Как считаем</span></button>
         </div>
@@ -187,9 +191,15 @@
             <h2 id="cost-method-title"><span data-en="How we estimate the cost" data-es="Cómo estimamos el precio">Из чего складывается цена</span></h2>
             <button type="button" class="close-method" aria-label="Закрыть" data-label="Close" data-label-es="Cerrar" autofocus><svg aria-hidden="true"><use href="#plus"/></svg></button>
           </div>
+          <div class="ready-method">
           <p><span data-en="The reference is a Hexa 6 at ₽3.5 million with assembly, a basic kitchen and a bathroom. Choose a diameter to compare budgets." data-es="La referencia es una Hexa 6 de 3,5 millones de ₽ con montaje, cocina sencilla y baño. Elige un diámetro para comparar.">За основу взяли «Гексу 6» за 3,5 млн ₽ с монтажом, простой кухней и санузлом. Выберите диаметр, чтобы сравнить бюджеты.</span></p>
           <div class="cost-scale"></div>
           <p><span data-en="We assume 20–35% of costs stay fixed. The rest scales with floor area. For other shapes this is a size comparison." data-es="Suponemos que el 20–35 % del coste es fijo y el resto varía con la superficie. Para otras formas es una referencia por tamaño.">В этой оценке 20–35% расходов остаются постоянными, остальные меняются вместе с площадью основания. Для других форм это ориентир по размеру.</span></p>
+          </div>
+          <div class="kit-method" hidden>
+            <p data-en="For each project we count frame pieces, panels and windows. We use measured areas for cutting and allow time for fitting, inspection, labelling and packing." data-es="Contamos las piezas, los paneles y las ventanas de cada proyecto. Calculamos el corte por superficie y añadimos el ajuste, la revisión, el etiquetado y el embalaje.">Берём из проекта число деталей, панелей и окон, а также площадь раскроя. Добавляем время на подгонку, сборку узлов, проверку, маркировку и упаковку.</p>
+            <p data-en="We allow ₽1,500 per person-hour. Assembly covers joining the dome on a prepared base. Adjust rates and delivery on the project page." data-es="Estimamos 1500 ₽ por hora de trabajo por persona. El montaje requiere una base preparada. Puedes ajustar las tarifas y el transporte en el proyecto.">Закладываем 1 500 ₽ за час работы одного человека. Монтаж включает сборку купола на готовом основании. В смете проекта можно изменить ставки и выбрать доставку.</p>
+          </div>
           <p><span data-en="Foundations, delivery, deck, utilities, built-ins and pools are separate. Check the project sheet for the exact dimensions." data-es="Cimientos, transporte, terraza, conexiones, muebles a medida y piscina se calculan aparte. Las medidas reales figuran en la ficha del proyecto.">Отдельно считаем фундамент, доставку, террасу, подключение к сетям, встроенную мебель и бассейн. Размеры конкретного дома указаны в его паспорте.</span></p>
         </dialog>
       </div>
@@ -255,19 +265,19 @@
       </section>
       <div class="answers">
         <details>
-          <summary><span data-en="What comes with the kit?" data-es="¿Qué incluye el kit?">Что входит в домокомплект?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p><span data-en="Start with the frame, panels and windows. Insulation, finishes, plumbing and furniture are priced separately so you can choose which work to do yourself." data-es="Elige la estructura, los paneles y las ventanas. Separamos el aislamiento, los acabados, la fontanería y los muebles para que decidas qué hacer por tu cuenta.">Сначала выбираем каркас, панели и окна. В смете отдельно показываем утепление, отделку, сантехнику и мебель. Так видно, что можно взять на себя.</span></p>
+          <summary><span data-en="What comes with the kit?" data-es="¿Qué incluye el kit?">Что входит в домокомплект?</span></summary>
+          <p><span data-en="We prepare the frame, assemble the panels, fit the windows and pack the numbered units. For lightweight structures, we prepare the ribs and cover. We quote insulation, doors, the base, delivery and on-site assembly separately." data-es="Preparamos la estructura, montamos los paneles y las ventanas y embalamos las piezas numeradas. Para las cúpulas ligeras preparamos los arcos y la cubierta. El aislamiento, las puertas, la base, el transporte y el montaje en obra van aparte.">Подготавливаем каркас, собираем панели, ставим окна и упаковываем пронумерованные узлы. Для лёгких куполов готовим рёбра и покрытие. Утепление, двери, основание, доставку и монтаж на участке считаем отдельно.</span></p>
         </details>
         <details>
-          <summary><span data-en="What do you need to know about the site?" data-es="¿Qué datos del terreno hacen falta?">Что нужно знать об участке?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <summary><span data-en="What do you need to know about the site?" data-es="¿Qué datos del terreno hacen falta?">Что нужно знать об участке?</span></summary>
           <p><span data-en="A map pin and photos of the access road are a good start. Before work starts, we check the soil, slope, truck access and utility connections." data-es="Para empezar basta con la ubicación y fotos del acceso. Antes de construir se revisan el suelo, el desnivel, el acceso para camiones y las conexiones de agua, saneamiento y electricidad.">Для первой оценки хватит места на карте и фотографий подъезда. До стройки проверяем грунт, перепад высот, доступ для грузовика и точки подключения воды, канализации и электричества.</span></p>
         </details>
         <details>
-          <summary><span data-en="How do I get a price and a timeline?" data-es="¿Cómo consigo un presupuesto y los plazos?">Как узнать цену и сроки?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <summary><span data-en="How do I get a price and a timeline?" data-es="¿Cómo consigo un presupuesto y los plazos?">Как узнать цену и сроки?</span></summary>
           <p><span data-en="Send a link to the house and tell us who will use it. We’ll confirm dimensions, finishes and scope, then list fabrication, delivery and assembly separately." data-es="Envíanos un enlace a la casa y cuéntanos quién va a usarla. Concretaremos dimensiones, acabados y trabajos, con fabricación, transporte y montaje por separado.">Пришлите ссылку на дом и расскажите, кто будет в нём жить. Уточним размеры, отделку и состав работ. В смете разделим изготовление, доставку и сборку на участке.</span></p>
         </details>
         <details>
-          <summary><span data-en="Are these construction drawings?" data-es="¿Puedo construir con estos planos?">Можно ли строить по этим чертежам?</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <summary><span data-en="Are these construction drawings?" data-es="¿Puedo construir con estos planos?">Можно ли строить по этим чертежам?</span></summary>
           <p><span data-en="Use the PDFs to compare dimensions, layouts and parts. You’ll need construction drawings and an engineer’s review of the foundations, connections, snow and wind loads. Pools also need a support and ventilation design." data-es="Los PDF sirven para comparar medidas, distribución y piezas. La obra requiere planos de ejecución y revisión de cimentación, uniones y cargas de nieve y viento. Las piscinas también necesitan un proyecto de apoyo y ventilación.">В PDF можно сверить размеры, планировку и количество деталей. Для стройки нужен рабочий проект. Инженер проверит основание, соединения, нагрузки от снега и ветра. Для бассейна отдельно рассчитывают опору под чашу и вентиляцию.</span></p>
         </details>
       </div>

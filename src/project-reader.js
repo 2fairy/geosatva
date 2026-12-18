@@ -2,7 +2,8 @@ import {mountSiteDialogs,connectDialog} from './site-dialogs.js';
 import {mountInspection} from './project-inspection.js';
 import {draftKey} from './project-intent.js';
 import {routes,delivery,transportTotal,trucks,minimumTrips} from './project-shipping.js';
-import {amounts,readRate,checked,ruUnit,costGroups} from './project-budget.js';
+import {readRate,checked,ruUnit,costGroups} from './project-budget.js';
+import {quote} from './project-kit.js';
 
 const one=(selector,root=document)=>root.querySelector(selector);
 const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
@@ -171,8 +172,12 @@ if(picker){
   if(part)selectPanel(code.value===part?'':part);
  });
 }
-const rows=all('[data-material]').map(el=>({
- key:el.dataset.material,quantity:Number(el.dataset.quantity),rate:readRate(el.dataset.rate),
+const installation=one('#include-install');
+const requested=()=>new URL(location.href).searchParams.get('mount')==='1';
+installation.checked=requested();
+installation.parentElement.hidden=false;
+const rows=all('[data-material],[data-work]').map(el=>({
+ key:el.dataset.material??el.dataset.work,section:el.hasAttribute('data-work')?el.dataset.part:null,quantity:Number(el.dataset.quantity),rate:readRate(el.dataset.rate),
  input:one('input',el),value:one('output',el),name:one('label',el),source:one('a',el)?.href,
  unit:el.dataset.unit,example:one('[data-original-price]',el),choice:one('[data-chosen-price]',el)
 }));
@@ -190,7 +195,7 @@ if(alternate){
 }
 function priceSource(row,price){
  if(price===null)return '';
- if(price===row.rate)return row.source??'';
+ if(price===row.rate)return row.section?row.example.textContent:row.source??'';
  if(price===row.alternative?.rate)return row.alternative.source;
  return tr('Ваша цена','Custom price');
 }
@@ -280,9 +285,14 @@ function freightCsv(freight){
 function showSummary(result,freight){
  const grand=transportTotal(result,freight);
  const pickup=freight.route==='pickup';
- for(const title of all('[data-total-title]'))title.textContent=pickup?tr('При самовывозе','With pickup'):tr('Ориентир с доставкой','Estimate with delivery');
+ for(const title of all('[data-total-title]'))title.textContent=pickup?tr('Итого при самовывозе','Total with pickup'):tr('Итого с доставкой','Total with delivery');
+ one('#kit-price').textContent=money(result.kit);
+ one('#mount-extra').textContent=(result.installation==null?'':'+')+money(result.installation);
+ one('#shop-total').textContent=money(result.workshop);
+ one('#mount-total').textContent=money(result.installation);
+ one('#freight-total').textContent=money(freight.subtotal);
  for(const el of all('#delivered,#grand-total'))el.textContent=money(grand);
- total.textContent=money(result.missing?null:result.subtotal);
+ total.textContent=money(result.materials);
  const sums=costGroups(rows,result.lines).concat({key:'freight',sum:freight.subtotal});
  for(const {key,sum} of sums){
   const button=groupButtons.get(key);
@@ -293,21 +303,22 @@ function showSummary(result,freight){
 }
 
 function updateBill(){
- const prices={};
+ const prices={},mount=installation.checked;
+ for(const el of all('[data-section="installation"],[data-part="installation"],[data-inspect="installation"]'))el.hidden=!mount;
  let bad=false;
  for(const row of rows){
   const n=readRate(row.input.value);
   const invalid=Number.isNaN(n);
   row.input.setAttribute('aria-invalid',String(invalid));
-  if(invalid)bad=true;
+  if(invalid&&(row.section!=='installation'||mount))bad=true;
   prices[row.key]=n;
   explainPrice(row,n);
  }
  const {result:freight,changed}=editDelivery();
  reset.hidden=!changed&&rows.every(row=>prices[row.key]===row.rate);
- const result=amounts(rows,prices);
+ const result=quote(rows,prices,mount);
  for(const [i,row] of rows.entries())row.value.textContent=money(result.lines[i]);
- one('#included b').textContent=(rows.length-result.missing)+' / '+rows.length;
+ one('#included b').textContent=(result.selected.length-result.missing)+' / '+result.selected.length;
  one('#bad-price').hidden=!bad;
  one('#missing-price').hidden=bad||!result.missing;
  const grand=showSummary(result,freight);
@@ -316,10 +327,14 @@ function updateBill(){
  // Locale-aware CSV with sources and the same rounding as the displayed bill.
  const csv=[
   ['GeoSatva',one('#project-title').textContent,checked],
-  [tr('Позиция','Material'),tr('Количество','Quantity'),tr('Единица','Unit'),tr('Цена, ₽','Rate, ₽'),tr('Сумма, ₽','Cost, ₽'),tr('Источник примера','Example source')],
-  ...rows.map((row,i)=>[row.name.textContent,decimal(row.quantity),tr(ruUnit(row.unit),row.unit),
-   decimal(prices[row.key]),decimal(result.lines[i]),priceSource(row,prices[row.key])]),
-  [tr('Материалы без доставки','Materials before delivery'),'','','',decimal(result.subtotal)],
+  [tr('Предварительная смета','Preliminary estimate'),mount?tr('С монтажом купола','With dome assembly'):tr('Самостоятельная сборка','Self-build')],
+  [tr('Позиция','Item'),tr('Количество','Quantity'),tr('Единица','Unit'),tr('Цена, ₽','Rate, ₽'),tr('Сумма, ₽','Cost, ₽'),tr('Источник примера','Example source')],
+  ...rows.flatMap((row,i)=>result.selected.includes(row)?[[row.name.textContent,decimal(row.quantity),tr(ruUnit(row.unit),row.unit),
+   decimal(prices[row.key]),decimal(result.lines[i]),priceSource(row,prices[row.key])]]:[]),
+  [tr('Все материалы','All materials'),'','','',decimal(result.materials)],
+  [tr('Работа в мастерской','Workshop labour'),'','','',decimal(result.workshop)],
+  [tr('Из них домокомплект','Of which, self-build kit'),'','','',decimal(result.kit)],
+  ...(mount?[[tr('Монтаж купола','Dome assembly'),'','','',decimal(result.installation)]]:[]),
   ...freightCsv(freight),
   [tr('Итого','Total'),'','','',decimal(grand)],
   [one('.worksheet .note').textContent.trim().replace(/\s+/g,' ')]
@@ -328,6 +343,14 @@ function updateBill(){
  sheet.download='GeoSatva-'+info.key+'-materials.csv';
  sheet.href='data:text/csv;charset=utf-8,'+encodeURIComponent('\ufeff'+content);
 }
+installation.onchange=()=>{
+ const url=new URL(location.href);
+ if(installation.checked)url.searchParams.set('mount','1');
+ else url.searchParams.delete('mount');
+ history.replaceState(history.state,'',url);
+ updateBill();
+};
+window.addEventListener('popstate',()=>{installation.checked=requested();updateBill()});
 for(const {input} of rows)input.oninput=updateBill;
 for(const field of Object.values(fields)){
  field.oninput=()=>{
@@ -343,7 +366,7 @@ for(const field of Object.values(fields)){
 }
 let recommended=Number(defaults.trips);
 reset.onclick=()=>{
- const edited=rows.find(row=>readRate(row.input.value)!==row.rate);
+ const edited=rows.find(row=>(installation.checked||row.section!=='installation')&&readRate(row.input.value)!==row.rate);
  for(const row of rows)row.input.value=decimal(row.rate);
  for(const [key,field] of Object.entries(fields))field.value=defaults[key];
  recommended=Number(defaults.trips);

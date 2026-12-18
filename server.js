@@ -12,6 +12,27 @@ const roomPage=/^\/projects\/([a-z0-9-]+)\/([a-z0-9-]+)\.html$/;
 const projectFile=/^\/projects\/files\/([a-z0-9-]+)\/(?:(?:shell|section(?:-empty)?)\.svg|frame\.(?:skp|pdf)|(?:interior|systems|windows)\.pdf|brief-[a-z0-9-]+\.pdf|project\.json|geosatva-[a-z0-9-]+\.glb)$/;
 const jobs=new Map();
 let queue=Promise.resolve();
+async function kitPrices(){
+ const location=path.join(root,'projects','kit-prices.json');
+ try{return await fs.readFile(location)}catch(e){if(e.code!=='ENOENT')throw e}
+ // A fresh checkout can serve the same small catalogue without building GLBs.
+ if(!jobs.has('kit-prices')){
+  const job=queue.then(async()=>{
+   const {houseStories}=await import('./src/house-stories.js');
+   const {projectSource}=await import('./scripts/project-source.mjs');
+   const {kitExample}=await import('./src/project-kit.js');
+   const data={};
+   for(const {id,items} of houseStories){
+    const source=await projectSource(items[0]);
+    try{data[id]=kitExample(source.stats)}finally{source.dispose()}
+   }
+   return JSON.stringify(data);
+  });
+  jobs.set('kit-prices',job);
+  queue=job.then(()=>{},()=>jobs.delete('kit-prices'));
+ }
+ return jobs.get('kit-prices');
+}
 async function projectAsset(name,page,file){
  const location=path.join(root,name);
  try{return await fs.readFile(location)}catch(e){if(e.code!=='ENOENT')throw e}
@@ -34,6 +55,10 @@ http.createServer(async(req,res)=>{
   try {
     let name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     if(name==='/')name='/index.html';
+    if(name==='/projects/kit-prices.json'){
+     const data=await kitPrices();
+     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-cache'});res.end(data);return;
+    }
     if(/^\/projects\/[a-z0-9-]+$/.test(name)){
      res.writeHead(308,{Location:name+'/'});res.end();return;
     }

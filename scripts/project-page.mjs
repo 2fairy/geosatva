@@ -3,7 +3,8 @@
 import {interiors,exampleLink,fitLink} from '../src/showcase.js';
 import {houseStories,rooms,storyKey,storyPath,storyHome,currentPhotoOrder,roomPath,houseCover,separateCover} from '../src/house-stories.js';
 import {defaultTrip,delivery,minimumTrips,pricedLoad,routes,transportTotal,trucks} from '../src/project-shipping.js';
-import {bill,amounts,checked,ruUnit,costGroups} from '../src/project-budget.js';
+import {bill,checked,ruUnit,costGroups} from '../src/project-budget.js';
+import {workRows,quote} from '../src/project-kit.js';
 import {projectKey} from './project-models.mjs';
 import {technologySvg} from './project-systems.mjs';
 import {airDrawing} from './project-section.mjs';
@@ -237,23 +238,27 @@ function freightBox(choices,freight,kg){
 }
 
 function budget(s){
- const rows=bill(s),estimate=amounts(rows),tent=s.cover!=='panels';
+ const materials=bill(s),rows=[...materials,...workRows(s)],estimate=quote(rows),tent=s.cover!=='panels';
  const groups=costGroups(rows,estimate.lines);
- const kg=pricedLoad(s,rows),choices=defaultTrip(s.cover);
+ const kg=pricedLoad(s,materials),choices=defaultTrip(s.cover);
  choices.trips=minimumTrips(kg,choices.tonnes);
  const freight=delivery({...choices,kg}),total=transportTotal(estimate,freight);
  const summary=groups.concat({key:'freight',sum:freight.subtotal,ru:'Доставка',en:'Delivery'}).map(({key,sum,ru,en})=>
-  readout([ru,en],roubles(sum),`data-inspect="${key}" aria-controls="worksheet"`)).join('');
- const rates=rows.map(({key,ru,en,quantity,rate,spec,specEn,link,unit,alternative},i)=>{
+  readout([ru,en],roubles(sum),`data-inspect="${key}" aria-controls="worksheet"${key==='installation'?' hidden':''}`)).join('');
+ const rates=rows.map(({key,ru,en,quantity,rate,spec,specEn,link,unit,alternative,section},i)=>{
   const label=t(spec,specEn),unitRu=ruUnit(unit),group=groups.find(g=>g.items.includes(i));
   const compare=alternative?`<div class="price-example" data-part="${group.key}">
    <div><strong data-compare-title>${t(alternative.ru,alternative.en)}</strong>
    <a data-comparison-link href="${escape(alternative.link)}" target="_blank" rel="noopener noreferrer">${t('Другой поставщик','Other supplier')}</a></div>
    <button type="button" data-compare="${key}" data-example-rate="${alternative.rate}" hidden>${t('Применить ','Apply ')}<span data-compare-amount>${roubles(alternative.rate)}</span>/${t('м²','m²')}</button>
   </div>`:'';
-  return `<div class="bill-row" data-quantity="${quantity}" data-material="${key}" data-unit="${unit}" data-rate="${rate}" data-part="${group.key}">
+  const data=section?`data-work="${key}"`:`data-material="${key}"`;
+  const source=link?`<a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${label}</a>`:label;
+  const title=section&&rows[i-1]?.section!==section?
+   `<h3 class="work-heading" data-section="${section}"${section==='installation'?' hidden':''}>${t(group.ru,group.en)}</h3>`:'';
+  return `${title}<div class="bill-row" data-quantity="${quantity}" ${data} data-unit="${unit}" data-rate="${rate}" data-part="${group.key}"${section==='installation'?' hidden':''}>
     <div><label for="price-${key}">${t(ru,en)}</label><small>
-     <span data-original-price><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${label}</a></span>
+     <span data-original-price>${source}</span>
      <span data-chosen-price hidden></span>
     </small></div>
     <div class="quantity">${t(String(quantity).replace('.',',')+' '+unitRu,quantity+' '+unit)}</div>
@@ -261,19 +266,25 @@ function budget(s){
     <output for="price-${key}">${roubles(estimate.lines[i])}</output>
    </div>${compare}`;
  }).join('');
- const limits=tent?t('Трубы и молния подобраны по аналогам. Без запаса на швы, опор и сборки.','Reference tubes and zipper. Excludes seam allowances, supports and assembly.'):
-  t('Цены на близкие по размеру материалы. Окна считаем вместе с рамами, листы и упаковки округляем вверх по площади. Размер свай взят для сравнения цен. Грунт и нагрузки требуют отдельной проверки.','Prices for comparable products. Window areas include frames. Sheet and pack counts round up by area. Pile size is a pricing example. Site conditions and loads need a separate check.');
- const exclusions=tent?'':t('Без запаса на раскрой, утепления стен, двери, крепежа, инженерии, мебели и работ.','Excludes cutting waste, wall insulation, door, fixings, utilities, furniture and labour.');
+ const limits=tent?t('Трубы и молния подобраны по аналогам. Запас на швы и опоры считаются отдельно.','Reference tubes and zipper. Seam allowances and supports are extra.'):
+  t('Окна учтены с рамами. Число листов и упаковок округлено вверх по площади. Размер свай для сравнения, грунт и нагрузки нужно проверить.','Windows include frames. Sheet and pack counts round up by area. Pile size is indicative, subject to ground and load checks.');
+ const exclusions=tent?'':t('Отдельно считаем запас на раскрой, утепление стен, двери, крепёж, работы по основанию и террасе, коммуникации и интерьер.','Cutting waste, wall insulation, doors, fixings, base and deck labour, utilities and interiors are extra.');
  return `<section class="page chapter estimate" id="materials">
   <div class="chapter-heading">
-    <h2>${t('Материалы','Materials')}</h2>
+    <h2>${t('Стоимость','Cost')}</h2>
     <div class="budget-total">
-      <span class="overline" data-total-title>${t('Ориентир с доставкой','Estimate with delivery')}</span>
-      <output id="delivered" aria-live="polite">${roubles(total)}</output>
-      <small id="included">${t('Учтено позиций','Items priced')} <b>${rows.length-estimate.missing} / ${rows.length}</b></small>
+      <span class="overline">${t('Домокомплект · ориентир','Self-build kit · estimate')}</span>
+      <output id="kit-price" aria-live="polite">${roubles(estimate.kit)}</output>
+      <small>${tent?t('Каркас, покрытие и подготовка к сборке','Frame, cover and preparation'):
+        t('Каркас, панели, окна и работа в мастерской','Frame, panels, windows and workshop labour')}</small>
     </div>
+    <label class="mount-choice" hidden>
+      <input type="checkbox" id="include-install">
+      <span>${t('Добавить монтаж','Add assembly')} <strong id="mount-extra">+${roubles(estimate.installation)}</strong></span>
+    </label>
     <div class="cost-groups">${summary}</div>
-    <p class="note">${t('Нажмите на сумму, чтобы увидеть состав. Цены и маршрут можно менять.','Choose a subtotal to highlight its items. Edit any price or change the route.')}</p>
+    <div class="bill-sum delivered-total"><span data-total-title>${t('Итого с доставкой','Total with delivery')}</span><output id="delivered" aria-live="polite">${roubles(total)}</output></div>
+    <p class="note">${tent?t('Стоимость предварительная.','Preliminary estimate.'):t('В итог включены материалы для основания, пола и террасы. Монтаж купола рассчитан для готового основания.','Total includes base, floor and deck materials. Assembly assumes a prepared base.')} ${t('Цены можно изменить.','Rates are editable.')}</p>
     <div class="worksheet-tools">
      <a id="sheet" hidden>${t('Скачать расчёт CSV','Download CSV')}</a>
      <button type="button" id="reset-rates" hidden>${t('Сбросить','Reset')}</button>
@@ -281,13 +292,20 @@ function budget(s){
   </div>
   <div class="worksheet" id="worksheet">
     ${freightBox(choices,freight,kg)}
-    <div class="bill-row bill-head" aria-hidden="true">${t('Материал и источник цены','Material and price source')}${t('Количество','Quantity')}${t('Цена за ед., ₽','Rate, ₽')}${t('Сумма','Cost')}</div>
+    <div class="bill-intro">
+     <h3>${t('Материалы','Materials')}</h3>
+     <small id="included">${t('Учтено позиций','Items priced')} <b>${estimate.selected.length-estimate.missing} / ${estimate.selected.length}</b></small>
+    </div>
+    <div class="bill-row bill-head" aria-hidden="true">${t('Позиция','Item')}${t('Количество','Quantity')}${t('Цена за ед., ₽','Rate, ₽')}${t('Сумма','Cost')}</div>
     ${rates}
     <p id="bad-price" role="alert" hidden>${t('Укажите цену от 0 до 999 999 999 ₽ с точностью до копейки.','Enter a price of 0 to 999,999,999 ₽ with up to two decimals.')}</p>
     <p id="missing-price" role="alert" hidden>${t('Заполните пустые цены. Чтобы исключить позицию, укажите 0.','Enter the missing prices. Use 0 to exclude an item.')}</p>
-    <div class="bill-sum">${t('Материалы без доставки','Materials before delivery')}<output id="subtotal">${roubles(estimate.subtotal)}</output></div>
-    <div class="bill-sum bill-delivered"><span data-total-title>${t('Ориентир с доставкой','Estimate with delivery')}</span><output id="grand-total">${roubles(total)}</output></div>
-    <p class="note">${t('Цены проверены','Prices checked')} ${checked}. ${limits} ${exclusions}
+    <div class="bill-sum">${t('Все материалы','All materials')}<output id="subtotal">${roubles(estimate.materials)}</output></div>
+    <div class="bill-sum">${t('Работа в мастерской','Workshop labour')}<output id="shop-total">${roubles(estimate.workshop)}</output></div>
+    <div class="bill-sum" data-section="installation" hidden>${t('Монтаж купола','Dome assembly')}<output id="mount-total">${roubles(estimate.installation)}</output></div>
+    <div class="bill-sum">${t('Доставка','Delivery')}<output id="freight-total">${roubles(freight.subtotal)}</output></div>
+    <div class="bill-sum bill-delivered"><span data-total-title>${t('Итого с доставкой','Total with delivery')}</span><output id="grand-total">${roubles(total)}</output></div>
+    <p class="note">${t('Предварительная смета. Расценки на работы зависят от трудоёмкости. За основу взяли 1 500 ₽ за час работы одного человека. Цены материалов проверили','Preliminary estimate. Labour rates are based on estimated time at ₽1,500 per person-hour. Material prices checked on')} ${checked}. ${limits} ${exclusions}
      ${s.waterArea?t('Пол учтён до выреза чаши. Бассейн и усиление основания рассчитываются отдельно.','The floor is measured before the pool opening. Basin and foundation reinforcements are separate.') :''}
      ${s.missingBodies?t('Есть элементы без расчётного объёма.','Some elements have no measured volume.'):''}</p>
   </div>
@@ -359,11 +377,14 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
 </head>
 <body class="reader" data-path="../${path}" data-key="${key}" data-id="${item.id}" data-cover="${item.cover??''}" data-pair="${item.pair?'1':'0'}">
  <header class="mast"><div class="page mast-inner">${brand}
-  <nav aria-label="Разделы проекта" data-label="Project sections">
+  <button type="button" id="sections-toggle" aria-label="Меню" data-label="Menu" data-label-es="Menú" aria-controls="sections" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18"/><path d="M3 16h18"/></svg></button>
+  <nav id="sections" aria-label="Разделы проекта" data-label="Project sections">
    <a href="../../#${from}">${t('Каталог','Catalogue')}</a>
    ${hasPlan?`<a href="#plan">${t(...planTitle)}</a>`:''}
    <a href="#systems">${t('Схемы','Diagrams')}</a>
-   <a href="#materials">${t('Материалы','Materials')}</a>
+   <a href="#materials">${t('Стоимость','Cost')}</a>
+   <a class="mobile-route" href="#files">${t('Скачать файлы','Downloads')}</a>
+   <a class="mobile-route" href="#contact">${t('Обсудить сборку','Discuss assembly')}</a>
   </nav>
   <a class="file-nav" href="#files">${t('Скачать','Downloads')}</a>
   <button id="language" type="button" lang="en" aria-label="English">EN</button>

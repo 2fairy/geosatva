@@ -176,11 +176,13 @@ const groups=[
  ['base','Основание и пол','Base and floor',['pile','joists','floor','insulation','screed']],
  ['deck','Настил террасы','Deck boards',['deck']],
  ['ribs','Каркас и вход','Frame and entrance',['rods','portal']],
- ['cover','Покрытие и молния','Cover and zipper',['canvas','film','hardware','sliders']]
+ ['cover','Покрытие и молния','Cover and zipper',['canvas','film','hardware','sliders']],
+ ['workshop','Работа в мастерской','Workshop labour',[]],
+ ['installation','Монтаж купола','Dome assembly',[]]
 ];
 export function costGroups(rows,lines){
  return groups.flatMap(([key,ru,en,keys])=>{
-  const items=rows.flatMap((r,i)=>keys.includes(r.key)?[i]:[]);
+  const items=rows.flatMap((r,i)=>keys.includes(r.key)||r.section===key?[i]:[]);
   if(!items.length)return [];
   const sum=items.some(i=>lines[i]==null)?null:items.reduce((v,i)=>v+lines[i],0);
   return [{key,ru,en,items,sum}];

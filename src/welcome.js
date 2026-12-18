@@ -38,22 +38,6 @@ function ownProject(){
   tr('Открыть редактор','Open editor','Abrir editor');
 }
 
-const menu=one('#sections-toggle'),sections=one('#sections');
-function showMenu(open){
- menu.setAttribute('aria-expanded',String(open));
- sections.classList.toggle('open',open);
-}
-menu.onclick=()=>showMenu(!sections.classList.contains('open'));
-sections.onclick=()=>showMenu(false);
-document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&sections.classList.contains('open')){showMenu(false);menu.focus()}
-});
-function closeOutside(e){
- if(!sections.contains(e.target)&&!menu.contains(e.target))showMenu(false);
-}
-document.addEventListener('pointerdown',closeOutside);
-document.addEventListener('focusin',closeOutside);
-
 // Only unveil a decoded, registered cut. The exterior stays fully painted.
 function registerCut(img){
  const ready=async()=>{

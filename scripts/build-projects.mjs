@@ -13,6 +13,7 @@ import {briefPdf} from './project-brief.mjs';
 import {windowPdf} from './project-windows.mjs';
 import {houseEtchings} from './house-etchings.mjs';
 import {projectPage} from './project-page.mjs';
+import {kitExample} from '../src/project-kit.js';
 
 const assets=fileURLToPath(new URL('../assets/',import.meta.url));
 const pages=bytes=>Buffer.from(bytes).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length||0;
@@ -100,7 +101,7 @@ async function buildSet(target,item,version,models){
     await writeFile(join(target,storyPath(entry.id)),page);
    }
   }
-  return {key,stories:stories.map(e=>e.id),...checks,frames,floors,systems:sheets.map(sheet=>sheet.kind),files};
+  return {key,stories:stories.map(e=>e.id),...checks,frames,floors,systems:sheets.map(sheet=>sheet.kind),files,price:kitExample(stats)};
  }finally{source.dispose()}
 }
 
@@ -112,6 +113,13 @@ export async function buildProjects(target,{version='',models='',only=[]}={}){
   const summary=await buildSet(target,item,version,models);
   console.log(JSON.stringify(summary));
   result.push(summary);
+ }
+ if(!only.length){
+  // The light landing page receives only measured dimensions and totals.
+  // A local single-model rebuild must not truncate the catalogue.
+  const table=Object.fromEntries(result.flatMap(({stories,price})=>
+   stories.filter(id=>storyHome(id).id===id).map(id=>[id,price])));
+  await writeFile(join(target,'kit-prices.json'),JSON.stringify(table));
  }
  return result;
 }
