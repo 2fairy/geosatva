@@ -69,7 +69,7 @@ export function wardrobeCapacity(wardrobe){
 
 export function assignProgram(plan,c,settings){
  c.prep=kitchenPrep(c);
- c.sofa=sofaRun(c);
+ c.sofa=sofaRun(c,settings.seatCm);
  c.sofaBed=sofaBed(c);
  c.podium=settings.loungeMode==='podium'?floorRoom(plan,c):null;
  c.classic=settings.loungeMode==='classic';

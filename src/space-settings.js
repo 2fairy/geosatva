@@ -1,5 +1,6 @@
 // Shared by JSON import, editing, geometry workers and Sculta. Opening a
 // project does not need to load the renderers or fit a room on this thread.
+import {scenarioSettings} from './room-scenarios.js';
 import {useSettings} from './space-use.js';
 import {poolReadings} from './space-humidity.js';
 
@@ -62,7 +63,7 @@ export function spaceSettings(raw={}){
  const choice=(k,options)=>options.includes(raw[k])?raw[k]:options[0];
  const number=(k,d,max)=>Number.isFinite(raw[k])?Math.min(max,Math.max(0,raw[k])):d;
  const face=k=>typeof raw[k]==='string'&&/^[\d/.-]{1,60}$/.test(raw[k])?raw[k]:'';
- return {...useSettings(raw),...poolReadings(raw),...householdSettings(raw),seed:Math.floor(number('seed',0,2147483647)),level:choice('level',['auto','ground']),width:choice('width',[.85,.9,1]),side:choice('side',[0,1,-1]),
+ return {...scenarioSettings(raw),...useSettings(raw),...poolReadings(raw),...householdSettings(raw),seed:Math.floor(number('seed',0,2147483647)),level:choice('level',['auto','ground']),width:choice('width',[.85,.9,1]),side:choice('side',[0,1,-1]),
   variant:Math.floor(number('variant',0,5)),flow:number('flow',90,500),eff:number('eff',75,100),
   delta:number('delta',25,80),power:number('power',500,5000),supply:face('supply'),heat:face('heat')};
 }
@@ -99,7 +100,7 @@ export function shapeConfig(config,skirt){
 // Prices, finishes and ventilation readings do not move a single wall.
 // Daily water use changes the tank envelope only in the off-grid scenario.
 export function layoutKey(settings,manual){
- const {sewage,pumpingDays,flushSize,flushes,wasteDaily,planting,style,lining,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
+ const {city,season,sewage,pumpingDays,flushSize,flushes,wasteDaily,planting,style,lining,fittings,sofaTone,editions,climate,ribRate,skinRate,doorRate,flow,eff,delta,power,panelLayout,poolAir,poolRH,poolSurface,...fit}=settings;
  if(fit.purpose!=='pool'||fit.poolMode==='plunge')delete fit.poolDepth;
  if(fit.purpose!=='pool')delete fit.poolMode;
  if(fit.waterSource!=='tank'){delete fit.water;delete fit.days}

@@ -65,3 +65,14 @@ export function roomToolbar(view,t,measure){
  }
  return {populate,focus,reset,focusChoice(){choice?.focus({preventScroll:true})}};
 }
+
+export function spaceModes(t,options,mode,volume){
+  const title=t('Вид интерьера','Interior view');
+  const buttons=options.map(([k,v])=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+v+'</button>').join('');
+  const compact=options.length<=2?'':'<select data-view-choice aria-label="'+title+'">'+
+   options.map(([key,label])=>'<option value="'+key+'"'+(key===mode?' selected':'')+'>'+label+'</option>').join('')+'</select>';
+  return '<div class="space-modes"><nav aria-label="'+title+'"><button type="button" data-sidebar>'+
+   t('Панель','Panel')+'</button>'+buttons+compact+'</nav>'+
+   (volume?'<button type="button" data-visit>'+icon('inside')+t('Прогулка','Walk')+'</button>':'')+'</div>'
+;
+}

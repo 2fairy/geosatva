@@ -1,7 +1,7 @@
 import {language,tr} from './locale.js';
 import {silhouette} from './silhouette.js';
 
-function thumbnail(shape,scale) {
+export function thumbnail(shape,scale=shape?.scale) {
   const canvas=document.createElement('canvas');
   canvas.width=232;
   canvas.height=144;
@@ -67,4 +67,39 @@ export function domePicker(menu,select){
     summary.replaceChildren(choice.icon,choice.name);
     summary.setAttribute('aria-label',tr('Редактировать · ')+choice.name);
   };
+}
+
+export function bindShapeMenus(){
+  const shapeMenus=[...document.querySelectorAll('.shape-picker')];
+  for(const menu of shapeMenus){
+    const summary=menu.querySelector('summary'),grid=menu.querySelector('.presets');
+    menu.addEventListener('toggle',()=>{
+      if(!menu.open)return;
+      for(const other of shapeMenus)if(other!==menu)other.open=false;
+      const active=grid.querySelector('[aria-pressed=true]');
+      if(active)grid.scrollTop+=active.getBoundingClientRect().top-grid.getBoundingClientRect().top-(grid.clientHeight-active.clientHeight)/2;
+    });
+    menu.addEventListener('keydown',e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey)return;
+      if(e.key==='Escape'&&menu.open){
+        e.preventDefault();e.stopPropagation();menu.open=false;summary.focus({preventScroll:true});return;
+      }
+      const items=[...grid.querySelectorAll('button:enabled')];
+      if(!items.length)return;
+      const i=items.indexOf(e.target.closest('button'));
+      if(i<0){
+        if(e.key!=='ArrowDown')return;
+        e.preventDefault();menu.open=true;
+        requestAnimationFrame(()=>{if(menu.open)(grid.querySelector('[aria-pressed=true]')??items[0]).focus()});
+        return;
+      }
+      const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      const next={Home:0,End:items.length-1,ArrowDown:i+columns,ArrowUp:i-columns,ArrowLeft:i-1,ArrowRight:i+1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();items[Math.max(0,Math.min(items.length-1,next))].focus();
+    });
+  }
+  document.addEventListener('click',e=>{
+    for(const menu of shapeMenus)if(menu.open&&!menu.contains(e.target))menu.open=false;
+  });
 }

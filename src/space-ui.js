@@ -1,3 +1,4 @@
+import {thermalPanel,moduleFields} from './room-scenarios.js';
 import {liningChoice} from './space-finishes.js';
 import {moisturePanel,updateMoisture} from './space-humidity.js';
 import {retryAsset} from './asset-retry.js';
@@ -5,7 +6,7 @@ import {syncOutlet,wantsOutlet} from './space-outlet.js';
 import {roomScreens} from './room-screens.js';
 import {icon} from './ui-icons.js';
 import {projectPending,interiorSettings,placementProblem} from './project-catalogue.js';
-import {roomToolbar} from './space-toolbar.js';
+import {roomToolbar,spaceModes} from './space-toolbar.js';
 import {spaceSelect,spaceSection,purposePanel,useSummary,canopyCSV,tentPrice} from './space-purpose-ui.js';
 import {islandPlanting,plantings,switchCover,withFinishes} from './space-use.js';
 import {programmeViews} from './space-program-views.js';
@@ -563,6 +564,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
      ['sofa',t('Модульный диван','Modular sofa')],['classic',t('С подлокотниками','With armrests')],['podium',t('Соты и стол','Cells & table')]]);
     if(opt.loungeMode==='sofa')html+=select(t('Обивка','Fabric'),'sofaTone',[
      ['original',opt.style==='capsule'?t('Шалфей','Sage'):t('Олива','Olive')],['blue',t('Синяя','Blue')]]);
+    html+=moduleFields(select,true,opt.loungeMode==='sofa',t);
     html+=select(t('Хранение','Storage'),'storageMode',[['compact',t('Минимум','Essentials')],['full',t('Полный шкаф','Full wardrobe')]]);
    if(opt.loungeMode==='podium'&&!c.podium)html+='<p class="space-limit">'+t('Нет места для раскладного стола. Остался диван.','No fit for a folding table. Sofa retained.')+'</p>';
    if(c.upper)html+=select(t('Край яруса','Loft edge'),'railMode',[['slats',t('Рейки','Slats')],['net',t('Сетка и шнур','Net & rope')]]);
@@ -663,12 +665,13 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    html+='<h3>'+t('Панели оболочки','Shell panels')+'</h3>'+face(t('Рекуператор','Heat recovery'),'supply',cells,supply)
     +face(t('Обогрев','Heater'),'heat',heaters,heat)
     +num(t('Расход, м³/ч','Flow, m³/h'),'flow',500)+num(t('КПД, %','Efficiency, %'),'eff',100)
-    +num(t('Разница температур, °C','Temperature difference, °C'),'delta',80)+num(t('Обогрев, Вт','Heat, W'),'power',5000)
+    +num(t('Перепад вручную, °C','Manual difference, °C'),'delta',80)+num(t('Обогрев, Вт','Heat, W'),'power',5000)
     +row(t('Обмен в час','Air changes/h'),q.ach.toFixed(2))+row(t('Потери вентиляции','Ventilation loss'),Math.round(q.vent)+' W')
     +row(t('Обогрев минус потери','Heat minus loss'),Math.round(q.balance)+' W')
     +'<p>'+t('Сценарий без потерь через оболочку и щели. Точки показывают направление, без расчёта скоростей.','Excludes transmission and leakage. Dots show intent, not velocity.')+'</p>';
   }
   }
+  html+=thermalPanel(opt,select,section,t);
   panel.innerHTML=html;
   const outlet=panel.querySelector('[data-drainage-plan]');
   if(outlet){
@@ -686,13 +689,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
    mode==='section'?t('Сетка 0,5 м · пунктир на 2 м','0.5 m grid · dashed line at 2 m'):
    air?t('Схема потоков','Flow concept'):resources?t('Голубая линия · подводы под полом','Blue line · underfloor services'):t('Сетка 0,5 м · голубой — окна · коралловый — вне прохода','0.5 m grid · blue windows · coral unreachable floor');
   const options=Object.entries(modes).filter(([k])=>c.activity?['plan','volume'].includes(k):k!=='upper'||c.upper);
-  const title=t('Вид интерьера','Interior view');
-  const buttons=options.map(([k,v])=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+v+'</button>').join('');
-  const compact=options.length<=2?'':'<select data-view-choice aria-label="'+title+'">'+
-   options.map(([key,label])=>'<option value="'+key+'"'+(key===mode?' selected':'')+'>'+label+'</option>').join('')+'</select>';
-  view.innerHTML='<div class="space-modes"><nav aria-label="'+title+'"><button type="button" data-sidebar>'+
-   t('Панель','Panel')+'</button>'+buttons+compact+'</nav>'+
-   (volume?'<button type="button" data-visit>'+icon('inside')+t('Прогулка','Walk')+'</button>':'')+'</div>'
+  view.innerHTML=spaceModes(t,options,mode,volume)
    +(volume?`<div class="space-orbit" tabindex="0" aria-label="${t('Вращение мышью или стрелками','Rotate with pointer or arrows')}"></div>
      <div class="space-view-tools"></div>`:
     (c.activity?activityDiagram(plan,t):diagram(plan,mode,supply,heat,opt,t,through))+'<small>'+footer+'</small>');
@@ -781,9 +778,9 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
     state={camera:next.cinema?'cinema':'living',project:next.cinema};
     mode='volume';
    }
-   if(['level','width','seed','people','guests','second','bath','cinema','storageMode','loungeMode','railMode','boiler'].includes(name))next.variant=0;
+   if(['level','width','seed','people','guests','second','bath','cinema','cabinetCm','seatCm','storageMode','loungeMode','railMode','boiler'].includes(name))next.variant=0;
    opt=spaceSettings(next);save(opt);
-   if(['purpose','poolMode','poolDepth','screens','places','trellis','planting','level','width','variant','seed','people','guests','days','climate','waterSource','water','second','bath','style','lining','sofaTone','fittings','cinema','boiler','storageMode','loungeMode','railMode','supply','heat'].includes(name))refresh();else render();
+   if(['purpose','poolMode','poolDepth','screens','places','trellis','planting','level','width','variant','seed','people','guests','days','climate','waterSource','water','second','bath','style','lining','cabinetCm','seatCm','sofaTone','fittings','cinema','boiler','storageMode','loungeMode','railMode','supply','heat'].includes(name))refresh();else render();
   }
   panel.querySelector('[name="'+name+'"]')?.focus({preventScroll:true});
  };

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./src/project-catalogue.css">
   <link rel="stylesheet" href="./src/project-share.css">
   <link rel="stylesheet" href="./src/space-controls.css">
+  <link rel="stylesheet" href="./src/timber-lab.css">
   <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","openskp":"./node_modules/openskp/dist/index.mjs","fflate":"./node_modules/fflate/esm/browser.js","flatbuffers":"./node_modules/flatbuffers/mjs/flatbuffers.js","earcut":"./node_modules/earcut/src/earcut.js"}}</script>
 </head>
 <body>
@@ -118,19 +119,16 @@
       <div id="scrollPanel">
         <small id="projectCopyNote" role="status" hidden><span></span> <a href="./editor.html">К своему проекту</a></small>
         <button id="openProjects" type="button" aria-haspopup="dialog" aria-controls="projectGallery"></button>
+        <div id="homePicker"></div>
         <div id="group-form" role="tabpanel" aria-labelledby="tab-form">
         <details class="stage" id="compositionStage" open>
-          <summary><span data-icon="dome" aria-hidden="true"></span>Купола</summary>
+          <summary><span data-icon="dome" aria-hidden="true"></span>Форма дома</summary>
           <div class="stage-content">
             <div id="systems" role="group" aria-label="Конструкция">
               <button type="button" data-system="tria" data-icon="tria" aria-pressed="false"><span>TRIA</span></button>
               <button type="button" data-system="zome" data-icon="zome" aria-pressed="false"><span>ZOME</span></button>
               <button type="button" data-system="hexa" data-icon="hexa" aria-pressed="true"><span>HEXA</span></button>
             </div>
-            <details id="gallery" class="shape-picker">
-              <summary><svg aria-hidden="true"><use href="./assets/shapes.svg#home"/></svg><span id="designName">Выбрать форму</span></summary>
-              <div class="presets" id="presets" role="group" aria-label="Готовые формы"></div>
-            </details>
             <div class="volume-series">
               <div id="volumeReadout" aria-live="polite">
                 <div><small id="usableLabel">Полезный объём</small><strong id="usableValue"></strong></div>
@@ -166,6 +164,7 @@
             </details>
           </div>
         </details>
+        <div id="formChecks"></div>
         <details class="stage" id="jointSettings">
           <summary><span data-icon="joint" aria-hidden="true"></span>Стыки <span class="stage-value" id="jointValue"></span></summary>
           <div class="stage-content">

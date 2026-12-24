@@ -83,6 +83,14 @@ export function enterInterior(s,pad,furnished=false,roomWalk){
   const aim=entry.localToWorld(new T.Vector3(thresholdSpan[0]+dimensions.width/2,0,seat));
   pose.yaw=Math.atan2(pose.x-aim.x,pose.z-aim.z);
  }
+ return walkControls(s,pad,{pose,kind,furnished,roomWalk,passage,ground,door,entry,tent});
+}
+
+// Shared keyboard, touch, look, camera restoration and movement clock.
+// The model supplies the tested spawn, support and collision functions.
+export function walkControls(s,pad,{pose,kind,furnished=false,roomWalk,passage,ground=()=>0,door,entry,tent,actions}){
+ const {cam,controls,c}=s,reference=kind==='reference',button=pad.querySelector('#toggleDoor');
+ button.hidden=!door;
  const saved={position:cam.position.clone(),fov:cam.fov,order:cam.rotation.order,enabled:controls.enabled};
  const hidden=[s.scaleGuide?.group,s.highlight,s.contacts].filter(o=>o?.visible);
  for(const o of hidden)o.visible=false;
@@ -91,7 +99,7 @@ export function enterInterior(s,pad,furnished=false,roomWalk){
  let yaw,pitch,drag,pressPoint,turnScale,frame,last,settle,settleAt,dirty=false;
  controls.enabled=false;
  let standing,climb;
- const room=reference?roomWalk(s,next=>{
+ const room=actions??(reference?roomWalk(s,next=>{
   settle=null;cancelAnimationFrame(climb);keys.clear();
   climb=null;
   if(!next){
@@ -116,7 +124,7 @@ export function enterInterior(s,pad,furnished=false,roomWalk){
    climb=t<1?requestAnimationFrame(ascend):null;look();
   }
   ascend(start);
- }):kind==='interior'?s.generatedHome?.visit()??null:null;
+ }):kind==='interior'?s.generatedHome?.visit()??null:null);
  const clear=(x,z)=>passage(x,z)&&(!room||room.plan.clear(x,z));
  function orient(){cam.rotation.set(pitch,yaw,0,'YXZ');cam.updateMatrixWorld()}
  function look(){dirty=false;orient();room?.sync();s.draw()}

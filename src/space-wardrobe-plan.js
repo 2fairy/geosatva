@@ -16,7 +16,8 @@ export function wardrobeNeed({storageMode,people,guests}={}){
 
 // Keep two usable leaves with room for a writing surface. More residents
 // add four 40 mm modules per person until the compact run reaches 1.84 m.
-export function wardrobeWidth({storageMode,people}={}){
+export function wardrobeWidth({storageMode,people,cabinetCm}={}){
+ if(cabinetCm)return cabinetCm/100;
  if(storageMode==='full')return 2.6;
  return Math.min(46,Math.max(24,19+4*count(people,1,8,2)))*.04;
 }

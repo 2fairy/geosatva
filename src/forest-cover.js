@@ -231,7 +231,7 @@ export function createCover(plans,entry,night,groundMesh,descriptors=groundMesh.
   };
 
   const tent=stage?.generatedHome?.canopy&&!stage.referenceRoom;
-  const group=meadow(geometry,clear,descriptors,compact,tent?clear:(x,z,r)=>approach(x,z,r)&&planted(x,z,r));
+  const group=meadow(geometry,clear,descriptors,compact,tent||stage?.clearGrassUnderFloor?clear:(x,z,r)=>approach(x,z,r)&&planted(x,z,r));
   if(setting||site)group.add(trailFlowers(setting??site,free,surfaceHeight(geometry),compact));
   if(entry&&!tent&&setting?.kind!=='camp')group.add(doorstep(plans,entry));
   if(setting)populate(group,setting,stage,night);

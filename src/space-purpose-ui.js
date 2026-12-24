@@ -36,15 +36,7 @@ export function purposePanel({t,plan,opt,select,mixing}){
     'Panels only. Moisture control, ventilation and envelope design are required.')+'</p>';
  }
  if(empty||opt.purpose==='pool')return {primary,cover,mix,garden,screens:''};
- const extra=pair?t('Во втором куполе','In the second dome'):t('Доп. зоны','Extra zones');
- mix='<details class="space-mix"'+(mixing?' open':'')+'><summary>'+
-  (opt.mix.length?extra:t('Добавить зону','Add a zone'))+'<span>'+opt.mix.map(labels).join(' + ')+'</span></summary>'+
-  '<p>'+ (pair?t('До двух зон во втором куполе','Up to two zones in the second dome'):t('Выберите до двух зон','Choose up to two zones'))+'</p><div>';
- for(const id of activities.filter(id=>id!==opt.purpose)){
-  const on=opt.mix.includes(id);
-  mix+='<button type="button" data-mix="'+id+'" aria-pressed="'+on+'"'+(!on&&opt.mix.length===2?' disabled':'')+'>'+labels(id)+'</button>';
- }
- mix+='</div></details>';
+ mix=zoneChoices(t,opt,pair,mixing);
  if(day||pair&&opt.mix.length>0){
   const botanical=(day?opt.purpose:opt.mix[0])==='garden';
   const unit=botanical?t('Острова','Islands'):t('Места','Places');
@@ -166,4 +158,19 @@ export function canopyCSV(a,opt,t){
   ...a.bars.map(({length,edge},i)=>[i+1,edge?t('Проём','Portal'):t('Ребро','Rib'),Math.round(length*1000)])
  ];
  return '\ufeff'+lines.map(r=>r.join(';')).join('\r\n')+'\r\n';
+}
+
+export function zoneChoices(t,opt,pair,mixing){
+ const labels=k=>t(...purposes[k]);
+ let mix='';
+ const extra=pair?t('Во втором куполе','In the second dome'):t('Доп. зоны','Extra zones');
+ mix='<details class="space-mix"'+(mixing?' open':'')+'><summary>'+
+  (opt.mix.length?extra:t('Добавить зону','Add a zone'))+'<span>'+opt.mix.map(labels).join(' + ')+'</span></summary>'+
+  '<p>'+ (pair?t('До двух зон во втором куполе','Up to two zones in the second dome'):t('Выберите до двух зон','Choose up to two zones'))+'</p><div>';
+ for(const id of activities.filter(id=>id!==opt.purpose)){
+  const on=opt.mix.includes(id);
+  mix+='<button type="button" data-mix="'+id+'" aria-pressed="'+on+'"'+(!on&&opt.mix.length===2?' disabled':'')+'>'+labels(id)+'</button>';
+ }
+ mix+='</div></details>';
+ return mix;
 }

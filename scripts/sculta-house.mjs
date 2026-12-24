@@ -383,7 +383,12 @@ export function presentationFloor(stage,plan){
  return ()=>{for(const floor of floors.reverse())floor.dispose()};
 }
 
-if(process.argv[1]===fileURLToPath(import.meta.url))await bakeHouses();
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ if(process.argv[2]==='--timber'){
+  const {bakeTimber}=await import('./sculta-timber.mjs');
+  await bakeTimber({houseLayer,detailedLayers,verify},process.argv[3]);
+ }else await bakeHouses();
+}
 async function bakeHouses(){
 const {study,details,seed,exampleId,exampleSystem,settings,gardenSuffix,finishSuffix}=studyOptions(process.argv.slice(2));
 const linked=!study&&linkedShape(process.argv[2]);

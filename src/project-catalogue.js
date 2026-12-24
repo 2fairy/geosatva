@@ -100,10 +100,11 @@ const catalogue=exampleProjects.map(([design,ru,en,settings,{system='hexa'}={}],
  return {number,design,system,ru,en,settings,tags,search};
 });
 
-export function projectResults({plan,opt,design,fit,parts},query='',filter='all'){
+export function projectResults({plan,opt,design,fit,parts,sketch},query='',filter='all'){
  const text=normalize(query),words=text.split(' '),numeric=/^\d+$/.test(text);
  return nearestExamples(plan,opt,design).map(i=>catalogue[i]).filter(item=>
   (!fit||((parts===1||parts===2)&&(item.design!=='twins'||parts===2)&&suitsCover(item.settings,opt.cover)))&&
+  (!fit||!sketch||(!['pool','empty'].includes(item.settings.purpose)&&!(item.settings.mix?.length>1)))&&
   (filter==='all'||item.tags.includes(filter))&&
   (numeric?item.number===Number(text):words.every(w=>item.search.includes(w))));
 }
@@ -161,7 +162,8 @@ export function setupCatalogue({dialog,trigger,t,read,choose,prepare,apply}){
  let filter='all',context,available,trial,labelKey;
  function message(problem){
   note.toggleAttribute('data-error',!!problem);
-  note.textContent=problem?problemMessage(problem,t):context.fit?
+  note.textContent=problem?problemMessage(problem,t):context.sketch?
+   (context.fit?'Перенесутся занятия и число мест. Расстановка подбирается для вашей формы.':'Откроется проект целиком. Вернуться к эскизу можно через историю браузера.'):context.fit?
    [context.dimensions,t('Форма, вход и покрытие сохранятся.','Shape, entrance and cover stay in place.')].filter(Boolean).join(' · '):
    t('Проект заменит форму и интерьер. Выбор можно отменить.','A project replaces the shape and layout. You can undo this.');
  }
@@ -202,7 +204,7 @@ export function setupCatalogue({dialog,trigger,t,read,choose,prepare,apply}){
   const title=fit?t('Подобрать интерьер','Choose interior'):t('Готовые проекты','Project gallery');
   find('h2').textContent=title;
   for(const btn of scope.children)btn.setAttribute('aria-pressed',String((btn.dataset.scope==='interior')===fit));
-  file.hidden=fit;
+  file.hidden=fit||context.sketch;
   find('footer>span').innerHTML=icon(fit?'dome':'undo');
   const narrow=matchMedia('(max-width:740px)').matches;
   search.placeholder=narrow?t('Поиск','Search'):fit?t('Например, диван','Try sofa'):t('Название или размер','Name or size');

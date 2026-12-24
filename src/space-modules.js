@@ -5,11 +5,11 @@ import {wardrobeWidth} from './space-wardrobe-plan.js';
 // u is measured along the row. d is depth away from the visitor.
 // Keep the rails and pull-outs on a common straight datum. Only the rear
 // supports and foam follow the facets, so a flat guest bed still fits.
-export function sofaRun(c){
+export function sofaRun(c,seatCm=0){
  const side=c.livingSide,across=!!c.frontSeat;
  const [line,,a,b]=across?[c.seatBox[2],c.seatBox[3],c.seatBox[0],c.seatBox[1]]:mirror(side,c.seatBox);
  const width=b-a,center=(a+b)/2;
- const count=Math.max(1,Math.round(width/.73)),pitch=width/count;
+ const count=Math.max(1,Math.round(width/(seatCm/100||.73))),pitch=width/count;
  const at=(u,d)=>across?[center-u,line+d]:[side*(line+d),center+side*u];
  const strip=cutBox(c.loungeShape,c.seatBox).map(([x,z])=>across?[center-x,z-line]:[side*(z-center),side*x-line]);
  const limit=u=>spanAt(strip,0,u)?.[1]??.56;

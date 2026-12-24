@@ -109,7 +109,7 @@ export function annexPlan(shell,bands,settings={},portal={}){
    if(d>=.35&&table[3]-table[2]>.44&&add([sofa,{name:'table',box:table,height:.96}],approach))coffeeBox=table;
    else if(!add([sofa],approach))continue;
    living={livingSide:s,seatBox,lounge,loungeBox:lounge,loungeShape:cutBox(bands.seated,lounge),coffeeBox};
-   living.sofa=sofaRun(living);
+   living.sofa=sofaRun(living,settings.seatCm);
    return true;
   }
  }

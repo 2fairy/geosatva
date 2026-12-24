@@ -1,4 +1,7 @@
+import {bindTabs,selectTab,walkLabels as syncWalkLabels} from './editor-shell.js';
+import {homePicker,catalogueShape,livingChecks,planFacts,disclosureKeys} from './home-picker.js';
 import {acceptsInterior} from './hd6-layout.js';
+import {activities,fromReference,timberURL} from './timber-design.js';
 import {projectExample} from './space-use.js';
 import {retryAsset} from './asset-retry.js';
 import {setupCatalogue} from './project-catalogue.js';
@@ -7,7 +10,7 @@ import {spaceSettings,shapeConfig} from './space-settings.js';
 import {applyFinish,finishes} from './facade-finish.js';
 import './tool-labels.js';
 import {initStructural} from './structural-controls.js';
-import {modelCode,programs,referenceVolume,seriesStep,targetVolume,volumeDesign,volumeSteps} from './volume-series.js';
+import {modelCode,referenceVolume,seriesStep,targetVolume,volumeDesign,volumeSteps} from './volume-series.js';
 import {frameMembers} from './frame-members.js';
 import {frameAudit} from './frame-audit.js';
 import {standingVolume,compensatedDimensions} from './volume-fit.js';
@@ -17,7 +20,7 @@ import {initAccessories} from './accessory-controls.js';
 import {normalizeAccessories,galleryAccessories} from './accessory-state.js';
 import {materialDefaults,woods,timberStudy,solidMeasure,woodDensity,boardEdge} from './timber.js';
 import {bindLanguage, language, setLanguage, tr} from './locale.js';
-import {domePicker,liveThumbnail} from './dome-picker.js';
+import {domePicker,bindShapeMenus} from './dome-picker.js';
 import {orderedSteps} from './cell-steps.js';
 import {areaControl,panelSizes} from './modular-shell.js';
 import {lateral,spacing,setSpacing,preservesJoints} from './joint-position.js';
@@ -26,7 +29,7 @@ import {frameStudy} from './frame-study.js';
 import {tubeSizes,profileEstimate} from './profile-estimate.js';
 import {catalogDesign,exampleDesign,linkedShape,collection,switchCollection,gridLimit,panelLimit,hd6Limits} from './house-catalog.js';
 import {findDesign,makeDesign} from './gallery.js';
-import {layout,append, resizeCount, addWings, syncWings} from './composition.js';
+import {append, resizeCount, addWings, syncWings} from './composition.js';
 import {groundGap} from './joint-focus.js';
 import {makeDemo,newProject} from './design-state.js';
 import {defaults,projectFile,restoreScene} from './project-file.js';
@@ -43,6 +46,9 @@ import {rebuild,autoTower} from './rebuild.js';
 
 bindLanguage();
 const $ = selector => document.querySelector(selector);
+const homeSelect=homePicker($('#homePicker'),chooseHome);
+const resetChecks=livingChecks($('#formChecks'));
+disclosureKeys($('#formChecks'));
 const format = (n, digits = 2) => Number.isFinite(n)
   ? n.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU', {maximumFractionDigits: digits}) : '—';
 const session=projectSession(location);
@@ -56,7 +62,8 @@ const experiment=Number.isInteger(caseId)&&caseId>=0&&caseId<10;
 const sample = experiment || !!trial || ['tower', 'pair', 'long', 'triple', 'joints', 'depth','bridge','blend','lantern','rain','catchment','side','twins','unequal','shifted','extend','rounded','low','close','mixed','branch','seat'].includes(demo);
 const exampleId=launch.get('example');
 const example=!sample&&projectExample(exampleId);
-const shape=!sample&&!example&&linkedShape(launch.get('shape'));
+const requested=launch.get('shape'),standard=catalogueShape(requested);
+const shape=!sample&&!example&&(standard?catalogDesign(requested,standard.system):linkedShape(requested));
 let opening, intent;
 try{if(!linkedCopy)intent=readIntent(sessionStorage,location.href)}catch{}
 if(!shape&&!sample&&!example){
@@ -304,6 +311,9 @@ scrollPanel.addEventListener('toggle',event=>{
   if(event.target.matches('details.stage'))motion.section(event.target);
 },true);
 let setModelView;
+function updateLivingChecks(){
+ resetChecks(JSON.stringify([c.nodes,c.system,c.space,c.accessories,c.cutHeight,c.skirtHeight]),planFacts(spaceUI.currentPlan,c.space));
+}
 const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:example?.camera,initialProject:example&&Number(exampleId),
  manualGlass,
  visit:()=>visit('interior'),
@@ -312,6 +322,7 @@ const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:ex
   if(!m)return;
   exportState();
   if(!value){
+   updateLivingChecks();
    if(tentActive()&&!spaceUI.active)showTentSummary();
    glassControls();
    if(spaceUI.failed&&!spaceUI.active)calculationNotice(()=>tr('Откройте интерьер и повторите расчёт.','Open Interior and retry.'));
@@ -319,7 +330,7 @@ const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:ex
  },
  save:(value,windows)=>{
   const wasTent=tentActive();
-  remember();c.space=value;
+  remember();c.space=value;updateLivingChecks();
   if(windows&&manualGlass(true))c.glazing.paused=windows!=='manual';
   valid=stamp();store();glassControls();
   if(wasTent!==tentActive())showStudy();
@@ -391,13 +402,7 @@ function switchTab(index, chooseView=false){
   positions[activeTab]=scrollPanel.scrollTop;
   const direction=index-activeTab;
   activeTab=index;
-  openProjects.hidden=!['tab-form','tab-space'].includes(tabs[index].id);
-  $('#panelTabs').style.setProperty('--tab',index);
-  tabs.forEach((t,i)=>{
-    t.tabIndex=i===index?0:-1;
-    t.setAttribute('aria-selected',String(i===index));
-    groups[i].hidden=i!==index;
-  });
+  selectTab(tabs,groups,index);
   scrollPanel.scrollTop=positions[index];
   // Only a deliberate tab change chooses a view. Revealing a selected part
   // or expanding a section must preserve the user's camera.
@@ -417,14 +422,7 @@ function showSection(section){
   switchTab(groups.indexOf(section.closest('[role=tabpanel]')));
   for(let parent=section;parent;parent=parent.parentElement?.closest('details'))parent.open=true;
 }
-tabs.forEach((t,i)=>{
-  t.onclick=()=>switchTab(i,true);
-  t.onkeydown=e=>{
-    const next={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
-    if(next===undefined)return;
-    e.preventDefault();switchTab(next,true);tabs[next].focus();
-  };
-});
+bindTabs(tabs,switchTab);
 function revealAnchor(){
  if(location.hash==='#share'){
   panel(true);showActions(true,true);return;
@@ -1107,9 +1105,10 @@ function sync() {
   const sizeStep=seriesStep(c);
   const item=collection(c.system).find(([id])=>id===c.design);
   const title=sizeStep?modelCode(c.system??'hexa',sizeStep):item?.[1]??tr(selected?.[1]??'Выбрать форму');
-  $('#designName').textContent=title+(!sizeStep&&(changed||item?.[2])?tr(' · изменён',' · modified'):'');
-  $('#gallery summary use').setAttribute('href','./assets/shapes.svg#'+(['satva','hd6','vaulted','family68','gallery11'].includes(selected?.[0])?'home':selected?.[0]??'home'));
-  syncCatalog();
+  const key=c.design==='wings'&&c.system==='tria'?'tria-wings':c.design==='duet'&&c.system==='zome'?'zome-duet':c.design;
+  homeSelect.update(key,m,!sizeStep&&(changed||item?.[2])?tr(' · изменён',' · modified'):'',title);
+  updateLivingChecks();
+  referenceHint();
   syncDomePicker(m,active);
   syncSystems();
   syncAccessories();
@@ -1647,9 +1646,7 @@ function showFrame(current,keepView=false){
       .sort((a,b)=>score(a)-score(b))[0]?.index??null;
   }
   render();
-  const summary=$('#gallery summary');
-  summary.querySelector('.liveShape')?.remove();
-  summary.prepend(liveThumbnail(m));
+  homeSelect.preview(m);
   stage?.show(m,active,refitModel,keepView,manualGlass());refitModel=false;
   syncAccessories();
   spaceUI.refresh();
@@ -1851,79 +1848,7 @@ $('#snapJoint').onclick=()=>{const n=jointNode();if(n)snap(n)};
 const syncDomePicker=domePicker($('#domeSelect'),select);
 $('#jointSelect').onchange = e => select(+e.target.value);
 
-function syncCatalog(){
-  const system=c.system??'hexa',menu=$('#presets');
-  const rows=collection(system);
-  if(menu.dataset.family!==system){
-    menu.replaceChildren(...rows.map(([id])=>catalogButton(id)));
-    menu.dataset.family=system;
-  }
-  for(const [index,button] of [...menu.children].entries()){
-    const [id,code,step]=rows[index],program=programs[step];
-    button.querySelector('span').textContent=code;
-    button.querySelector('small').textContent=program?tr(program[0],program[1]):id==='twins'?tr('Два купола','Twin domes'):tr('Вытянутый','Elongated');
-    button.setAttribute('aria-pressed',String(step?step===seriesStep(c):id===c.design));
-    if(!$('#gallery').open||button.dataset.mesh===system)continue;
-    const design=catalogDesign(id,system);
-    const faces=layout(design).flatMap(d=>d.local.faces.map(f=>({...f,p:f.p.map(([x,y,z])=>[x+d.x,y+d.y,z+d.z])})));
-    button.firstElementChild.replaceWith(liveThumbnail({faces}));
-    button.dataset.mesh=system;
-  }
-  referenceHint();
-}
-$('#gallery').addEventListener('toggle',syncCatalog);
-const shapeMenus=[...document.querySelectorAll('.shape-picker')];
-for(const menu of shapeMenus){
-  const summary=menu.querySelector('summary'),grid=menu.querySelector('.presets');
-  menu.addEventListener('toggle',()=>{
-    if(!menu.open)return;
-    for(const other of shapeMenus)if(other!==menu)other.open=false;
-    const active=grid.querySelector('[aria-pressed=true]');
-    if(active)grid.scrollTop=active.offsetTop-grid.offsetTop-(grid.clientHeight-active.clientHeight)/2;
-  });
-  menu.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey)return;
-    if(e.key==='Escape'&&menu.open){
-      e.preventDefault();e.stopPropagation();menu.open=false;summary.focus({preventScroll:true});return;
-    }
-    const items=[...grid.querySelectorAll('button:enabled')];
-    if(!items.length)return;
-    const i=items.indexOf(e.target.closest('button'));
-    if(i<0){
-      if(e.key!=='ArrowDown')return;
-      e.preventDefault();menu.open=true;
-      requestAnimationFrame(()=>{if(menu.open)(grid.querySelector('[aria-pressed=true]')??items[0]).focus()});
-      return;
-    }
-    const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    const next={Home:0,End:items.length-1,ArrowDown:i+columns,ArrowUp:i-columns,ArrowLeft:i-1,ArrowRight:i+1}[e.key];
-    if(next===undefined)return;
-    e.preventDefault();items[Math.max(0,Math.min(items.length-1,next))].focus();
-  });
-}
-document.addEventListener('click',e=>{
-  for(const menu of shapeMenus)if(menu.open&&!menu.contains(e.target))menu.open=false;
-});
-function catalogButton(id){
-  const button=document.createElement('button');
-  button.type='button';
-  button.dataset.design=id;
-  button.innerHTML='<svg aria-hidden="true"></svg><span></span><small></small>';
-  button.onclick=()=>{
-    edit(()=>{
-      const design=catalogDesign(id,c.system);
-      c={...design,...householdForShape(),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
-      active=c.nodes[0].id;
-      selectedRail=focusedLink=null;
-      refitModel=true;
-      $('#jointSettings').open=false;
-    });
-    $('#gallery').open=false;
-    $('#gallery summary').focus({preventScroll:true});
-    $('#scrollPanel').scrollTop=0;
-  };
-  return button;
-}
+bindShapeMenus();
 for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop', 'top']])
   $('#' + id).onclick = () => {
     let added;
@@ -1937,9 +1862,30 @@ for (const [id, dir] of [['growLeft', 'left'], ['growRight', 'right'], ['growTop
 // A finished frame can have missing panels or failed cuts. Only transient
 // previews are excluded, so all three files describe the same settled frame.
 function pendingFrame(){return !m||!!positionWorker||!!frame||!!seamWorker||!!dockWorker}
+function chooseHome(type,lab){
+  if(pendingFrame()||exporting)return;
+  if(!lab){
+    const row=catalogueShape(type);
+    const design=row?catalogDesign(row.id,row.system):linkedShape(type);
+    edit(()=>{
+      c={...design,...householdForShape(),stock:c.stock,accessories:galleryAccessories(design.accessories,c.accessories)};
+      active=c.nodes[0].id;
+      selectedRail=focusedLink=null;refitModel=true;
+      $('#jointSettings').open=false;
+    });
+    return;
+  }
+  const part=m.parts.find(part=>part.id===active)??m.parts[0];
+  const height=m.parts.length===1?m.dim.h:part.h-(c.cutHeight??0)+(part.dir==='top'?0:m.skirtHeight??0);
+  const {purpose,mix,places,style}=c.space??{};
+  const interior=activities.includes(purpose)||purpose==='empty'?purpose:'family';
+  const extra=mix?.find(k=>activities.includes(k)&&k!==interior);
+  location.assign(timberURL({...fromReference(type,height),interior,extra,extra2:mix?.[1],style,places},height)+'#'+tabs[activeTab].getAttribute('aria-controls'));
+}
 function pendingLayout(){return spaceUI.busy||spaceUI.failed}
 function exportState(){
   const pending=pendingFrame();
+  homeSelect.disabled=pending||exporting;
   spaceUI.setFramePending(pending);
   if(!pending&&opening){
    const request=opening;opening=null;
@@ -2226,21 +2172,7 @@ if(stage){
   sceneLight.onchange=()=>stage.setTime(sceneLight.value);
 }
 const inside=$('#insideView'),pad=$('#walkControls');
-function walkLabels(){
-  const kind=stage?.walk?.kind,viewer=$('.viewer');
-  viewer.classList.toggle('walking',!!kind);
-  viewer.dataset.walk=kind??'';
-  const names={frame:tr('Каркас'),dome:tr('Купол'),interior:tr('Интерьер'),reference:tr('Эталон HD6')};
-  inside.querySelector('span').textContent=kind?
-    (kind==='interior'?tr('К интерьеру','Back to interior'):tr('Выйти','Exit')):tr('Прогулка');
-  inside.setAttribute('aria-label',kind?tr('Выйти','Exit')+' · '+names[kind]:
-    tr('Прогулка')+' · '+names[workspaceVisit(stage?.filled,spaceUI.active)]);
-  $('#hd6Room').setAttribute('aria-pressed',String(kind==='reference'));
-  inside.setAttribute('aria-pressed',String(!!kind));
-  pad.hidden=!kind;
-  $('#fit').title=kind?tr('Вернуться в начало','Reset position'):tr('Уместить в кадр','Fit to view');
-  $('#fit').setAttribute('aria-label',$('#fit').title);
-}
+function walkLabels(){syncWalkLabels(stage,stage?.filled,spaceUI.active)}
 function finishWalk(){
   if(restoreInspector)panel(true);
   restoreInspector=false;
@@ -2351,7 +2283,7 @@ function localizePanel(){
   structuralUI?.localize();
   $('#panelTabs').setAttribute('aria-label',tr('Настройки','Settings'));
   glassControls();
-  syncCatalog();
+  referenceHint();
   const fallback=$('.fallback');
   if(fallback)fallback.textContent=tr('Для 3D нужен WebGL 2. Настройки доступны.','3D requires WebGL 2. Settings are still available.');
   const error=$('#sizeError');

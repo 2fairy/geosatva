@@ -1,0 +1,107 @@
+.timber-lab #canvas{cursor:grab}
+.timber-lab #canvas:active{cursor:grabbing}
+.timber-lab #canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.timber-lab #scrollPanel .lab-section{display:grid;gap:12px;margin:0;padding:0 0 18px}
+.timber-lab #scrollPanel .lab-section:last-child{border:0}
+.timber-lab h2{margin:0;font-size:16px;line-height:1.3;font-weight:640;letter-spacing:-.02em}
+.lab-switch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;gap:3px;border-radius:13px;background:var(--field)}
+.lab-switch button{min-height:36px;border-radius:10px;font-size:13px;font-weight:620}
+.lab-switch [aria-pressed=true]{color:var(--paper);background:var(--accent)}
+.timber-lab #panel .slider+.slider{margin-top:5px}
+.timber-lab #panel .slider .val input{width:68px}
+.timber-lab #panel .slider{grid-template-columns:minmax(0,32%) 1fr 87px}
+.timber-lab #panel .lab-section select{width:100%;text-overflow:ellipsis}
+.timber-lab #panel dl{display:grid;gap:7px;margin:0}
+.timber-lab #panel dl:empty{display:none}
+.timber-lab #panel dl div{display:flex;gap:12px;justify-content:space-between;font-size:13px;align-items:baseline}
+.timber-lab dt{color:var(--muted)}
+.timber-lab dd{margin:0;text-align:right;font-weight:640;white-space:nowrap}
+#labStock table{width:100%;border-spacing:0;text-align:right;font-size:13px;line-height:2.1}
+#labStock th{font-weight:520;color:var(--muted)}
+#labStock :is(th,td):first-child{text-align:left}
+#labStock td{border-top:1px solid var(--line)}
+.timber-lab .play-footer small{line-height:1.5}
+@container(max-width:500px){
+ .timber-lab .viewer .play-hud{gap:4px}
+ .timber-lab .viewer #sizeHud div{padding-inline:7px}
+ .timber-lab .viewer #sizeHud dd{font-size:12px}
+}
+@media(max-width:365px){
+ .timber-lab #panel .slider{grid-template-columns:minmax(0,1fr) auto}
+ .timber-lab .play-footer small{font-size:11px}
+}
+
+.timber-lab .lab-section{min-width:0}
+.timber-lab #panel .lab-section select{min-width:0;max-width:100%}
+.timber-lab #labSize{min-width:0}
+.timber-lab #labHelp{line-height:1.55}
+#labSplit{min-height:42px;border-radius:12px;background:var(--field);color:var(--accent);border:1px solid var(--line);font-size:14px;font-weight:600}
+#labSplit:hover,#labSplit[aria-pressed=true]{background:var(--hover)}
+#panel :is(#gallery,#glassField,#labName,.lab-switch)[hidden]{display:none}
+#panel .home-field{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;font-size:13px;font-weight:550;line-height:1.4;color:var(--muted)}
+#panel .home-field select{width:100%;height:44px;min-width:0;padding-inline:12px 30px;text-overflow:ellipsis;font-size:15px;color:var(--ink);background-color:var(--field);border-radius:11px;border:1px solid var(--line);font-weight:550}
+#panel :is(.home-field select,.home-checks summary,.lab-switch button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#panel .lab-section small,#panel .home-checks small{line-height:1.45;font-size:13px;color:var(--muted)}
+#panel #homePicker{margin:0 var(--pad);padding:12px 0}
+#panel #gallery>summary{cursor:pointer}
+#panel #gallery>summary canvas{flex:none}
+#panel #gallery>summary[aria-disabled]{cursor:progress}
+#panel #gallery .presets{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel #gallery .presets button{line-height:1.25;justify-content:flex-start;overflow-wrap:anywhere}
+#panel #gallery .presets canvas{max-width:100%}
+#panel .home-field.lab-inline{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;gap:8px;font-size:14px}
+#panel #scrollPanel>.lab-inline{margin:0 var(--pad) 14px}
+#workspace #panel .home-field.lab-inline select:not(#volumeStep){height:44px;padding-inline:6px 26px;background-position:right 5px center;background-color:transparent;border-color:transparent;justify-content:flex-end;text-align:right;text-align-last:right;font-size:14px}
+#workspace #panel .home-field.lab-inline select:not(#volumeStep):is(:hover,:focus-visible){background-color:var(--hover);color:var(--accent)}
+#workspace #panel .home-field.lab-inline select option{text-align:left;text-align-last:auto}
+#panel :is(#homePicker,#formChecks,.inspector-group){border-bottom:1px solid var(--line)}
+#panel .inspector-group,#panel #formChecks{margin:0 var(--pad)}
+#panel #formChecks .inspector-group{margin:0;border-bottom:0}
+#panel #scrollPanel>.lab-inline+.inspector-group{border-top:1px solid var(--line)}
+#panel .inspector-group summary,.lab-info summary{display:flex;align-items:center;min-height:54px;gap:10px;list-style:none;font-size:16px;font-weight:610;line-height:1.35;letter-spacing:-.015em;cursor:pointer}
+#panel .inspector-group summary::-webkit-details-marker,.lab-info summary::-webkit-details-marker{display:none}
+#panel .inspector-group summary::after,.lab-info summary::after{content:'';flex:none;width:7px;height:7px;margin:0 5px 3px auto;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#panel .inspector-group summary:has(span)::after{margin-left:3px}
+#panel .inspector-group summary span{margin-left:auto;text-align:right;font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted)}
+#panel .inspector-group summary:hover,#panel .inspector-group[open]>summary,#panel .life-scene[open]>summary{color:var(--accent)}
+#panel .inspector-group[open]>summary::after,#panel .life-scene[open]>summary::after,.lab-info[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px;border-color:currentColor}
+#panel .inspector-group[open]:not(.home-checks)>summary span{display:none}
+#panel .inspector-group[open]:not(.home-checks)>summary::after{margin-left:auto}
+#panel .inspector-group summary:focus-visible,.lab-info summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+#panel #scrollPanel .lab-section{padding:0 0 18px;gap:12px}
+#panel .lab-section select{height:44px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:0 10px}
+#panel .lab-switch button{min-height:40px;padding-inline:4px}
+#panel .home-checks{padding-bottom:0}
+#panel .home-checks>small{display:block;color:var(--muted);line-height:1.5;font-size:13px;margin:12px 0 18px}
+#panel .life-scene{border-top:1px solid var(--line)}
+#panel .life-scene summary{min-height:45px;font-size:14px;font-weight:540}
+#panel .life-scene summary span[data-answer="2"]{color:var(--alert)}
+#panel .life-scene summary span[data-answer="1"]{color:var(--accent)}
+#panel .life-scene .home-field{font-size:15px;color:var(--ink);font-weight:460;gap:10px;padding-bottom:16px}
+#panel .life-scene small{font-size:13px;color:var(--muted);line-height:1.45}
+#panel .life-scene small:empty{display:none}
+.timber-lab #panel .play-footer{padding-block:3px max(3px,env(safe-area-inset-bottom))}
+.lab-info summary{min-height:44px;color:var(--muted);font-size:13px;font-weight:510}
+.lab-info small{display:block;padding-bottom:12px}
+#panel #openProjects{min-height:44px;padding:4px 0;margin-block:6px 0;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+#panel #openProjects:hover{color:var(--accent)}
+#panel #openProjects .catalogue-stack{display:none}
+@media(prefers-reduced-motion:no-preference){
+ #panel .inspector-group summary::after,.lab-info summary::after{transition:transform .16s ease}
+ .inspector-group[open]>.lab-section,.life-scene[open]>label{animation:inspectorReveal .15s ease-out}
+}
+@keyframes inspectorReveal{from{opacity:.35;transform:translateY(-3px)}}
+@media(max-width:700px){
+ #panel #homePicker{padding:12px 0 6px}
+ #panel .inspector-group>summary{min-height:50px}
+ #workspace #panel .home-field.lab-inline select:not(#volumeStep){font-size:16px}
+}
+/* Orbit remains on the shared editor canvas below the HD6 view controls. */
+.timber-lab #spaceView,.timber-lab #spaceView .space-orbit{pointer-events:none}
+.timber-lab #spaceView :is(.space-modes,.space-control,.space-cameras,.room-compact,dialog){pointer-events:auto}
+.timber-lab #panel #group-space .space-choice select{width:auto}
+.timber-lab #labMetrics{font-weight:inherit}
+.timber-lab #scrollPanel>.lab-inline[hidden]{display:none}
+.timber-lab #panel .play-footer{display:grid;grid-template-columns:1fr;gap:0}
+.timber-lab #roomBook{display:flex;align-items:center;justify-content:center;min-height:42px;font-size:14px;font-weight:640;text-decoration:none;background:var(--accent);color:var(--paper);border-radius:14px}
+.timber-lab #roomBook:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
