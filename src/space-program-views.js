@@ -145,7 +145,7 @@ export function programmeViews(plan,t=(ru)=>ru){
    }
    add(id,title||t(...purposes[q.purpose]),map(eye),map(aim),near?91:title?62:65,map([q.x,Math.min(1.35,q.h+.1),q.z]));
   }
-  const wc=room.best.publicWC;
+  const wc=room.best?.publicWC;
   if(wc){
    const [x,z]=byPublicWC(wc,.24,.255),[u,v]=byPublicWC(wc,.035,-.145);
    add('public-wc',t('Санузел','WC'),map([x,1.51,z]),map([u,.855,v]),96,map([wc.x,wc.h,wc.z]));

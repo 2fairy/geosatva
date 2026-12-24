@@ -529,8 +529,10 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   if(controls.garden)html+=section('garden','hexa',t('Посадки','Planting'),'',true)+controls.garden+'</details>';
   if(error){
    const msg=plan.reason==='canopy'?t('Для тента выберите одиночный купол или верните панели.','For a tent choose one dome or switch back to panels.'):{pair:t('Не удалось сохранить свободный переход между куполами. Проверьте соединение и расположение входа.','No clear link between domes. Check joint and entrance.'),shell:t('Нужен цельный купол или пара с открытым переходом, без внутренних стоек.','Choose one intact dome or two joined domes without internal posts.'),door:t('У входа не хватает места. Проверьте ширину двери и высоту прохода.','Insufficient entry clearance. Check door width and headroom.'),fit:t('Зоны не помещаются. Создайте новый вариант или измените проход.','No fit. Try another seed or clearance.'),size:t('Размер вне диапазона поиска.','Size outside search range.')}[error];
-   panel.innerHTML=html+'<p role="alert">'+msg+'</p>'+layout+controls.cover+seed;
-   view.innerHTML='<nav><button type="button" data-sidebar>'+t('Панель','Panel')+'</button></nav><p>'+msg+'</p>';return;
+   const multiple=error==='shell'&&read().model?.parts?.length>2;
+   const reason=multiple?t('Для трёх и более куполов автоматическая расстановка пока недоступна. В «Форме» выберите один купол или пару.','Automatic layouts support one dome or a pair. Choose a compatible home in Shape.'):msg;
+   panel.innerHTML=html+'<p role="alert">'+reason+'</p>'+layout+controls.cover+seed+thermalPanel(opt,select,section,t);
+   view.innerHTML='<nav><button type="button" data-sidebar>'+t('Панель','Panel')+'</button></nav><p>'+reason+'</p>';return;
   }
   const stage=read().stage;
   const volume=mode==='volume'&&stage?.r,totals=plan.totals;

@@ -42,3 +42,9 @@ test('all 18 published configurations round trip and have an album',async()=>{
   assert.equal((await readFile('assets/rooms/'+id+'.pdf')).toString('ascii',0,5),'%PDF-');
  }
 });
+
+test('home annex without its own activity layout does not add a duplicate WC camera',async()=>{
+ const {programmeViews}=await import('../src/space-program-views.js');
+ const result=programmeViews({best:{},annex:{mode:'sleep',regions:[]}});
+ assert.equal(result.views['public-wc'],undefined);
+});
