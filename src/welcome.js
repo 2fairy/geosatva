@@ -129,7 +129,7 @@ function showHomes(){
   const uses=new Set(items.map(roomGroup).filter(Boolean));
   const spaces=items.map(v=>v.detail?.[0]?.match(/^(\d+) (?:мест[ао]?|музыканта|кресла|рабочих места)$/)?.[1]).filter(Boolean);
   const type=home.type==='saucer'?tr('Павильон','Pavilion','Pabellón'):
-   sizes.length?tr('Жилые планировки','Residential layouts','Planos residenciales'):
+   sizes.length?'':
    ['film','room-garden'].includes(home.id)?tr('Сад и отдых','Garden & leisure','Jardín y descanso'):
    uses.size===1&&uses.has('work')?tr('Работа','Work','Trabajo'):
    uses.size===1&&uses.has('library')?tr('Библиотека','Library','Biblioteca'):
@@ -141,6 +141,7 @@ function showHomes(){
   if(capacity||seats){
    const badge=document.createElement('span');
    badge.className='capacity';
+   badge.setAttribute('role','img');
    badge.setAttribute('aria-label',(capacity||seats)+' '+(capacity?
     tr('постоянных спальных мест','permanent beds','plazas para dormir'):tr('мест по планировке','places shown in the layout','plazas en el plano')));
    badge.innerHTML='<svg aria-hidden="true"><use href="#person"/></svg><span aria-hidden="true">'+(capacity||seats)+'</span>';

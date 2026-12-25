@@ -122,7 +122,7 @@ export function formOpening(home,q,{selector='',suffix=''}={}){
 }
 function extraChoices(home,q){
  const items=layoutsFor(home);
- return items.length?`<section class="page collection"><h2>${t('Жилые планировки','Residential layouts')}</h2><div class="room-choices">${items.map(v=>`<a href="../${v.path}"><span class="opening-image"><img loading="lazy" src="../../assets/living/${v.example}-photo.jpg${q}" alt=""></span><h3>${t(...v.name)}</h3></a>`).join('')}</div></section>`:'';
+ return items.length?`<section class="page collection"><h2>${t('Планировки','Layouts')}</h2><div class="room-choices">${items.map(v=>`<a href="../${v.path}"><span class="opening-image"><img loading="lazy" src="../../assets/living/${v.example}-photo.jpg${q}" alt=""></span><h3>${t(...v.name)}</h3></a>`).join('')}</div></section>`:'';
 }
 export function extraPage(id,version=''){
  const v=additionalRooms.find(v=>v.id===id);

@@ -214,6 +214,7 @@
 .landing .specimen .engraving{position:relative}
 .landing .section-label{position:absolute;inset:auto 0 4px;pointer-events:none;color:var(--muted);font-size:11px}
 .landing .studies .caption strong{font-size:clamp(15px,1.5vw,21px);line-height:1.2;font-weight:620;letter-spacing:-.02em}
+.landing .studies .caption:has(.capacity){display:flex;justify-content:center;align-items:baseline;gap:6px;flex-wrap:wrap}
 .landing .studies .home-meta{justify-content:center;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:510;color:var(--muted);line-height:1.2}
 .landing .capacity{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:590;font-variant-numeric:tabular-nums;padding-inline:3px}
 .landing .capacity svg,.offer-method svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
