@@ -58,8 +58,15 @@ export function openLab({config,reference}){
   <details class="stage" name="inspector" id="labShape" open>
    <summary><span data-icon="dome">${icon("dome")}</span>Форма дома<span class="stage-value" id="shapeSummary"></span></summary>
    <div class="lab-section stage-content">
-    <div class="lab-switch" role="group" aria-label="Вариант формы">
+    <div class="lab-switch" id="labProfile" role="group" aria-label="Вариант формы">
       <button data-mesh="radial">Основная</button><button data-mesh="fine">Частая</button><button data-mesh="bay">Вынос</button>
+    </div>
+    <div class="home-field" id="labBalconyField" hidden>
+     <span id="labBalconyLabel">Балкон и фасад</span>
+     <div class="lab-switch" role="group" aria-labelledby="labBalconyLabel">
+      <button type="button" data-balcony="original">Деревянный</button>
+      <button type="button" data-balcony="ribbon">Кольцевой</button>
+     </div>
     </div>
     <div id="labSize"></div>
     <label class="home-field lab-inline" id="glassField">Остекление<select id="labGlass"><option value="private">Приватное</option><option value="balanced">К саду</option><option value="open">Панорамное</option></select></label>
@@ -133,6 +140,8 @@ export function openLab({config,reference}){
   cameraField.hidden=index===3;
   groups[1].append($('#labParts'));
   if(index===2)groups[2].append($('#labParts'));
+  if(index===2)$('#labExterior').prepend(balconyField);
+  else $('#labProfile').after(balconyField);
   if(index!==3)groups[index].querySelector('details.stage').open=true;
   projects.hidden=index===1||index===2;
   catalogue.label();
@@ -151,6 +160,8 @@ export function openLab({config,reference}){
  const resetChecks=livingChecks($('#labChecks'),'inspector');
  disclosureKeys($('#scrollPanel'));
  const camera=$('#labCamera'),glass=$('#labGlass');
+ const balconyField=$('#labBalconyField');
+ const balconyButtons=[...balconyField.querySelectorAll('button')];
  glass.onchange=()=>change({...config,glass:glass.value});
  camera.onchange=()=>{
   const key=camera.value;
@@ -279,7 +290,9 @@ export function openLab({config,reference}){
   const compare=Math.abs(diff)<.00001?'Высота как у исходного купола с поясом · '+metres(reference):
    'Исходная оболочка с поясом '+metres(reference)+' · '+(diff>0?'+':'−')+metres(Math.abs(diff));
   $('#labCompare').textContent=({
-   lookout:l.closedRoof?'Гараж в центре. Терраса на жилом этаже. Лестница ведёт в купол HD6 без выхода на крышу.':'План 9 × 7,8 м со срезанными углами. Высота этажа задаёт оба подъёма.',
+   lookout:l.closedRoof?
+    (l.balcony?'Кольцевой обход жилого этажа.':'Деревянный балкон перед гостиной.')+' Лестница ведёт в купол HD6.':
+    'План 9 × 7,8 м со срезанными углами. Высота этажа задаёт оба подъёма.',
    garden:'Отдельная стеклянная граница между комнатой и садом. Створки '+(l.closed?'закрыты.':'открыты.'),
    bay:'HD6 · срез в '+metres(l.cut)+' от центра. Ширина эркера '+metres(l.insertWidth)+'.',
    bridge:'Два HD5 · комната шириной '+metres(l.insertWidth)+' с выходом на террасу.',
@@ -295,7 +308,7 @@ export function openLab({config,reference}){
    ['Из них под заезд',area(l.driveArea)],['Свободно вне заезда',area(l.gardenOffDrive)],
    ['Жилой этаж','+'+metres(l.floor)],['Остекление фасада',fmt(l.glazingFraction*100,1)+'%'],
    ['Кровля','+'+metres(l.roof)],...(l.closedRoof?[['Купол HD6',fmt(l.domeWidth)+' × '+metres(l.domeLength)]]:[]),['Пятно студии',area(l.domeArea)],[l.closedRoof?'Терраса жилого этажа':'Открытая терраса',area(l.deckArea)],['Между ограждениями',area(l.terrace)],
-   [l.closedRoof?'Скамья':'Мебель и кашпо',area(l.furnitureArea)],['Остаток для движения',area(l.freeArea)]
+   ...(l.furnitureArea?[[l.closedRoof?'Скамья':'Мебель и кашпо',area(l.furnitureArea)]]:[]),['Остаток для движения',area(l.freeArea)]
   ]:[['Земля','0 м'],[l.equator?'Верх опорного кольца':'Верх опор',metres(l.supportTop)],['Пол',metres(l.floor)],['Порог',metres(l.threshold)],
     ...(l.equator?[['Экватор',metres(l.equator)],['Низ оболочки',metres(l.shellBottom)]]:[]),
     ['Верх оболочки',metres(l.shellTop??model.shell[1][1])],
@@ -382,10 +395,11 @@ export function openLab({config,reference}){
   if(changed||stage.angle.startsWith('zone-'))stage.angle=active===tabs[3]?'volume':'overview';
   stage.show(built);
   model=built;config=built.config;
-  $('#roomBook').href='./assets/rooms/'+config.type+'.pdf';
+  $('#roomBook').href='./assets/rooms/'+config.type+(config.balcony==='original'?'-original':'')+'.pdf';
   saved.set(config.type,config);catalogue.label();
   document.title=timberForms[config.type].name+' · GeoSatva';
-  $('#shapeSummary').textContent=timberForms[config.type].profiles?.[profilesFor(config.type).indexOf(config.profile)]??metres(config.length);
+  const balconyLabel=balconyButtons.find(button=>button.dataset.balcony===config.balcony)?.textContent;
+  $('#shapeSummary').textContent=balconyLabel??timberForms[config.type].profiles?.[profilesFor(config.type).indexOf(config.profile)]??metres(config.length);
   $('#stockSummary').textContent=built.stock.count?built.stock.count+' дет.':'';
 
   if(changed){
@@ -418,7 +432,9 @@ export function openLab({config,reference}){
    button.dataset.mesh=profilesFor(config.type)[i]??'unused'+i;
    selected(button,!button.hidden&&button.dataset.mesh===config.profile);
   }
-  $('.lab-switch').hidden=profilesFor(config.type).length<2;
+  $('#labProfile').hidden=profilesFor(config.type).length<2;
+  balconyField.hidden=!config.balcony;
+  for(const button of balconyButtons)selected(button,button.dataset.balcony===config.balcony);
   sliders();metrics();partMenu();
   address();
   ready();
@@ -440,6 +456,9 @@ export function openLab({config,reference}){
  }
  for(const button of meshButtons)button.onclick=()=>{
   if(button.dataset.mesh!==config.profile)change({...config,profile:button.dataset.mesh});
+ };
+ for(const button of balconyButtons)button.onclick=()=>{
+  if(button.dataset.balcony!==config.balcony)change({...config,balcony:button.dataset.balcony});
  };
  $('#undo').onclick=()=>{if(undo.length)change(undo.pop(),false)};
  $('#undo').disabled=true;

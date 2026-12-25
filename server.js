@@ -68,11 +68,15 @@ http.createServer(async(req,res)=>{
      const {extraPage}=await import('./scripts/project-page.mjs');
      res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-cache'});res.end(extraPage(extra.id));return;
     }
-    const edition=roomHomes.find(h=>name==='/projects/'+h.id+'/'||name==='/projects/'+h.id+'/index.html'||h.items.some(i=>name==='/projects/'+i.path));
+    const roomHomeId=(projectPage.exec(name)??room)?.[1];
+    const edition=roomHomes.find(h=>h.id===roomHomeId);
     if(edition){
-     const {roomPage:render}=await import('./scripts/room-gallery.mjs');
-     const html=render(edition,edition.items.find(i=>name==='/projects/'+i.path));
-     res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-cache'});res.end(html);return;
+     const {roomPage:render,roomRoutes}=await import('./scripts/room-gallery.mjs');
+     const route=roomRoutes(edition).find(({path})=>name==='/projects/'+path||path.endsWith('/')&&name==='/projects/'+path+'index.html');
+     if(route){
+      const html=render(edition,route.view,'',route.balcony);
+      res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-cache'});res.end(html);return;
+     }
     }
     const home=room&&room[2]==='inside'&&storyHome(room[1]);
     const page=projectPage.exec(name)||

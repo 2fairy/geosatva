@@ -2,7 +2,8 @@
 // All dimensions are finished design coordinates in metres (Y up).
 import {raisedGate} from './timber-lookout-entrance.js';
 import {buildHexa,localAssembly} from './timber-hexa.js';
-import {footprint,loftShaft} from './timber-lookout-plan.js';
+import {loftShaft} from './timber-lookout-plan.js';
+import {lookoutBalcony,lookoutFrontBalcony} from './timber-lookout-balcony.js';
 const up=[0,1,0];
 export function garageCore(b,h){
  const top=h-.27,gate=2.36,rz=-3.405;
@@ -42,29 +43,7 @@ export function garageCore(b,h){
 }
 export function closedCrown(c,b){
  const h=c.height,y=2*h;
- const edge=[[-4.5,2.9],[-4.5,4.15],[-4.28,4.98],[-3.65,5.63],[-2.65,5.98],[0,6.12],
-  [2.65,5.98],[3.65,5.63],[4.28,4.98],[4.5,4.15],[4.5,2.9]];
- const inner=[[-4.5,2.9],[-3.5,3.9],[3.5,3.9],[4.5,2.9]];
- const slab=edge.concat(inner.slice(1,-1).reverse());
- const deckArea=footprint(slab);
- const at=([x,z],v)=>[x,h+v,z];
- b.panel(slab.map(v=>at(v,0)),'deck','Балкон гостиной',{normal:up,thickness:.20});
- // Return both ends to the recessed corner posts.
- const rail=[[-4.23,2.79],...edge,[4.23,2.79]];
- let railLength=0;
- for(let i=1;i<rail.length;i++){
-  const a=rail[i-1],d=rail[i];
-  if(i>1&&i<rail.length-1)railLength+=Math.hypot(a[0]-d[0],a[1]-d[1]);
-  const strip=(lo,hi,k,name,t)=>b.panel([at(a,lo),at(d,lo),at(d,hi),at(a,hi)],k,name,{thickness:t});
-  strip(-.2,.06,'base','Обвязка балкона',.065);
-  strip(.06,.68,'siding','Нижний пояс балкона',.065);
-  strip(.68,.704,'dark','Теневой шов',.034);
-  strip(.704,1.08,'siding','Верхний пояс балкона',.065);
-  strip(1.08,1.14,'base','Поручень балкона',.083);
- }
- const terrace=deckArea-railLength*.065;
- b.beam([-3.12,h+.18,4.64],[-.96,h+.18,4.64],.55,.36,'furniture','Скамья с хранением');
- b.beam([-3.12,h+.41,4.64],[-.96,h+.41,4.64],.55,.1,'fabric','Подушка скамьи');
+ const balcony=c.balcony==='ribbon'?lookoutBalcony(b,h):lookoutFrontBalcony(b,h);
  // Reuse every original HD6 face, including the closed entrance sector.
  // Only the stair penetrates the floor. No door opens onto the upper roof.
  const cx=0,cz=0,local=localAssembly(b,cx,cz,1,1,false,y);
@@ -73,7 +52,7 @@ export function closedCrown(c,b){
  const rim=dome.ring.map(local.point);
  return {closedRoof:true,studioCenter:[cx,cz],domeOutline:rim.map(([x,,z])=>[x,z]),
   domeArea:dome.area,domeHeight:dome.dim.h,domeWidth:dome.dim.w,domeLength:dome.dim.l,
-  terrace,freeArea:terrace-2.16*.55,furnitureArea:2.16*.55,deckArea,
+  ...balcony,
   openings:[{name:'На террасу гостиной',from:[2.81,h,2.2],to:[2.81,h,4.7],width:.86,height:2.1},
    {name:'В студию',from:[1.795,y,loftShaft.back-.02],to:[1.795,y,landing],width:.88,height:2.1},
    {name:'От лестницы в купол',from:[1.795,y,landing],to:[.25,y,landing],width:.84,height:2.1}]};

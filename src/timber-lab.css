@@ -37,7 +37,7 @@
 .timber-lab #labHelp{line-height:1.55}
 #labSplit{min-height:42px;border-radius:12px;background:var(--field);color:var(--accent);border:1px solid var(--line);font-size:14px;font-weight:600}
 #labSplit:hover,#labSplit[aria-pressed=true]{background:var(--hover)}
-#panel :is(#gallery,#glassField,#labName,.lab-switch)[hidden]{display:none}
+#panel :is(#gallery,#glassField,#labBalconyField,#labName,.lab-switch)[hidden]{display:none}
 #panel .home-field{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;font-size:13px;font-weight:550;line-height:1.4;color:var(--muted)}
 #panel .home-field select{width:100%;height:44px;min-width:0;padding-inline:12px 30px;text-overflow:ellipsis;font-size:15px;color:var(--ink);background-color:var(--field);border-radius:11px;border:1px solid var(--line);font-weight:550}
 #panel :is(.home-field select,.home-checks summary,.lab-switch button):focus-visible{outline:2px solid var(--accent);outline-offset:2px}

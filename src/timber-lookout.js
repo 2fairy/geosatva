@@ -15,7 +15,7 @@ const postFoot=.21;
 
 // Board faces follow both clipped corners. The stair aperture goes through
 // all layers. Only the two lower slabs are pierced by the wet riser.
-function deck(b,y,roof,shaft){
+function deck(b,y,roof,shaft,ribbon){
  const {back,front}=shaft;
  let soffit;
  const edge=z=>half-Math.max(0,z-depth+cut);
@@ -63,8 +63,13 @@ function deck(b,y,roof,shaft){
  for(const z of [far,near])reveal(left,z,right,z,[0,0,z===far?1:-1]);
 
  // Three thin courses leave a dark undercut below the timber edge.
- course(b,.042,y-.084,.084,.048,'wood','Верхняя кромка настила');
- course(b,.054,y-.168,.078,.12,'base','Лобовая доска');
+ if(ribbon&&roof){
+  course(b,.042,y-.079,.084,.04,'seams','Верхняя кромка кровли');
+  course(b,.054,y-.159,.078,.12,'seams','Лента кровли');
+ }else if(!ribbon){
+  course(b,.042,y-.084,.084,.048,'wood','Верхняя кромка настила');
+  course(b,.054,y-.168,.078,.12,'base','Лобовая доска');
+ }
  course(b,.075,y-.249,.052,.042,'steel','Теневой профиль');
  course(b,.175,y-.165,.1,.21,'base','Контурная обвязка');
  const xs=[-4.17,-1.14,.065,1.18,shaft.x1+.09,4.15],gy=y-.165;
@@ -84,14 +89,14 @@ function deck(b,y,roof,shaft){
 
 // The perimeter frame sits inside the overhang. Mullions, glazing stops
 // and actual visible panes have separate cross sections and depths.
-function facade(b,h,core,glass){
+function facade(b,h,core,glass,ribbon){
  const outlineWall=outline(.27),corners=outline(.358),top=2*h-slab;
  const bottom=h+.115,head=top-.125;
  let glazingArea=0,perimeter=0;
  if(!core)course(b,.35,h+.0575,.16,.115,'base','Подоконная обвязка');
- course(b,.35,top-.0625,.16,.125,'wood','Верхний пояс остекления');
+ course(b,.35,top-.0625,.16,.125,ribbon?'dark':'wood','Верхний пояс остекления');
  for(const [x,z] of corners)
-  b.beam([x,bottom,z],[x,head,z],.176,.176,'wood','Угловая стойка');
+  b.beam([x,bottom,z],[x,head,z],.176,.176,ribbon?'dark':'wood','Угловая стойка');
  for(const [side,[x,z]] of outlineWall.entries()){
   const [u,v]=outlineWall[(side+1)%outlineWall.length],length=Math.hypot(u-x,v-z);
   const dx=(u-x)/length,dz=(v-z)/length,n=[dz,0,-dx];
@@ -116,9 +121,10 @@ function facade(b,h,core,glass){
    const face=n.map(v=>-v),inset=.18;
    const finish=(lo,hi)=>({p:rect(a,d,lo,hi,inset),n:face});
    const wall=(lo,hi)=>{
-    const count=6,step=(stop-start)/count;
+    const count=ribbon?1:6,step=(stop-start)/count;
     for(let j=0;j<count;j++){
-     pane(start+j*step+.0015,start+(j+1)*step-.0015,lo,hi,0,.022,'siding','Вертикальная доска').skipLining=true;
+     pane(start+j*step+.0015,start+(j+1)*step-.0015,lo,hi,0,.022,ribbon?'plaster':'siding',
+      ribbon?'Матовая панель фасада':'Вертикальная доска').skipLining=true;
     }
     const sheet=pane(start,stop,lo,hi,.16,.016,'wall','Внутренняя обшивка');
     sheet.finishes=[finish(lo,hi===head?top:hi)];
@@ -135,7 +141,7 @@ function facade(b,h,core,glass){
    }
    // The balcony opening alone has a flush threshold. Previously the
    // 115 mm space below every opaque wall was open on the core variant.
-   const toe=core?pane(a,d,h,bottom,.01,.16,'siding','Цоколь фасада'):null;
+   const toe=core?pane(a,d,h,bottom,.01,.16,ribbon?'dark':'siding','Цоколь фасада'):null;
    const room=side===5&&[1,2,4,5].includes(i)||!tall&&side>0&&side<5&&
      (glass==='balanced'||side===3||side===1&&i===4);
    const upper=side===0&&[1,6].includes(i);
@@ -159,7 +165,7 @@ function facade(b,h,core,glass){
     const major=i%2===0;
     const setback=tall?.086:.091;
     b.beam(p(a,bottom,setback),p(a,head,setback),jamb(i),major?(tall?.16:.138):.084,
-     major?'wood':'dark',major?'Стойка фасада':'Импост',n);
+     major&&!ribbon?'wood':'dark',major?'Стойка фасада':'Импост',n);
     if(major&&tall)b.beam(p(a,bottom,-.006),p(a,head,-.006),.044,.024,'steel','Прижимной профиль',n);
    }
   }
@@ -167,8 +173,9 @@ function facade(b,h,core,glass){
  return {glazingArea,glazingFraction:glazingArea/(perimeter*(top-h))};
 }
 
-export function buildLookout({height:h,profile,glass},b){
+export function buildLookout({height:h,profile,glass,balcony},b){
  const core=profile==='core';
+ const ribbon=core&&balcony==='ribbon';
  const posts=core?[[-4.17,2.68],[-4.17,-3.54],[-1.98,3.54],[1.18,3.54],[4.15,2.68],[4.15,-.15],[4.15,-3.54]]:postLocations;
  const under=h-slab,ceiling=2*h-slab;
  const slabAt=(a,d,c,e,y,t,kind,name)=>b.panel([[a,y,c],[d,y,c],[d,y,e],[a,y,e]],kind,name,{normal:up,thickness:t});
@@ -180,17 +187,17 @@ export function buildLookout({height:h,profile,glass},b){
  function post(x,z,lo,hi,w,name,kind='base'){
   b.beam([x,lo,z],[x,hi,z],w,w,kind,name);
  }
- deck(b,h,false,core?entryShaft:shaft);deck(b,2*h,true,core?loftShaft:shaft);
+ deck(b,h,false,core?entryShaft:shaft,ribbon);deck(b,2*h,true,core?loftShaft:shaft,ribbon);
 
  // The two front corners sit back from the view. Their matching timber
  // capitals widen into the longitudinal beams above the parking envelope.
  for(const [x,z] of posts){
   post(x,z,0,.13,postFoot,'Основание опоры','concrete');
   post(x,z,.13,.215,.16,'Башмак опоры','steel');
-  post(x,z,.215,under-.09,.182,'Опора жилого этажа');
+  post(x,z,.215,under-.09,.182,'Опора жилого этажа',ribbon?'steel':'base');
   const end=z>3?z+.11:z< -3?z+.31:z+.245;
   const start=z< -3?z-.11:z>3?z-.31:z-.245;
-  b.beam([x,under-.045,start],[x,under-.045,end],.19,.09,'wood','Оголовок опоры');
+  b.beam([x,under-.045,start],[x,under-.045,end],.19,.09,ribbon?'dark':'wood','Оголовок опоры');
  }
  const rz=(ducts.z0+ducts.z1)/2;
  const base=core?garageCore(b,h):null;
@@ -235,7 +242,7 @@ export function buildLookout({height:h,profile,glass},b){
 
  }
  gardenEntry(b,core?entryShaft:shaft,under);
- const glazing=facade(b,h,core,glass);
+ const glazing=facade(b,h,core,glass,ribbon);
  const roomWall=(z,a,d)=>wall('z',z,a,d,h,ceiling,'wall','Перегородка',.08);
  roomWall(-.7,-4.054,-1.30);roomWall(2.02,-4.054,-1.30);
  function entry(x,lo,hi,a,name){

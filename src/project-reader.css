@@ -12,6 +12,11 @@
 .house-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 20px;margin-bottom:clamp(24px,2.4vw,36px)}
 .reader h1{font-size:var(--title);line-height:1.12;letter-spacing:-.05em;font-weight:600;text-wrap:balance}
 .house-places{font-size:var(--text);font-weight:500;letter-spacing:-.02em;color:var(--muted)}
+.reader .facade-choice{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin:0 0 clamp(16px,2vw,28px)}
+.facade-choice a{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:24px;font-weight:630;font-size:var(--small)}
+.facade-choice a:hover{border-color:var(--ink)}
+.facade-choice a[aria-current="page"]{color:white;background:var(--ink);border-color:var(--ink)}
+.facade-choice a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .room-details{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:24px}
 .room-details img{display:block;width:100%;height:auto;border-radius:var(--radius)}
 .house-photos,.frames,.room-details,.collection-photos{display:grid;gap:clamp(10px,1vw,16px)}

@@ -1,12 +1,12 @@
 import {benchmark,choices,offerFrom,localNumber,priceGuide} from './offer-estimate.js';
-import {storyHome,storyPath,houseStories} from './house-stories.js';
+import {storyHome,storyPath,houseStories,homeLabel} from './house-stories.js';
 import {calculationNote} from './site-dialogs.js';
 import {mountStayCalculator} from './stay-calculator.js';
 
 const one=selector=>document.querySelector(selector);
 const here=()=>new URL(location.href);
 const families={
- hexa:['Шестиугольные окна можно объединить в панораму. В этой «Гексе» кухня и санузел внизу, спальное место под сводом.','Hexagonal windows can form a wide view. The Hexa 6 has a kitchen and bathroom below a sleeping loft.','Los hexágonos forman amplias ventanas. La Hexa 6 cuenta con cocina y baño bajo un altillo para dormir.'],
+ hexa:['Кухня и санузел на первом уровне, спальное место под куполом.','Kitchen and bathroom below a sleeping loft.','Cocina y baño en el nivel inferior y dormitorio bajo la cúpula.'],
  tria:['Треугольные грани удобно продолжать в длину. В галерее свет падает с двух сторон.','Triangular panels extend along a longer span. In the gallery, daylight comes in from both ends.','Los triángulos permiten alargar la cúpula. En la galería entra luz por ambos lados.'],
  zome:['Ромбы сужаются к вершине. Для читальни мы оставили высокий центр и поставили стеллажи по краям.','Diamonds narrow towards the peak. The library keeps the tall central space open with shelving around the edge.','Los rombos se estrechan hacia la cima. La biblioteca deja libre el centro alto, con estanterías en el perímetro.']
 };
@@ -29,6 +29,12 @@ export function mountOffer(initial){
  let table,failed=false;
  const tr=(...words)=>words[lang==='es'?2:lang==='en'?1:0];
  const frame=one('#selection-form'),stage=one('#shape-view');
+ const cut=one('#shape-cut'),study=one('#shape-study'),dimensions=one('.shape-dimensions');
+ const viewButtons=[...document.querySelectorAll('[data-shape-view]')];
+ for(const button of viewButtons)button.onclick=()=>{
+  study.dataset.view=button.dataset.shapeView;
+  for(const option of viewButtons)option.setAttribute('aria-pressed',String(option===button));
+ };
  const read=()=>offerFrom(new URLSearchParams(new FormData(frame)));
  const method=calculationNote(one('#configurator'));
  const stay=mountStayCalculator(one('#economics'),{lang,investment:benchmark,onRequest:()=>goTo('#contact')});
@@ -59,14 +65,16 @@ export function mountOffer(initial){
    stage.dataset.family=o.family;
    const src='./assets/plates/ink-'+id;
    stage.src=src+'.svg'+version;
-   one('#shape-cut').src=src+'-cut.svg'+version;
+   cut.src=src+'-cut.svg'+version;
   }
-  stage.alt=home.code+tr(' · фасад и разрез',' · exterior and section',' · fachada y sección');
+  stage.alt=home.code+tr(' · фасад',' · exterior',' · fachada');
+  cut.alt=home.code+tr(' · разрез',' · section',' · sección');
   const modelSize=sample?localNumber(sample.width,lang)+' × '+localNumber(sample.depth,lang)+tr(' м',' m',' m'):'';
-  one('#family-note').textContent=!g.comparable&&sample?
-   home.code+' · '+modelSize:tr(...families[o.family]);
+  dimensions.hidden=!modelSize;
+  dimensions.lastElementChild.textContent=modelSize?tr('Габариты примера','Example footprint','Huella del ejemplo')+' · '+modelSize:'';
+  one('#family-note').textContent=!g.comparable&&sample?'':tr(...families[o.family]);
   family.href='./projects/'+storyPath(id);
-  family.textContent=tr('Пример','Example','Ejemplo')+' · '+tr(...home.title);
+  family.textContent=tr('Паспорт','Project sheet','Ficha')+' '+tr(...homeLabel(home));
   one('.ready-method').hidden=!g.comparable;
   one('.kit-method').hidden=g.comparable;
   one('.apply-cost').hidden=!g.comparable;
@@ -89,7 +97,7 @@ export function mountOffer(initial){
    return;
   }
   one('#cost-label').textContent=g.reference?
-   tr('Гекса 6 с монтажом','Hexa 6 with assembly','Hexa 6 con montaje'):
+   tr('HD6 с монтажом','HD6 with assembly','HD6 con montaje'):
    tr('Ориентир по диаметру','Budget by diameter','Estimación por diámetro');
   one('#cost-value').textContent=range(g);
   one('#cost-note').textContent=g.reference?
@@ -154,6 +162,6 @@ export function mountOffer(initial){
    table=data;
   })
   .catch(()=>{failed=true})
-  .finally(()=>{if(!priceGuide(read()).comparable)render()});
+  .finally(render);
  return {setLanguage(next){lang=next;stay.setLanguage(lang);render()}};
 }

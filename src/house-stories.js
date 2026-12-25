@@ -112,6 +112,12 @@ export const additionalRooms=[
  ['glade',21,'living','Двухместный диван','Two-seat sofa','Sofá de dos plazas']
 ].map(([home,example,kind,...name])=>({home,example,kind,name,id:'layout-'+example,path:home+'/layout-'+example+'.html'}));
 export const layoutsFor=home=>additionalRooms.filter(item=>item.home===home.id);
+export function homeLabel(home){
+ if(home.type||home.id==='wings')return home.title;
+ if(home.id==='film')return ['HD6 · плёнка','HD6 · film','HD6 · película'];
+ if(home.id==='tent')return ['HD5 · тент','HD5 · canvas','HD5 · lona'];
+ return [home.code,home.code,home.code];
+}
 export const formViews=home=>['pair','water','longhall','duet','wings','gallery11'].includes(home.id)||
  (home.type&&!['saucer','alpine'].includes(home.type))?3:1;
 export const formFrame=(home,i=0)=>home.id+(i?'-'+(i+1):'');

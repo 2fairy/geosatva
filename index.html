@@ -28,6 +28,9 @@
 <body class="landing">
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="person" viewBox="0 0 20 20"><circle cx="10" cy="5.4" r="2.6"/><path d="M4.6 16v-1.6a5.4 5.4 0 0 1 10.8 0V16"/></symbol>
+    <symbol id="calc-note" viewBox="0 0 20 20"><path d="M5 3.5h10v13H5zM7.5 7h5m-5 3h5m-5 3h3"/></symbol>
+    <symbol id="arrow-link" viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5"/></symbol>
   </svg>
   <header class="mast">
     <div class="page mast-inner">
@@ -69,7 +72,7 @@
         <div class="lead">
           <p data-en="We can build on your site or prepare a kit for you to assemble." data-es="Montamos tu casa en el terreno o preparamos un kit para que la construyas tú.">Соберём дом на вашем участке или подготовим комплект для самостоятельной сборки.</p>
           <a href="#houses" class="primary" data-en="Choose a dome" data-es="Elegir casa">Подобрать дом</a>
-          <a class="scope-shortcut" id="enter" href="./editor.html"><span>Открыть редактор</span></a>
+          <a class="primary hero-editor" id="enter" href="./editor.html"><span>Открыть редактор</span></a>
         </div>
       </div>
     </section>
@@ -88,47 +91,46 @@
             <img src="./assets/plates/ink-pair.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-pair-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Twin domes" data-es="Dos cúpulas">Два купола</strong><small>HD6 Duo</small></span>
+          <span class="caption"><strong>HD6 Duo</strong></span>
         </a>
         <a class="specimen" href="./projects/water/" data-home="water">
           <span class="engraving">
             <img src="./assets/plates/ink-water.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-water-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Large dome" data-es="Gran cúpula">Большой купол</strong><small>HD8</small></span>
+          <span class="caption"><strong>HD8</strong></span>
         </a>
         <a class="specimen" href="./projects/library/" data-home="library">
           <span class="engraving">
             <img src="./assets/plates/ink-library.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-library-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Diamond vault" data-es="Bóveda de rombos">Ромбический свод</strong><small>ZD8</small></span>
+          <span class="caption"><strong>ZD8</strong></span>
         </a>
         <a class="specimen" href="./projects/glade/" data-home="glade">
           <span class="engraving">
             <img src="./assets/plates/ink-glade.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-glade-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Classic dome" data-es="Cúpula clásica">Классический купол</strong><small>HD6</small></span>
+          <span class="caption"><strong>HD6</strong></span>
         </a>
         <a class="specimen" href="./projects/longhall/" data-home="longhall">
           <span class="engraving">
             <img src="./assets/plates/ink-longhall.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-longhall-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Oval vault" data-es="Bóveda ovalada">Овальный свод</strong><small>TRIA 11 × 7</small></span>
+          <span class="caption"><strong>TRIA 11 × 7</strong></span>
         </a>
         <a class="specimen" href="./projects/film/" data-home="film">
           <span class="engraving">
             <img src="./assets/plates/ink-film.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-film-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Film dome" data-es="Cúpula de película">Купол под плёнкой</strong><small>HD6</small></span>
+          <span class="caption"><strong>HD6 · плёнка</strong></span>
         </a>
       </div>
       <div class="house-expansion">
         <button type="button" class="more" id="all-houses" aria-controls="house-cards" aria-expanded="false"><span data-en="All designs" data-es="Todas las casas">Все дома</span></button>
-        <a href="#interiors" data-en="By interior" data-es="Por interior">По интерьеру</a>
       </div>
     </section>
     <section class="page stories" id="interiors" aria-labelledby="interiors-title">
@@ -143,11 +145,15 @@
     <section class="page offer" id="configurator" aria-labelledby="config-title">
       <div class="offer-presentation">
         <h2 id="config-title" data-en="Shape and cost" data-es="Forma y precio">Форма и стоимость</h2>
-        <div class="shape-study">
+        <div class="shape-controls filters" role="group" aria-label="Вид модели" data-label="Model view" data-label-es="Vista del modelo">
+          <button type="button" aria-controls="shape-study" aria-pressed="true" data-shape-view="facade" data-en="Exterior" data-es="Fachada">Фасад</button>
+          <button type="button" aria-controls="shape-study" aria-pressed="false" data-shape-view="section" data-en="Section" data-es="Sección">Разрез</button>
+        </div>
+        <div class="shape-study" id="shape-study" data-view="facade">
           <img id="shape-view" src="./assets/plates/ink-glade.svg" width="800" height="800" alt="Гекса" decoding="async" loading="lazy">
           <img id="shape-cut" src="./assets/plates/ink-glade-cut.svg" width="800" height="800" alt="" decoding="async" loading="lazy">
-          <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path d="M66 8 34 92"/><path d="m66 5 1.7 4.5-4.8-1.8zm-32 90-1.7-4.5 4.8 1.8z"/></svg>
         </div>
+        <div class="shape-dimensions" hidden><svg viewBox="0 0 100 12" aria-hidden="true"><path d="M5 1v10m90-10v10M5 6h90m-85-3L5 6l5 3m80-6 5 3-5 3"/></svg><span></span></div>
         <p id="family-note"></p>
         <a id="family-project" href="./projects/glade/"></a>
       </div>
@@ -194,12 +200,18 @@
           <strong id="cost-value"></strong>
           <p id="cost-note"></p>
         </div>
-        <div class="offer-actions">
-          <a href="#contact" class="primary request-choice" data-en="Discuss project" data-es="Consultar proyecto">Обсудить проект</a>
-          <a id="example-cost" href="./projects/glade/#materials" hidden>Смета и доставка · HD6</a>
-          <a href="#economics" class="apply-cost" data-en="Use in rental estimate" data-es="Calcular alquiler">В расчёт аренды</a>
-          <button type="button" class="method-trigger" aria-haspopup="dialog" aria-controls="cost-method"><span data-en="How it works" data-es="Cómo se calcula">Как считаем</span></button>
+        <div class="offer-actions project-request">
+          <a href="#contact" class="primary request-choice" data-en="Discuss the project" data-es="Consultar proyecto">Обсудить проект</a>
+          <span data-en="Share the location and access to your site." data-es="Indica dónde está tu parcela y cómo se accede.">Укажите регион и подъезд к участку</span>
         </div>
+        <details class="offer-method">
+          <summary><svg aria-hidden="true"><use href="#calc-note"/></svg><span data-en="Estimate details" data-es="Detalles del cálculo">Детали расчёта</span></summary>
+          <div class="offer-actions">
+          <a id="example-cost" href="./projects/glade/#materials" hidden>Смета и доставка · HD6</a>
+          <a href="#economics" class="apply-cost"><svg aria-hidden="true"><use href="#arrow-link"/></svg><span data-en="Use in rental estimate" data-es="Calcular alquiler">В расчёт аренды</span></a>
+          <button type="button" class="method-trigger" aria-haspopup="dialog" aria-controls="cost-method"><svg aria-hidden="true"><use href="#calc-note"/></svg><span data-en="How it works" data-es="Cómo se calcula">Как считаем</span></button>
+          </div>
+        </details>
         <dialog id="cost-method" class="site-dialog method" aria-labelledby="cost-method-title">
           <div class="method-heading">
             <h2 id="cost-method-title"><span data-en="How we estimate the cost" data-es="Cómo estimamos el precio">Из чего складывается цена</span></h2>
@@ -223,27 +235,24 @@
       <div class="build-sequence">
         <article>
           <img width="1200" height="900" src="./assets/sites/work-bench.jpg" loading="lazy" decoding="async" alt="Готовая закрытая сота на сборочном столе" data-alt="A closed honeycomb module on the workbench" data-alt-es="Un módulo hexagonal cerrado en el banco">
-          <h3 data-en="At the workshop" data-es="En el taller">В мастерской</h3>
-          <p data-en="We fit the infill and close each opaque module in the workshop. Window modules follow the glazing plan." data-es="Colocamos el relleno y cerramos cada módulo opaco en el taller. Los módulos de ventana siguen el plano de acristalamiento.">В глухие соты закладываем заполнение и закрываем их с обеих сторон. Оконные модули собираем по схеме остекления.</p>
+          <p data-en="We fit the infill into the frame and sheath the opaque cell on both faces. Glazed cells follow the window schedule." data-es="Colocamos el relleno en el bastidor y revestimos el módulo opaco por ambas caras. Los módulos acristalados siguen el plano de ventanas.">Заполнение укладываем в рамку соты и закрываем модуль обшивкой с двух сторон. Оконные соты собираем по ведомости остекления.</p>
         </article>
         <article>
           <img width="1200" height="900" src="./assets/sites/work-site.jpg" loading="lazy" decoding="async" alt="Двое мастеров подгоняют следующую соту к соседней" data-alt="Two builders align the next module with its neighbour" data-alt-es="Dos montadores ajustan el siguiente módulo al anterior">
-          <h3 data-en="On site" data-es="En la parcela">На участке</h3>
-          <p data-en="We check the base and service entries, then join the finished modules edge to edge, one at a time, starting with the bottom row." data-es="Revisamos la base y las conexiones. Unimos los módulos acabados por sus bordes, uno a uno, desde la fila inferior.">Проверяем основание и выводы сетей. Собираем купол из готовых сот, стыкуя их одну за другой от нижнего ряда.</p>
+          <p data-en="We check the base elevation and utility entry points. The shell is assembled from finished cells, starting with the bottom row and aligning adjoining edges." data-es="Comprobamos la cota de la base y las acometidas. Montamos la envolvente desde la fila inferior, alineando los cantos contiguos.">Сверяем отметку основания и выводы коммуникаций. Монтаж оболочки ведём от нижнего ряда, совмещая кромки соседних сот.</p>
         </article>
         <article>
           <img width="840" height="630" src="./assets/stories/blue-photo.jpg" loading="lazy" decoding="async" alt="">
-          <h3 data-en="Inside the dome" data-es="En el interior">Внутри дома</h3>
-          <p data-en="We fit the door, connect the equipment and finish the rooms according to the agreed design." data-es="Instalamos la puerta, conectamos los equipos y terminamos el interior según el proyecto.">Ставим дверь, подключаем оборудование и обустраиваем комнаты по выбранной планировке.</p>
+          <p data-en="Door openings, room layout and connection points follow the selected plan. Furniture and equipment are fitted to the finished interior." data-es="Los huecos de puertas, la distribución y los puntos de conexión siguen el plano elegido. Ajustamos el mobiliario y los equipos al interior terminado.">Дверные проёмы, места подключения и расстановку берём из выбранной планировки. Встроенную мебель подгоняем по размерам готового помещения.</p>
         </article>
       </div>
       <div class="self-build">
-        <h3 data-en="Build it yourself" data-es="Construye tu casa">Собрать самому</h3>
+        <h3 data-en="Project files for your build" data-es="Archivos para construir">Проекты для сборки</h3>
         <div>
-          <p data-en="Each project comes with a 3D model, drawings and a parts list. Edit the windows and layout in your copy, then share a link with your builder." data-es="Cada proyecto incluye un modelo 3D, planos y una lista de piezas. Ajusta las ventanas y la distribución y comparte el enlace con tu equipo.">В каждом проекте есть 3D-модель, чертежи и ведомость деталей. Откройте копию в редакторе, поменяйте окна и планировку, отправьте ссылку мастеру.</p>
+          <p data-en="Open a project to find its 3D model and any available drawings, quantities and estimates. Use them to plan the build. If you have adapted a project, send us the link and tell us where you want to build." data-es="Abre un proyecto para consultar su modelo 3D y los planos, cantidades y presupuestos disponibles. Úsalos para preparar la obra. Si adaptas un proyecto, envíanos el enlace y la ubicación.">В карточках домов доступны 3D-модели, а у проработанных проектов — чертежи, ведомости деталей и расчёты. Используйте их для подготовки сборки. Если адаптировали проект, пришлите нам ссылку и расскажите, где хотите строить.</p>
           <div class="offer-actions">
             <a href="#houses" data-en="Explore projects" data-es="Ver proyectos">Смотреть проекты</a>
-            <a href="./editor.html#share" data-en="Share your design" data-es="Compartir mi diseño">Поделиться своим проектом</a>
+            <a href="#contact" data-en="Send us your design" data-es="Envíanos tu proyecto">Прислать свой проект</a>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import {readFileSync,existsSync} from 'node:fs';
 import {formLink} from './form-link.mjs';
-import {formViews,formFrame,layoutsFor,additionalForms,additionalRooms,homeCatalogue} from '../src/house-stories.js';
+import {formViews,formFrame,layoutsFor,additionalForms,additionalRooms,homeCatalogue,homeLabel} from '../src/house-stories.js';
 const mast=readFileSync(new URL('../index.html',import.meta.url),'utf8').match(/<header class="mast">[\s\S]*?<\/header>/)[0];
 // Static bilingual project sheets. Everything needed to compare models or
 // download the drawings works without initialising the 3D editor.
@@ -51,8 +51,8 @@ const collections=[
 ];
 const livingPlans=JSON.parse(readFileSync(new URL('../assets/living/plans.json',import.meta.url)));
 const envelopes=JSON.parse(readFileSync(new URL('../assets/living/envelopes.json',import.meta.url)));
-function formFacts(home){
- const [w,h,d]=envelopes[home.id];
+function formFacts(home,envelope){
+ const [w,h,d]=envelopes[envelope??home.id];
  const facts=[
   [t('Габариты модели','Model footprint'),measure(w,2,'','')+' × '+measure(d,2,'м','m')],
   [t('Высота модели','Model height'),measure(h,2,'м','m')],
@@ -105,16 +105,18 @@ function livingSection(home,selected,q){
 export function facade(key){
  return 'forms/'+key+(existsSync(new URL('../assets/forms/'+key+'-photo.jpg',import.meta.url))?'-photo':'')+'.jpg';
 }
-export function formOpening(home,q){
+export function formOpening(home,q,{selector='',suffix=''}={}){
  const count=formViews(home);
+ const name=homeLabel(home);
  const shots=Array.from({length:count},(_,i)=>{
-  const key=formFrame(home,i);
+  const key=formFrame(home,i)+suffix;
   const src='../../assets/'+facade(key)+q;
   return `<button class="opening-image" type="button" data-outside="${home.id}" data-full="${src}">
-  <img src="${src}" alt="${home.title[0]} · ${i+1}" data-alt="${home.title[1]} · ${i+1}" ${i?'':'fetchpriority="high"'}></button>`;
+  <img src="${src}" alt="${escape(name[0])} · ${i+1}" data-alt="${escape(name[1])} · ${i+1}" ${i?'':'fetchpriority="high"'}></button>`;
  });
  return `<section class="page opening" aria-labelledby="project-title">
- <div class="house-title"><h1 id="project-title">${t(...home.title)}</h1><div class="house-places">${home.code}${home.detail?' · '+t(...home.detail):''}</div></div>
+ <div class="house-title"><h1 id="project-title">${t(...name)}</h1>${home.type||home.detail?`<div class="house-places">${home.type?home.code:''}${home.detail?(home.type?' · ':'')+t(...home.detail):''}</div>`:''}</div>
+ ${selector}
  <div class="house-photos" data-shots="${count}">${shots.join('')}</div>
  <small class="room-credit">${t('Визуализация по 3D-модели · Без мебели','3D visualisation · Unfurnished')}</small></section>`;
 }
@@ -542,7 +544,7 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
  return readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,planTitle,opening,projectHref,fit,more,next,chapters});
 }
 
-export function readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,planTitle,opening,projectHref,fit,more,next,chapters,priced=true}){
+export function readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,planTitle,opening,projectHref,fit,more,next,chapters,priced=true,envelope}){
  const back='../../?'+(from==='houses'?'forms=all':'more=rooms')+'#'+from;
  const header=mast.replaceAll('href="#','href="../../#').replaceAll('="./','="../../').replaceAll('.svg#','.svg'+q+'#').replace('icon.svg"','icon.svg'+q+'"').replace('href="../../#'+from+'"','aria-current="page" href="../../#'+from+'"');
  const home=homeCatalogue.find(h=>h.id===path.split('/')[0]);
@@ -589,7 +591,7 @@ export function readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,
     <input type="text" readonly hidden aria-label="Ссылка на проект" data-label="Project link">
    </div>
   </div>
-  ${!selected?formFacts(home):''}
+  ${!selected?formFacts(home,envelope):''}
   ${stay}
   ${chapters}
   <section id="contact" class="page contact" aria-labelledby="contact-title">

@@ -6,11 +6,12 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 from pypdf import PdfReader
-import json,subprocess,os
+import json,subprocess,os,sys
 from svglib.svglib import svg2rlg
 from reportlab.graphics import renderPDF
 
 source=Path(os.environ.get('PORTRAIT_DIR','output/room-portraits'))
+model_dir=Path(os.environ.get('TIMBER_EDITION_DIR','outputs/timber-lab/sculta-edition-0'))
 target=Path('assets/rooms')
 target.mkdir(parents=True,exist_ok=True)
 base='https://2fairy.github.io/geosatva/'
@@ -53,7 +54,7 @@ def generate(ids,file,title):
   (_,t,first),(_,v,_)=catalog[key]
   record=json.loads((source/(key+'.json')).read_text())
   name=record['name']
-  f=json.loads(Path('outputs/timber-lab/sculta-edition-0/'+key+'.json').read_text())
+  f=json.loads((model_dir/(key+'.json')).read_text())
   dims=' × '.join(f'{v:.2f}'.replace('.',',') for v in (f['dim']['w'],f['dim']['l'],f['bounds'][1][1]))+' м'
   sheet();folio(1,'Дома и интерьеры')
   photo(first+'-outside',34,97,648)
@@ -84,7 +85,7 @@ def generate(ids,file,title):
  for j,page in enumerate(doc.pages):
   assert 'GEOSATVA' in page.extract_text()
   if j%4:assert page.get('/Annots')
-for key,data in catalog.items():
+for key in sys.argv[1:] or catalog:
  generate([key],key,json.loads((source/(key+'.json')).read_text())['name'])
 
 generate(list(catalog),'collection','Девять проектов и восемнадцать интерьеров')

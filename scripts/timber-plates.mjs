@@ -63,8 +63,8 @@ function details(model){
  return result;
 }
 
-function camera(parts,id){
- const yaw=bearings[id],pitch=id==='lookout'?.35:id==='saucer'?.28:.49;
+function camera(parts,id,top=false){
+ const yaw=top?0:bearings[id],pitch=top?Math.PI/2:id==='lookout'?.35:id==='saucer'?.28:.49;
  const along=[Math.sin(yaw),0,Math.cos(yaw)];
  const to=basis(add(mul(along,Math.cos(pitch)),[0,Math.sin(pitch),0]));
  const pts=parts.flatMap(({planes})=>planes.flat().map(to));
@@ -73,7 +73,7 @@ function camera(parts,id){
   return [(lo+hi)/2,hi-lo];
  });
  const scale=Math.min(756/w,716/h);
- return {along,project:p=>{
+ return {along:top?[0,0,0]:along,project:p=>{
   const [u,v,z]=to(p);
   return [400+scale*(u-x),400-scale*(v-y),scale*z];
  }};
@@ -231,16 +231,19 @@ function plate(parts,{project,along},height,cut){
   '<rect width="800" height="800" fill="#fff"/><g id="shell">'+windows+
   [...lines].map(([width,d])=>mark(d,width)).join('')+'</g><g id="foreground"></g></svg>\n';
 }
-const only=process.argv.slice(2);
+const top=process.argv.includes('--plan');
+const only=process.argv.slice(2).filter(arg=>arg!=='--plan');
 for(const id of only.length?only:Object.keys(editions))for(const i of editions[id].keys()){
  const model=buildTimberFrame(roomEdition(id,i));
  const parts=[...model.panels,...model.beams].map(part=>({part,planes:faces(part)}));
- const view=camera(parts,id);
+ const view=camera(parts,id,top);
  parts.push(...details(model));
- for(const suffix of i?['-'+editions[id][i]+'-cut']:['','-cut']){
+ const suffixes=top?['-'+editions[id][i]+'-plan']:i?['-'+editions[id][i]+'-cut']:['','-cut'];
+ const directory=top?'rooms/room-':'plates/ink-room-';
+ for(const suffix of suffixes){
   const svg=plate(parts,view,model.levels.room.y,!!suffix);
   if(/NaN|undefined|Infinity/.test(svg))throw Error('Invalid plate '+id);
-  await writeFile(new URL('../assets/plates/ink-room-'+id+suffix+'.svg',import.meta.url),svg);
+  await writeFile(new URL('../assets/'+directory+id+suffix+'.svg',import.meta.url),svg);
   console.log(id,suffix,svg.length);
  }
 }

@@ -2,7 +2,7 @@ import {roomPhotos} from './room-life.js';
 import {mountSiteDialogs} from './site-dialogs.js';
 import {draftKey} from './project-intent.js';
 import {interiors} from './showcase.js';
-import {roomHomes,additionalRooms,homeCatalogue as catalogue,rooms,storyHome,roomPath} from './house-stories.js';
+import {roomHomes,additionalRooms,homeCatalogue as catalogue,rooms,storyHome,roomPath,homeLabel,layoutsFor} from './house-stories.js';
 import {mountOffer} from './site-offer.js';
 
 const one=selector=>document.querySelector(selector);
@@ -55,11 +55,12 @@ function registerCut(img){
 const homes=one('#house-cards'),expandHomes=one('#all-houses');
 const moreHomes=new Map();
 const library=[...interiors,...additionalRooms,...roomHomes.flatMap(home=>home.items)];
+let livingPlans={};
 for(const home of catalogue.slice(6)){
  const card=document.createElement('a');
  card.href='./projects/'+home.id+'/';
  card.className='specimen';card.dataset.home=home.id;
- card.innerHTML='<span class="engraving"></span><span class="caption"><strong></strong><small></small></span>';
+ card.innerHTML='<span class="engraving"></span><span class="caption"><strong></strong></span>';
  for(const suffix of ['','-cut']){
   const img=document.createElement('img');
   img.width=img.height=800;img.alt='';img.loading='lazy';img.decoding='async';
@@ -73,7 +74,12 @@ for(const card of homes.querySelectorAll('[data-home]')){
  const plate=card.querySelector('.engraving');
  const example=document.createElement('span');
  example.className='section-label';
- card.append(example);
+ plate.append(example);
+ const caption=card.querySelector('.caption');
+ caption.querySelector('small')?.remove();
+ const meta=document.createElement('small');
+ meta.className='home-meta';
+ caption.append(meta);
  plate.style.setProperty('--plate-scale',String(catalogue.find(home=>home.id===card.dataset.home).plateScale));
  registerCut(plate.querySelector('img+img'));
 }
@@ -85,10 +91,11 @@ function setParam(key,value){
 }
 const formBar=one('#form-filters'),cutMode=one('#cut-mode');
 const formGroups={
- featured:['Избранные','Featured','Destacados'],all:['Все','All','Todas'],
+ featured:['Основные','Core models','Principales'],
  single:['Одиночные','Single','Individuales'],joined:['Составные','Joined','Compuestas'],
- light:['Лёгкие','Lightweight','Ligeras'],hexa:['HEXA'],tria:['TRIA'],zome:['ZOME']
+ light:['Лёгкие','Lightweight','Ligeras'],hexa:['HEXA'],tria:['TRIA'],zome:['ZOME'],all:['Все','All','Todas']
 };
+const defaultForms='featured';
 function matches(home,key){
  if(key==='featured')return !moreHomes.has(home);
  if(key==='all'||home.kind===key)return true;
@@ -98,13 +105,13 @@ for(const key of Object.keys(formGroups)){
  const button=document.createElement('button');
  button.type='button';button.dataset.forms=key;
  button.setAttribute('aria-controls',homes.id);
- button.onclick=()=>{setParam('forms',key==='all'?'':key);showHomes()};
+ button.onclick=()=>{setParam('forms',key===defaultForms?'':key);showHomes()};
  formBar.append(button);
 }
 cutMode.onclick=()=>{setParam('cuts',url().searchParams.get('cuts')==='1'?'':'1');showHomes()};
 function showHomes(){
  const filters=url().searchParams,requested=filters.get('forms');
- const key=Object.hasOwn(formGroups,requested)?requested:'all';
+ const key=Object.hasOwn(formGroups,requested)?requested:defaultForms;
  const cuts=filters.get('cuts')==='1';
  cutMode.setAttribute('aria-pressed',String(cuts));
  homes.classList.toggle('show-cuts',cuts);
@@ -116,16 +123,37 @@ function showHomes(){
  for(const home of catalogue){
   const card=moreHomes.get(home)??one('[data-home="'+home.id+'"]');
   card.hidden=!matches(home,key);
-  const title=tr(...home.title);
-  card.querySelector('strong').textContent=title;
-  card.querySelector('small').textContent=home.code+(home.detail?' · '+tr(...home.detail):'');
+  card.querySelector('strong').textContent=tr(...homeLabel(home));
+  const items=[...home.items,...layoutsFor(home)];
+  const sizes=[...new Set(items.map(item=>livingPlans[item.example]?.beds).filter(Boolean))].sort((a,b)=>a-b);
+  const uses=new Set(items.map(roomGroup).filter(Boolean));
+  const spaces=items.map(v=>v.detail?.[0]?.match(/^(\d+) (?:мест[ао]?|музыканта|кресла|рабочих места)$/)?.[1]).filter(Boolean);
+  const type=home.type==='saucer'?tr('Павильон','Pavilion','Pabellón'):
+   sizes.length?tr('Жилые планировки','Residential layouts','Planos residenciales'):
+   ['film','room-garden'].includes(home.id)?tr('Сад и отдых','Garden & leisure','Jardín y descanso'):
+   uses.size===1&&uses.has('work')?tr('Работа','Work','Trabajo'):
+   uses.size===1&&uses.has('library')?tr('Библиотека','Library','Biblioteca'):
+   uses.size===1&&uses.has('practice')?tr('Зал для занятий','Practice hall','Sala de práctica'):'';
+  const capacity=sizes.length>1?sizes[0]+'–'+sizes.at(-1):sizes[0];
+  const seats=home.type==='saucer'?8:uses.size===1&&new Set(spaces).size===1?spaces[0]:null;
+  const meta=card.querySelector('.home-meta');
+  meta.textContent=type;
+  if(capacity||seats){
+   const badge=document.createElement('span');
+   badge.className='capacity';
+   badge.setAttribute('aria-label',(capacity||seats)+' '+(capacity?
+    tr('постоянных спальных мест','permanent beds','plazas para dormir'):tr('мест по планировке','places shown in the layout','plazas en el plano')));
+   badge.innerHTML='<svg aria-hidden="true"><use href="#person"/></svg><span aria-hidden="true">'+(capacity||seats)+'</span>';
+   meta.append(badge);
+  }
+  meta.hidden=!meta.textContent;
   card.querySelector('.section-label').textContent=home.shape&&home.id!=='hd5'||['td6','zd7','wings','duet','tent'].includes(home.id)?
    tr('Разрез','Section','Sección'):tr('Пример интерьера','Interior example','Ejemplo de interior');
  }
- expandHomes.setAttribute('aria-expanded',String(key!=='featured'));
+ expandHomes.setAttribute('aria-expanded',String(key==='all'));
  expandHomes.textContent=key==='all'?tr('Свернуть','Show fewer','Ver menos'):tr('Все дома','All designs','Todas las casas')+' · '+catalogue.length;
  expandHomes.onclick=()=>{
-  setParam('forms',key==='all'?'featured':'');
+  setParam('forms',key==='all'?'':'all');
   showHomes();
   if(key!=='featured')one('#houses').scrollIntoView();
   else moreHomes.values().next().value.focus({preventScroll:true});
@@ -189,8 +217,9 @@ function showRooms(){
  container.replaceChildren(...shown.map(item=>{
   const card=cards.get(item)??makeCard(item);
   card.querySelector('strong').textContent=tr(...(item.name??rooms[item.id]));
-  const home=item.home?catalogue.find(h=>h.id===item.home).title:item.type?item.title:storyHome(item.id).title;
-  card.querySelector('small').textContent=tr(...home)===card.querySelector('strong').textContent?storyHome(item.id)?.code??'':tr(...home);
+  const home=item.home?catalogue.find(h=>h.id===item.home):item.type?catalogue.find(h=>h.type===item.type):storyHome(item.id);
+  card.querySelector('small').textContent=tr(...homeLabel(home));
+  card.title=card.querySelector('strong').textContent+' · '+card.querySelector('small').textContent;
   return card;
  }));
  moreRooms.hidden=choices.length<=6;
@@ -239,6 +268,10 @@ window.addEventListener('pageshow',e=>{
 });
 window.addEventListener('popstate',()=>{showHomes();showRooms()});
 translate();
+fetch('./assets/living/plans.json'+version)
+ .then(response=>response.ok?response.json():{})
+ .then(data=>{livingPlans=data;showHomes()})
+ .catch(()=>{});
 
 // A browser Back retains its own scroll history. The explicit return link
 // also works after visiting several room pages in the same catalogue.

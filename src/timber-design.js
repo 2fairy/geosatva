@@ -46,6 +46,7 @@ export function timberDesign(type,options={}){
  if(config.profile==='core')delete config.diameter;
  if(type==='lookout')config.study=options.study===true;
  if(type==='lookout')config.glass=['private','open'].includes(options.glass)?options.glass:'balanced';
+ if(type==='lookout'&&config.profile==='core')config.balcony=options.balcony==='ribbon'?'ribbon':'original';
  if(type==='court')config.sliders=['open','closed'].includes(options.sliders)?options.sliders:'auto';
  return config;
 }
@@ -59,7 +60,7 @@ export function timberRoute({search,hash}){
  const number=key=>query.get(key)?Number(query.get(key)):undefined;
  const ref=number('ref');
  const reference=Number.isFinite(ref)&&ref>0?ref:hd6Height;
- return {config:timberDesign(type,{diameter:number('d'),sliders:query.get('sliders'),height:number('h')??fromReference(type,reference).height,
+ return {config:timberDesign(type,{diameter:number('d'),sliders:query.get('sliders'),balcony:query.get('balcony'),height:number('h')??fromReference(type,reference).height,
   length:number('l'),city:query.get('city'),season:query.get('season'),cabinetCm:number('cabinetCm'),seatCm:number('seatCm'),bedCm:number('bedCm'),deskCm:number('deskCm'),lining:query.get('lining'),study:query.get('study')==='1',style:query.get('style'),variant:number('v'),extra:query.get('extra'),extra2:query.get('extra2'),places:number('places'),interior:query.get('room')??'family',bed:query.get('bed')!=='0',storage:query.get('storage')!=='0',kitchen:query.get('kitchen')!=='0',pack:query.get('pack')!=='0',glass:query.get('glass'),profile:query.get('mesh'),split:query.get('split')==='1'}),reference};
 }
 export function timberURL(c,reference=hd6Height){
@@ -81,6 +82,7 @@ export function timberURL(c,reference=hd6Height){
  if(c.interior)query.set('room',c.interior);
  if(c.glass&&c.glass!=='balanced')query.set('glass',c.glass);
  if(c.sliders&&c.sliders!=='auto')query.set('sliders',c.sliders);
+ if(c.balcony==='ribbon')query.set('balcony',c.balcony);
  if(c.split)query.set('split','1');
  if(c.profile!==profilesFor(c.type)[0])query.set('mesh',c.profile);
  return './editor.html?'+query;
