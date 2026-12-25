@@ -1,3 +1,4 @@
+import {innerFaces,linePanel} from './timber-lining.js';
 import {spaceFinishes} from './space-finishes.js';
 import {textiles} from './timber-details.js';
 import * as T from './three-runtime.js';
@@ -8,11 +9,11 @@ import {segmentKey} from './timber-assembly.js';
 const palette={
  wood:0xf3efe9, portal:0xe3d3be, base:0xc2b7ad, deck:0xeee9e2, floor:0xe9edf2, trim:0xe6d7bf,
  steel:0x435059, dark:0x293738, bronze:0x82664e, metal:0xd2d7d6, glass:0x315e71, siding:0xddd8d4, seams:0x4c575c,
- plant:0x659546, linen:0xffe6bc, furniture:0xe0c2a3, wall:0xeedbc1, door:0x9b8270, guard:0x96cad3,
+ plant:0x659546, linen:0xffe6bc, furniture:0xe0c2a3, wall:0xeedbc1, door:0x596562, plaster:0xe9e5d9, guard:0x96cad3,
  water:0x529cb2, concrete:0x96948d, fabric:0x929260
 };
-const woodKinds=new Set(['wood','portal','base','deck','floor','trim','siding','door','furniture']);
-const cover=new Set(['bronze','glass','metal','siding','seams','wall','door','guard']);
+const woodKinds=new Set(['wood','portal','base','deck','floor','trim','siding','furniture']);
+const cover=new Set(['plaster','bronze','glass','metal','siding','seams','wall','door','guard']);
 const blank=component('stem').attributes.position;
 const cushion=component('upholstery').attributes.position;
 const stock=component('stock').attributes.position;
@@ -66,12 +67,33 @@ function windowLight(shader){
 const decor=new Set(['furniture','linen','fabric','plant']);
 export const layerOf=part=>part.service?'service_'+part.kind:part.interior&&!decor.has(part.kind)?'interior_'+part.kind:part.finish??part.kind;
 
+// Include the very same reveals, plinth and wall faces in the placement
+// sweep before the cabinet is fitted. The construction stock stays intact.
+export function roomEnvelope(model){
+ const inner=innerFaces(model),faces=[];
+ const collect=(kind,part,tris)=>{
+  for(const p of tris)faces.push({p,part});
+ };
+ for(const part of model.panels)linePanel(part,inner.get(part),model.levels,collect,triangles);
+ return faces;
+}
+
 // Keep a single pick ID per physical piece when batching by finish. Sculta
 // uses the very same ranges to keep neighbouring blanks separate on import.
 export function timberMeshes(model,woodMap){
  const {style,lining,interior:purpose}=model.config;
  const finish=spaceFinishes({settings:{purpose:purpose==='family'?'home':purpose,cover:'panels',style,lining}})??{};
  const wall=finish.wall??{type:style==='timber'?'WOOD':'LAMINATE',color:style==='timber'?0xeacdac:0xece6da,roughness:.8};
+ const inner=innerFaces(model);
+ const swatches={
+  lining:wall,
+  plaster:{type:'STONE',color:palette.plaster,roughness:.93},
+  door:{type:'LAMINATE',color:palette.door,roughness:.58,metalness:.1},
+  floor:finish.floor??{type:'WOOD',color:style==='timber'?0xc39d76:0xd9c5ab,roughness:.71},
+  plinth:finish.plinth??{type:'WOOD',color:style==='timber'?0x9e754d:0xc2aa8e,roughness:.7},
+  frame:finish.frame??{type:'WOOD',color:style==='timber'?0x8e6945:0x917d69,roughness:.55},
+  joint:{type:'LAMINATE',color:finish.joint??0xa89378,roughness:.8}
+ };
  const group=new T.Group(),layers={},batches=new Map(),edges=new Map();
  function append(kind,part,tris){
   if(!batches.has(kind))batches.set(kind,{pos:[],uv:[],cuts:[],parts:[]});
@@ -94,14 +116,7 @@ export function timberMeshes(model,woodMap){
    /подушка|матрас|спинка стула|спинка дивана|кресло|спинка кресла|пуф|сиденье/i.test(part.name)?cushion:null;
   append(layerOf(part),part,profile&&part.a&&!part.solid?
    boxTriangles(part.a,part.b,part.frame.side,part.frame.n,part.width,part.depth,profile):partTriangles(part));
-  // Thin, inset finish on the room side. Retain the original shell,
-  // glass openings, cut list and individual panel IDs.
-  if(part.p&&['metal','wall','siding'].includes(part.kind)&&part.area>.058&&
-    !/капельник|свес|канал|балкон|гараж|лестниц|борт/i.test(part.name)){
-   const center=mean(part.p),offset=mul(part.n,-part.thickness-.007);
-   const p=part.p.map(v=>add(add(v,offset),mul(sub(center,v),.006))).reverse();
-   append('interior_lining',part,triangles({p,n:mul(part.n,-1)}));
-  }
+  if(part.p)linePanel(part,inner.get(part),model.levels,append,triangles);
   if(!part.rim)continue;
   for(const [i,a] of part.p.entries()){
    const b=part.p[(i+1)%part.p.length],key=segmentKey(a,b);
@@ -126,21 +141,13 @@ export function timberMeshes(model,woodMap){
   geometry.computeVertexNormals();
   geometry.userData.scultaCuts=cuts;
   const metal=['bronze','metal','steel','seams'].includes(kind),glass=kind==='glass'||kind==='guard';
-  const surface=kind==='lining'?wall:kind==='floor'?finish.floor:null;
+  const surface=swatches[kind];
   const mat=new T.MeshStandardMaterial({color:surface?.color??textiles[model.config.style]?.[kind]??palette[kind],side:T.DoubleSide,
    map:(surface?surface.type==='WOOD':woodKinds.has(kind))&&woodMap?woodMap:null,
-   roughness:surface?.roughness??(glass?.105:metal?.51:.78),metalness:glass?.12:metal?.28:0,
+   roughness:surface?.roughness??(glass?.105:metal?.51:.78),metalness:surface?.metalness??(glass?.12:metal?.28:0),
    envMapIntensity:glass?1.38:.76,
-   polygonOffset:cover.has(kind)&&kind!=='seams',polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+   polygonOffset:key==='interior_floor'||cover.has(kind)&&kind!=='seams',polygonOffsetFactor:-1,polygonOffsetUnits:-2,
    transparent:glass,opacity:!glass?1:kind==='guard'?.16:['lookout','garden'].includes(model.config.type)?.29:.48,depthWrite:!glass});
-  if(surface?.type==='FABRIC')mat.onBeforeCompile=shader=>{
-   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-    #include <color_fragment>
-    vec3 thread = vViewPosition*1200.;
-    float weave = sin(thread.x+thread.z)*sin(thread.y);
-    diffuseColor.rgb *= 1.+.06*weave/(1.+length(fwidth(thread)));
-   `);
-  };
   if(glass){
    mat.onBeforeCompile=windowLight;
    if(parts.every(p=>p.thickness))mat.side=T.FrontSide;
@@ -149,6 +156,8 @@ export function timberMeshes(model,woodMap){
   mesh.name=key;mesh.visible=!service;
   mesh.castShadow=!glass;mesh.receiveShadow=!glass;
   mesh.userData={parts,service,interior,cover:cover.has(kind)};
+  const type=surface?.type??({furniture:'WOOD',linen:'FABRIC',fabric:'FABRIC',plant:'LEAF'})[kind];
+  if(type)mesh.userData.finish=type;
   if(service){
    mesh.castShadow=false;mesh.renderOrder=4;
    mat.color.setHex(kind==='water'?0x22bdda:0xde7834);

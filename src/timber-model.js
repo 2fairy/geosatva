@@ -1,3 +1,4 @@
+import {openEntrances} from './timber-door-leaves.js';
 import {furnishRoom} from './timber-room.js';
 import {closedCrown} from './timber-core.js';
 import {dividedSkin} from './timber-split.js';
@@ -29,6 +30,7 @@ export function buildTimberFrame(options){
  const assembly=timberAssembly();
  const levels=({bay:buildBay,bridge:buildBay,wings:buildBay,court:buildBay,alpine:buildAlpine,saucer:buildSaucer,wing:buildWing,garden:buildWing,lookout:gardenHouse})[config.type](config,assembly);
  const {panels,beams,duplicates}=assembly.finish(config.type==='saucer'?undefined:config.type==='lookout'?levels.roof+.075:levels.floor);
+ openEntrances(config,levels,{panels,beams},assembly);
  const divided=config.split?dividedSkin(panels,assembly,config.type==='saucer'?levels.floor:undefined):[];
  levels.room=furnishRoom({config,levels,beams,panels},assembly);
  const joints=fitTimberJoints(beams);

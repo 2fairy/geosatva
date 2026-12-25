@@ -106,6 +106,7 @@ export function mountSiteDialogs(){
  document.addEventListener('click',event=>{
   if(event.defaultPrevented)return;
   if(event.target.closest('[data-privacy]')){show(null);return}
+  if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   const link=event.target.closest('a[href]');
   if(!link||link.origin!==location.origin||!link.pathname.endsWith('/editor.html'))return;
   event.preventDefault();

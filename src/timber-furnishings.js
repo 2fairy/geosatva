@@ -17,8 +17,10 @@ export function furnishLookout({height:h,study},b){
  }
  bed(-2.11,1.5,2);
  if(study){
-  block(-3.78,.53,.62,1.88,.71,.76,'furniture','Бюро у окна');
-  for(const z of [-.3,1.36])block(-3.78,z,.56,.06,0,.71,'furniture','Опора бюро');
+  // Leave the rear edge clear of the wall lining and the foot of the plinth.
+  const deskX=-3.725;
+  block(deskX,.53,.62,1.88,.71,.76,'furniture','Бюро у окна');
+  for(const z of [-.3,1.36])block(deskX,z,.56,.06,0,.71,'furniture','Опора бюро');
   block(-3.14,.53,.48,.48,0,.44,'linen','Кресло кабинета');
   block(-2.95,.53,.1,.48,.44,.88,'fabric','Спинка кресла');
   block(-2.95,1.63,1.36,.32,0,.81,'furniture','Тумба для бумаг');

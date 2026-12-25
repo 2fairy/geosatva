@@ -1,4 +1,6 @@
 import {makeClearing,lightScene} from './clearing.js';
+import {timberSurfaces} from './timber-surfaces.js';
+import {gradeLookout} from './timber-lookout-entrance.js';
 import {roomDetails} from './timber-details.js';
 import {fittedWardrobe,disposeWardrobe,openWardrobe} from './timber-wardrobe.js';
 import * as T from 'three';
@@ -127,9 +129,10 @@ export class TimberStage extends Stage{
  show(model){
   const [[a,b],,[c,d]]=model.bounds;
   const ring=[[a,c],[b,c],[b,d],[a,d]].map(([x,z])=>new T.Vector2(x,z));
-  this.plot=[{ring,rim:ring}];
+  this.plot=[{ring,rim:ring}];this.graded=null;
   const reset=this.model?.config.type!==model.config.type;
   const built=timberMeshes(model,this.texture);
+  this.surfaces?.dispose();this.surfaces=null;
   if(this.built){this.scene.remove(this.built.group);this.built.dispose()}
   if(this.cabinet){this.scene.remove(this.cabinet);disposeWardrobe(this.cabinet)}
   if(this.details){this.scene.remove(this.details);disposeWardrobe(this.details)}
@@ -153,6 +156,8 @@ export class TimberStage extends Stage{
   this.fit(reset);
  }
  updateParts(){
+  if(this.interior&&!this.surfaces)this.surfaces=timberSurfaces(this.model,this.built,this.details,this.cabinet);
+  this.surfaces?.show(this.interior);
   const type=this.model.config.type;
   const h=this.model.config.height;
   const cuts={volume:[0,-1,0,(this.model.levels.closedRoof?2*h:this.model.levels.floor)+1.62],room:[0,-1,0,(this.model.levels.closedRoof?2*h:this.model.levels.floor)+1.4],section:type==='saucer'?[-1,0,0,0]:[0,0,-1,type==='lookout'?1.66:0],
@@ -258,7 +263,8 @@ export class TimberStage extends Stage{
    const h=config.height*2,floor=this.model.levels.floor;
    const [position,look]={
     join:[[config.diameter*.31,floor+1.53,.32],[-1,floor+1.24,0]],
-    seat:[[.02,floor+1.16,.22],[.42*config.diameter,floor+1.23,.14*config.diameter]],
+    seat:config.interior==='tea'?[[1.17,floor+1.16,.71],[1.54,floor+.81,0]]:
+     [[.9,floor+1.16,1.3],[0,floor+.88,-1.31]],
     lounge:this.model.levels.closedRoof?[[-2,h/2+1.28,4.64],[2,h/2+1.08,5.25]]:[[-2.974,h+1.015,1.31],[.35,h+.85,4.40]],
     flight:this.model.levels.closedRoof?[[1.795,h+1.55,-2.2],[1.795,h-.8,-.58]]:[[2.98,h+1.52,.82],[2.9,h-.9,-1.62]],
     terrace:this.model.levels.closedRoof?[[2.74,floor+1.6,5.08],[1.13,floor+1.17,1.56]]:[[3.05,h+1.6,3.25],[-1.66,h+1.08,.32]],
@@ -349,6 +355,9 @@ export class TimberStage extends Stage{
    if(show){
     this.grid.visible=this.shadowGround.visible=false;
     if(site.refresh(this.plot,null,this.cam,false,this))this.r.shadowMap.needsUpdate=true;
+    if(this.model.config.type==='lookout'&&this.graded!==site.ground.geometry){
+     this.graded=site.ground.geometry;gradeLookout(this.graded);
+    }
    }
    const key=show?this.time:'frame';
    if(this.lightKey!==key){

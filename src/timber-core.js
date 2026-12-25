@@ -1,5 +1,6 @@
 // Centred vehicle bay, enclosed stair arrival and a balcony on the living level.
 // All dimensions are finished design coordinates in metres (Y up).
+import {raisedGate} from './timber-lookout-entrance.js';
 import {buildHexa,localAssembly} from './timber-hexa.js';
 import {footprint,loftShaft} from './timber-lookout-plan.js';
 const up=[0,1,0];
@@ -14,16 +15,17 @@ export function garageCore(b,h){
  pad(-3.21,-.235,-3.47,-3.34);pad(-.025,1.14,-3.47,-3.34);
  for(const x of [-3.13,-1.9,1.06])for(const z of [-3.55,1.7])
   b.beam([x,0,z],[x,top,z],.16,.16,'base','Стойка гаражного ядра');
- wall('x',1.14,-3.47,1.62,0,top,'siding','Стена гаража');
- wall('x',-1.82,-3.47,1.62,0,top,'wall','Стена мастерской');
- wall('x',-3.21,-3.47,1.62,0,top,'siding','Боковая стена',.12,-1);
- wall('z',-3.63,-3.21,1.14,0,top,'siding','Задняя стена',.16,-1);
- wall('z',1.78,-3.21,-3.05,0,top,'siding','Простенок');
- wall('z',1.78,-2.2,-1.82,0,top,'siding','Простенок');
- wall('z',1.78,-3.05,-2.2,2.1,top,'siding','Над дверью');
+ wall('x',1.14,-3.47,1.62,0,top,'plaster','Стена гаража');
+ wall('x',-1.82,-3.47,1.62,0,top,'plaster','Стена мастерской');
+ wall('x',-3.21,-3.47,1.62,0,top,'plaster','Боковая стена',.12,-1);
+ wall('z',-3.63,-3.21,1.14,0,top,'plaster','Задняя стена',.16,-1);
+ wall('z',1.78,-3.21,-3.05,0,top,'plaster','Простенок');
+ wall('z',1.78,-2.2,-1.82,0,top,'plaster','Простенок');
+ wall('z',1.78,-3.05,-2.2,2.1,top,'plaster','Над дверью');
  wall('z',1.73,-3.05,-2.2,0,2.1,'door','Дверь мастерской',.04);
- wall('z',1.72,-1.82,.98,0,gate,'door','Секционные ворота',.05);
- wall('z',1.78,-1.82,.98,gate,top,'siding','Над воротами');
+ raisedGate(b,-1.82,.98,gate,top);
+ wall('z',1.792,.98,1.14,0,top,'plaster','Правый простенок',.012);
+ wall('z',1.78,-1.82,.98,gate,top,'plaster','Над воротами');
  b.beam([-1.82,gate+.09,1.54],[.98,gate+.09,1.54],.16,.18,'base','Ригель ворот');
  // Riser is at the back, beyond the marked vehicle envelope.
  for(const [x,w,k] of [[-.186,.068,'water'],[-.089,.09,'steel']]){

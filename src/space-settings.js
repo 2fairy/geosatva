@@ -56,7 +56,7 @@ export function householdSettings(raw={}){
   style,...furniture(raw,style),...(Object.keys(editions).length?{editions}:{}),
   fittings:['graphite','zinc','warm'].includes(raw.fittings)?raw.fittings:'original',
   bath:raw.bath==='tub'?'tub':'shower',
-  waterSource:['mains','reserve','tank'].includes(raw.waterSource)?raw.waterSource:'mains'};
+  waterSource:['mains','reserve','tank','underfloor'].includes(raw.waterSource)?raw.waterSource:'mains'};
 }
 
 export function spaceSettings(raw={}){

@@ -48,7 +48,7 @@ export function serviceBays(plan,c,settings){
   bay('return',mirror(s,[back,50,a,b]),.06);
  }
  c.bays=bays;
- if(settings.waterSource==='mains'||!wet||!c.tech)return;
+ if(['mains','underfloor'].includes(settings.waterSource)||!wet||!c.tech)return;
  // Geometric envelope only. Keep 20% for the case and service space.
  const required=settings.waterSource==='reserve'?60:plan.waterUsers*settings.water*settings.days;
  const capacity=Math.floor(wet.area*.71*.80*1000);

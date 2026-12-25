@@ -19,7 +19,13 @@ export function localAssembly(b,x=0,z=0,sx=1,sz=1,swap=false,dy=0){
  const point=p=>{const [u,y,v]=vector(p);return [x+u,y+dy,z+v]};
  return {
   point,
-  panel:(p,kind,name,opts={})=>b.panel(p.map(point),kind,name,{...opts,normal:opts.normal&&vector(opts.normal)}),
+  finishFace:(part,face)=>{
+   const mapped={...face,p:face.p.map(point),n:vector(face.n),lip:face.lip?.map(point),stop:face.stop?.map(point)};
+   if(b.finishFace)b.finishFace(part,mapped);
+   else (part.finishes??=[]).push(mapped);
+  },
+  panel:(p,kind,name,opts={})=>b.panel(p.map(point),kind,name,{...opts,normal:opts.normal&&vector(opts.normal),
+   liningShell:opts.liningShell?.map(point)}),
   beam:(a,d,w,h,kind,name,n)=>b.beam(point(a),point(d),w,h,kind,name,n&&vector(n)),
   edge:(a,d,n,...args)=>b.edge(point(a),point(d),vector(n),...args)
  };
@@ -64,7 +70,25 @@ function entry(b,addFace){
   const peak=module('Г').find(([x,y])=>Math.abs(x)<eps&&y<3);
   front=foot[2];
   const a=[side*.606,0,3.015],d=[side*.606,2.218,3.015],m=[0,2.218,3.015];
-  const reveal=(p,n)=>b.panel(p,'trim','Гранёный откос входа',{normal:n});
+  const reveal=(p,n)=>{
+   const face=b.panel(p,'trim','Гранёный откос входа',{normal:n});
+   // The cheek and the head meet at a sharp angle. Fold the finish
+   // around the exposed shoulder of the last rib at the outer arris.
+   const edge=p.filter(q=>[foot,knee,low,top,peak].includes(q));
+   if(edge.length!==2)return;
+   const head=q=>q===peak||q===top;
+   const lip=q=>[q===peak?0:q[0]-side*.067,q[1]-(head(q)?.119:0),q[2]+.024];
+   const hem=([x,y,z])=>[x,y+.016,z+.014];
+   const [u,v]=edge,l=lip(u),r=lip(v);
+   const cheek=q=>[q===peak?0:side*.606,Math.min(q[1],2.218),3.015];
+   const a=head(u)?hem(u):u,d=head(v)?hem(v):v;
+   const fold=[[a,d,r],[a,r,l],[l,r,cheek(v)],[l,cheek(v),cheek(u)]];
+   if(a!==u)fold.push([u,d,a]);
+   if(d!==v)fold.push([u,v,d]);
+   for(const tri of fold){
+    b.finishFace(face,{p:tri,n,kind:'interior_lining'});
+   }
+  };
   const mid=[side*.606,low[1],3.015],n=[-side,0,.4];
   reveal([foot,knee,a],n);
   reveal([knee,low,mid],n);
@@ -111,7 +135,7 @@ export function buildHexa(b,id,cuts=[],roofGlass=null){
  const rim=new Map(),edges=cuts.map(()=>new Map());
  let trimmed=0,whole=0;
  function addFace(p,n,kind,name,outline=p){
-  b.panel(p,kind,name,{normal:n,rim:outline===p});
+  b.panel(p,kind,name,{normal:n,rim:outline===p,liningShell:p!==outline?outline:undefined});
   p=outline;
   for(const [i,a] of p.entries()){
    const d=p.at(i-1);

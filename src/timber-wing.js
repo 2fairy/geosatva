@@ -25,10 +25,14 @@ export function buildWing({type, diameter, height, length, profile}, b) {
       const count = Math.ceil(Math.hypot(p[1][0]-p[0][0],p[1][2]-p[0][2]) / .19);
       const at = (a,d,i) => a.map((v,k) => v + (d[k]-v)*i/count);
       for (let i=0; i<count; i++) {
-        b.panel([at(p[0],p[1],i),at(p[0],p[1],i+1),at(p[3],p[2],i+1),at(p[3],p[2],i)],kind,name,{normal});
+        const board=b.panel([at(p[0],p[1],i),at(p[0],p[1],i+1),at(p[3],p[2],i+1),at(p[3],p[2],i)],kind,name,{normal});
+        if(i)board.skipLining=true;
+        else board.liningShell=p;
       }
     } else {
-      normal = b.panel(p,kind,name,{normal}).n;
+      const sheet=b.panel(p,kind,name,{normal});
+      if(outline!==p)sheet.liningShell=outline;
+      normal=sheet.n;
     }
     // A long seam and two adjacent short seams must share the same node.
     outline.forEach((v,i) => {

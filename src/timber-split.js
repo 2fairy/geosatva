@@ -68,8 +68,10 @@ export function dividedSkin(panels,assembly,floor){
    {normal:part.n,cell:part.cell,rim:true}));
   // Keep the first skin's identifier and the cell links of every sibling.
   const tail=panels.splice(-blanks.length);
-  panels[index]={...tail.shift(),id:part.id};
-  for(const blank of tail)panels.push({...blank,id:'P'+String(panels.length+1).padStart(3,'0')});
+  // The split is outside only. A new point halfway along a shared edge
+  // must not change the mitre of the lining or open a slit at the batten.
+  panels[index]={...tail.shift(),id:part.id,liningShell:part.liningShell??part.p,finishes:part.finishes};
+  for(const blank of tail)panels.push({...blank,id:'P'+String(panels.length+1).padStart(3,'0'),skipLining:true});
   divided.push(part.id);
  }
  return divided;

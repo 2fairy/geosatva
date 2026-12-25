@@ -253,7 +253,12 @@ function utilities(plan){
  for(const p of u.supports)if(!p.terrace){
   body+='<circle cx="'+p.x+'" cy="'+p.z+'" r="'+Math.max(p.radius,.051)+'" stroke="#d7ccc0" stroke-width=".014" fill="#121918"/>';
  }
- for(const lane of u.lanes){
+ const tank=u.reservoir;
+ if(tank){
+  const [a,b,c,d]=tank.box;
+  body+=polygon([[a,c],[b,c],[b,d],[a,d]],cyan,'',.7);
+ }
+ for(const lane of tank?[...u.lanes,tank.connector]:u.lanes){
   const pts=lane.map(([x,,z])=>[x,z]);
   const [x,z]=pts.at(-1);
   body+=line(pts,'#65cee235',u.reserveWidth)+line(pts,cyan,.054)

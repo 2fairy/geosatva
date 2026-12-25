@@ -1,3 +1,4 @@
+import {raisedGate,gardenEntry} from './timber-lookout-entrance.js';
 import {garageCore} from './timber-core.js';
 import {entryShaft,loftShaft,lookoutPlan,outline,course,footprint} from './timber-lookout-plan.js';
 
@@ -16,11 +17,18 @@ const postFoot=.21;
 // all layers. Only the two lower slabs are pierced by the wet riser.
 function deck(b,y,roof,shaft){
  const {back,front}=shaft;
+ let soffit;
  const edge=z=>half-Math.max(0,z-depth+cut);
  function surface(a,d,lo,hi,top,t,kind,name){
   const limit=(x,z)=>Math.max(-edge(z),Math.min(x,edge(z)));
-  b.panel([[limit(a,lo),top,lo],[limit(d,lo),top,lo],[limit(d,hi),top,hi],[limit(a,hi),top,hi]],
+  const part=b.panel([[limit(a,lo),top,lo],[limit(d,lo),top,lo],[limit(d,hi),top,hi],[limit(a,hi),top,hi]],
    kind,name,{normal:up,thickness:t});
+  // The slab rectangles already exclude the service duct and each stair
+  // shaft. Reuse those cuts for the two soffits below the joists.
+  if(kind!=='deck'){
+   part.finishes=[{p:part.p.map(([x,,z])=>[x,y-slab-.006,z]),n:[0,-1,0]}];
+   soffit??=part;
+  }
  }
  const stops=[-depth,back,front,depth-cut,depth];
  for(let i=1;i<stops.length;i++){
@@ -43,6 +51,16 @@ function deck(b,y,roof,shaft){
    }
   }
  }
+
+ // Fold the soffit up along the four cut edges of the stair opening.
+ // The top tread and the terrace decking keep their own finished edges.
+ const left=shaft.x0+.003,right=shaft.x1-.003,far=back+.003,near=front-.003;
+ const reveal=(a,z,d,v,n)=>{
+  const lo=y-slab-.006,hi=y-(roof?.034:.06);
+  soffit.finishes.push({p:[[a,lo,z],[d,lo,v],[d,hi,v],[a,hi,z]],n,join:false});
+ };
+ for(const x of [left,right])reveal(x,far,x,near,[x===left?1:-1,0,0]);
+ for(const z of [far,near])reveal(left,z,right,z,[0,0,z===far?1:-1]);
 
  // Three thin courses leave a dark undercut below the timber edge.
  course(b,.042,y-.084,.084,.048,'wood','Верхняя кромка настила');
@@ -80,6 +98,7 @@ function facade(b,h,core,glass){
   const p=(s,y,inset=0)=>[x+dx*s-inset*n[0],y,z+dz*s-inset*n[2]];
   const pane=(a,d,lo,hi,off,t,kind,name)=>b.panel([p(a,lo,off),p(d,lo,off),p(d,hi,off),p(a,hi,off)],
    kind,name,{normal:n,thickness:t,rim:false});
+  const rect=(a,d,lo,hi,off)=>[p(a,lo,off),p(d,lo,off),p(d,hi,off),p(a,hi,off)];
   const bays=[8,6,1,6,1,6][side],pitch=length/bays;
   const jamb=i=>i%2?.052:.118;
   // Trim the last pane to the square corner post. At the two chamfers
@@ -94,21 +113,29 @@ function facade(b,h,core,glass){
   for(let i=0;i<bays;i++){
    const a=i*pitch,d=a+pitch;
    const start=i?a:margin(false),stop=i+1<bays?d:length-margin(true);
+   const face=n.map(v=>-v),inset=.18;
+   const finish=(lo,hi)=>({p:rect(a,d,lo,hi,inset),n:face});
    const wall=(lo,hi)=>{
     const count=6,step=(stop-start)/count;
     for(let j=0;j<count;j++){
-     pane(start+j*step+.0015,start+(j+1)*step-.0015,lo,hi,0,.022,'siding','Вертикальная доска');
+     pane(start+j*step+.0015,start+(j+1)*step-.0015,lo,hi,0,.022,'siding','Вертикальная доска').skipLining=true;
     }
-    pane(start,stop,lo,hi,.16,.016,'wall','Внутренняя обшивка');
+    const sheet=pane(start,stop,lo,hi,.16,.016,'wall','Внутренняя обшивка');
+    sheet.finishes=[finish(lo,hi===head?top:hi)];
+    return sheet;
    };
    const exit=core&&side===3&&i===0;
    const tall=side>0&&side<5&&(glass==='open'||side===3&&(glass!=='private'||i===1||i===4));
    if(exit){
     // The terrace door is shown fully slid behind its neighbour.
-    wall(h+2.28,head);
+    const above=wall(h+2.28,head);
+    above.finishes.push({p:[p(start,h+2.28,0),p(stop,h+2.28,0),p(stop,h+2.28,inset),p(start,h+2.28,inset)],n:[0,-1,0]});
     pane(stop+.075,stop+pitch-.055,h+.045,h+2.27,-.036,.013,'glass','Открытая дверь террасы');
     continue;
    }
+   // The balcony opening alone has a flush threshold. Previously the
+   // 115 mm space below every opaque wall was open on the core variant.
+   const toe=core?pane(a,d,h,bottom,.01,.16,'siding','Цоколь фасада'):null;
    const room=side===5&&[1,2,4,5].includes(i)||!tall&&side>0&&side<5&&
      (glass==='balanced'||side===3||side===1&&i===4);
    const upper=side===0&&[1,6].includes(i);
@@ -116,10 +143,18 @@ function facade(b,h,core,glass){
     const low=tall?bottom:room?h+.82:h+1.42,high=tall?head:head-.12;
     if(!tall){wall(bottom,low-.052);wall(high,head)}
     const s=i?a+jamb(i)/2:start,e=i+1<bays?d-jamb(i+1)/2:stop;
-    glazingArea+=pane(s,e,low,high,.045,.009,'glass',room?'Окно спальни':
-     upper?'Верхний свет':'Панорама сада').area;
+    const panePart=pane(s,e,low,high,.045,.009,'glass',room?'Окно спальни':
+     upper?'Верхний свет':'Панорама сада');
+    glazingArea+=panePart.area;
+    panePart.finishes=[{n:face,p:rect(a,d,tall?bottom:low-.052,tall?top:high,inset),
+     lip:rect(s+.01,e-.01,low+.01,high-.012,inset),stop:rect(s+.006,e-.006,low+.006,high-.006,.054)}];
+    if(!toe)panePart.finishes.push(finish(h,bottom));
     if(!tall)b.beam(p(s,low-.026,.088),p(e,low-.026,.088),.176,.052,'base','Подоконник');
-   }else wall(bottom,head);
+   }else{
+    const sheet=wall(bottom,head);
+    if(!toe)sheet.finishes.push(finish(h,bottom));
+   }
+   if(toe)toe.finishes=[finish(h,bottom)];
    if(i){
     const major=i%2===0;
     const setback=tall?.086:.091;
@@ -166,29 +201,26 @@ export function buildLookout({height:h,profile,glass},b){
  for(const x of [-4.15,-1.19,.08])for(const z of [-3.55,1.7])
   b.beam([x,0,z],[x,under,z],x===-4.15?.18:.14,.16,'base','Стойка ядра');
  const rear=-3.47,front=1.62,west=-1.12,east=.01;
- wall('x',x0,rear,front,0,under,'siding','Стена гаража',.18,-1);
- wall('x',west,rear,front,0,under,'wall','Перегородка гаража',.14);
- wall('z',z0,gateLeft,gateRight,0,under,'siding','Задняя стена гаража',.16,-1);
- wall('z',z0,west,east,0,under,'siding','Задняя стена котельной',.16,-1);
- wall('z',-1.42,west,east,0,under,'wall','Перегородка мастерской',.09);
- // A recessed sectional door sits behind the two clear gate jambs.
- for(let i=0;i<6;i++)wall('z',z1-.065,gateLeft,gateRight,
-  i*gateHeight/6,(i+1)*gateHeight/6, 'door','Полотно ворот',.05,1,true);
+ wall('x',x0,rear,front,0,under,'plaster','Стена гаража',.18,-1);
+ wall('x',west,rear,front,0,under,'plaster','Перегородка гаража',.14);
+ wall('z',z0,gateLeft,gateRight,0,under,'plaster','Задняя стена гаража',.16,-1);
+ wall('z',z0,west,east,0,under,'plaster','Задняя стена котельной',.16,-1);
+ wall('z',-1.42,west,east,0,under,'plaster','Перегородка мастерской',.09);
+ raisedGate(b,gateLeft,gateRight,gateHeight,under);
+ wall('z',z1+.008,x0,gateLeft,0,under,'plaster','Левый простенок',.008);
+ wall('z',z1+.008,gateRight,west,0,under,'plaster','Правый простенок',.008);
  b.beam([gateLeft,gateHeight+.09,1.7],[gateRight,gateHeight+.09,1.7],.16,.18,'base','Ригель ворот');
- wall('z',z1,gateLeft,gateRight,gateHeight+.18,under,'siding','Над воротами',.16);
- for(let i=0;i<7;i++){
-  const at=west+(east-west)*i/7;
-  wall('z',z1,at,at+(east-west)/7,0,under,'siding','Фасад мастерской',.14,1,true);
- }
+ wall('z',z1,gateLeft,gateRight,gateHeight+.18,under,'plaster','Над воротами',.16);
+ wall('z',z1,west,east,0,under,'plaster','Фасад мастерской',.14);
  for(const [a,d] of [[rear,-2.52],[-1.67,-1.24],[.14,.54],[1.39,front]])
-  wall('x',x1,a,d,0,under,'siding','Боковая стена ядра',.14);
+  wall('x',x1,a,d,0,under,'plaster','Боковая стена ядра',.14);
  for(const [a,name] of [[-2.52,'Дверь котельной'],[.54,'Дверь мастерской']]){
   wall('x',x1-.042,a,a+.85,0,2.1,'door',name,.05,1,true);
-  wall('x',x1,a,a+.85,2.1,under,'siding','Над дверью',.14);
+  wall('x',x1,a,a+.85,2.1,under,'plaster','Над дверью',.14);
  }
- wall('x',x1,-1.24,.14,0,1.1,'siding','Под окном',.14);
+ wall('x',x1,-1.24,.14,0,1.1,'plaster','Под окном',.14);
  wall('x',x1-.05,-1.24,.14,1.1,2.1,'glass','Окно мастерской',.012,1,true);
- wall('x',x1,-1.24,.14,2.1,under,'siding','Над окном',.14);
+ wall('x',x1,-1.24,.14,2.1,under,'plaster','Над окном',.14);
  for(const x of [gateAxis-1.2,gateAxis+1.2])slabAt(x-.02,x+.02,-3.325,1.475,.003,.003,'linen','Разметка места');
  for(const z of [-3.325,1.475])slabAt(gateAxis-1.18,gateAxis+1.18,z-.02,z+.02,.003,.003,'linen','Разметка места');
  slabAt(-1.11,-.72,-1.31,1.27,.91,.06,'furniture','Верстак');
@@ -202,6 +234,7 @@ export function buildLookout({height:h,profile,glass},b){
  slabAt(-.24,-.02,rz-.14,rz+.14,1.4,.38,'water','Коллектор котельной').service=true;
 
  }
+ gardenEntry(b,core?entryShaft:shaft,under);
  const glazing=facade(b,h,core,glass);
  const roomWall=(z,a,d)=>wall('z',z,a,d,h,ceiling,'wall','Перегородка',.08);
  roomWall(-.7,-4.054,-1.30);roomWall(2.02,-4.054,-1.30);

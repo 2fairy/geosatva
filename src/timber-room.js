@@ -1,12 +1,14 @@
 import {surfaces,clearance} from './timber-checks.js';
+import {roomEnvelope} from './timber-mesh.js';
 import {purposes} from './space-use.js';
 import {wardrobeWidth} from './space-wardrobe-plan.js';
 import {activities} from './timber-design.js';
+import {furnishPavilion} from './timber-pavilion.js';
 export const roomNames={...Object.fromEntries(activities.map(k=>[k,purposes[k]?.[0]])),family:'Общий стол',work:'Кабинет',rest:'Отдых',empty:'Без комплекта'};
 
 // Keep a rectangle for the chairs and the occupied side of the furniture.
 // Sweep it against the actual frame, including the sloped perimeter.
-function slot(model,w,d,used=[],height=1.98,storage=false){
+function slot(model,w,d,used=[],height=1.98,storage=false,preferred){
  const {levels:l}=model,y=l.closedRoof?l.roof:l.floor;
  const faces=model.panels.filter(f=>(f.kind==='floor'||l.closedRoof&&f.kind==='deck')&&
   f.name!=='Входная площадка'&&f.p.every(p=>Math.abs(p[1]-y)<1e-5));
@@ -22,16 +24,20 @@ function slot(model,w,d,used=[],height=1.98,storage=false){
   return [Math.min(a,u)-rx,Math.max(a,u)+rx,Math.min(c,v)-rz,Math.max(c,v)+rz];
  });
  for(const q of used)paths.push([q.x-q.w/2-.12,q.x+q.w/2+.12,q.z-q.d/2-.12,q.z+q.d/2+.12]);
- const triangles=surfaces(model).filter(t=>t.p.some(v=>v[1]>y+.001)&&t.p.some(v=>v[1]<y+height));
+ const triangles=surfaces(model).concat(model.lining).filter(t=>t.p.some(v=>v[1]>y+.001)&&t.p.some(v=>v[1]<y+height));
  const candidates=[];
- for(let i=-30;i<=30;i++)for(let j=-21;j<=21;j++){
-  const x=i*.24,z=j*.24;
-  if(model.config.type==='garden'&&x+w/2>-.15)continue;
-  if(paths.some(([a,u,c,v])=>x+w/2>a&&x-w/2<u&&z+d/2>c&&z-d/2<v))continue;
+ function candidate(x,z,priority){
+  if(model.config.type==='garden'){
+   const plants=model.config.interior==='garden'&&!used.length;
+   if(plants?x-w/2<.15:x+w/2>-.15)return;
+  }
+  if(paths.some(([a,u,c,v])=>x+w/2>a&&x-w/2<u&&z+d/2>c&&z-d/2<v))return;
   const angle=model.config.variant*Math.PI/3;
   const alt=model.config.variant&&!storage;
-  candidates.push({x,z,score:alt?Math.hypot(x-1.6*Math.cos(angle+used.length*2),z-1.6*Math.sin(angle+used.length*2)):used.length?-Math.hypot(x,z):l.closedRoof?Math.hypot(x-.05,z+1.05):model.config.pack?Math.hypot(x+1.68,z-1.12):Math.abs(x)+Math.abs(z)});
+  candidates.push({x,z,score:priority?-Infinity:alt?Math.hypot(x-1.6*Math.cos(angle+used.length*2),z-1.6*Math.sin(angle+used.length*2)):used.length?-Math.hypot(x,z):l.closedRoof?Math.hypot(x-.05,z+1.05):model.config.pack?Math.hypot(x+1.68,z-1.12):Math.abs(x)+Math.abs(z)});
  }
+ if(preferred)candidate(...preferred,true);
+ for(let i=-30;i<=30;i++)for(let j=-21;j<=21;j++)candidate(i*.24,j*.24);
  const fits=(x,z)=>{
   if(![-.5,0,.5].every(i=>[-.5,0,.5].every(j=>inside(x+w*i,z+d*j))))return false;
   const rect={from:[x,y,z-d/2],to:[x,y,z+d/2],width:w,height};
@@ -84,27 +90,36 @@ function slot(model,w,d,used=[],height=1.98,storage=false){
  return best;
 }
 
-// Scribe the two returns in short courses. Stop at the actual lining,
-// frame or adjacent furniture, and never extend a board across a window.
+// Measure a continuous return at both ends of a run. At each joint use
+// the shorter of the two clear depths so the bevel stays inside both.
 function returns(model,wardrobe,y){
  const {box:[l,r,a,b],face:[nx,nz],width,height}=wardrobe;
  const glazing=new Set(model.panels.filter(p=>['glass','door'].includes(p.kind)).map(p=>p.id));
- const strips=[],count=10,step=height/count;
- const triangles=surfaces(model).filter(t=>t.p.some(v=>v[1]>y+.001)&&t.p.some(v=>v[1]<y+height));
+ const strips=[],count=22,step=height/count;
+ const triangles=surfaces(model).concat(model.lining).filter(t=>t.p.some(v=>v[1]>y+.001)&&t.p.some(v=>v[1]<y+height));
  for(const side of [-1,1]){
   const x=side*(width/2-.012);
   const u=(l+r)/2-.33*nx+x*nz,v=(a+b)/2-.33*nz-x*nx;
+  const depths=[];
   for(let i=0;i<count;i++){
    const h=y+i*step;
    const hit=d=>clearance({from:[u,h,v],to:[u-d*nx,h,v-d*nz],width:.022,height:step},triangles).hits;
-   let lo=0,hi=.58;
-   if(!hit(hi).length)continue;
-   for(let j=0;j<7;j++){
+   let lo=0,hi=1.2;
+   if(!hit(hi).length){depths.push(0);continue}
+   for(let j=0;j<10;j++){
     const mid=(lo+hi)/2;
     if(hit(mid).length)hi=mid;else lo=mid;
    }
-   if(lo<.024||hit(hi).some(id=>glazing.has(id.split(' ')[0])))continue;
-   strips.push({x,y:(i+.5)*step,h:step-.002,depth:lo-.007});
+   depths.push(lo<.016||hit(hi).some(id=>glazing.has(id.split(' ')[0]))?0:lo-.005);
+  }
+  for(let i=0;i<count;){
+   if(!depths[i]){i++;continue}
+   const outline=[[depths[i],i*step]];
+   while(depths[i]){
+    const depth=depths[i++];
+    outline.push([Math.min(depth,depths[i]||depth),i*step]);
+   }
+   strips.push({x,outline});
   }
  }
  return strips;
@@ -115,14 +130,35 @@ export function furnishRoom(model,b){
  const mattress=model.beams.find(p=>p.name==='Матрас');
  if(mattress)model.levels.fixedBed={x:(mattress.a[0]+mattress.b[0])/2,y:model.levels.floor,z:(mattress.a[2]+mattress.b[2])/2,w:2,d:2};
  if(mode==='empty')return null;
+ if(model.config.type==='saucer'&&['music','tea'].includes(mode))return furnishPavilion(model,b);
+ model={...model,lining:roomEnvelope(model)};
  const {places,extra,extra2,style,seatCm,cabinetCm,bedCm,deskCm}=model.config;
  const bed=bedCm/100,desk=deskCm/100;
  const size=k=>({work:[desk+.2,1.65],rest:[2.12,1.65],family:[places===2?1.16:1.66,2.12],yoga:[1.85,2.12],
   garden:[1.66,1.24],tea:[1.72,1.52],library:[1.48,1.6]})[k]??[1.66,1.65];
- const fit=slot(model,...size(mode));
+ const {type,length,pack,variant}=model.config;
+ // Start at the window of the half dome so the flat wing can still
+ // take a bed and a kitchen. All marks use the same path/lining check.
+ const deskAtWindow=type==='wing'&&mode==='work'&&pack&&!variant;
+ const bay=model.levels.deskAt;
+ let fit=bay?{x:bay,y:model.levels.floor,z:0,w:1.26,d:desk+.2,yaw:-Math.PI/2}:
+  slot(model,...size(mode),[],1.98,false,deskAtWindow?[1.92,.36]:null);
+ // On a 6 m shell the glass and the entrance leave two narrow strips
+ // between the 240 mm search marks. Turn the same planter across the bay,
+ // or locate both full-size mats along the centreline of the flat wing.
+ if(!fit&&type==='garden'){
+  if(mode==='garden'){
+   fit=slot(model,1.04,1.66,[],1.98,false,[1.61,0]);
+   if(fit)fit.yaw=-Math.PI/2;
+  }else if(mode==='yoga')fit=slot(model,1.72,2.12,[],1.98,false,[-1.98,0]);
+ }
  if(!fit)return {mode,missing:true};
- let {x,y,z}=fit;
- const box=(a,c,w,d,lo,hi,kind,name)=>b.beam([x+a-w/2,y+lo+(hi-lo)/2,z+c],[x+a+w/2,y+lo+(hi-lo)/2,z+c],d,hi-lo,kind,name);
+ let {x,y,z,yaw}=fit;
+ const box=(a,c,w,d,lo,hi,kind,name)=>{
+  const h=y+(lo+hi)/2;
+  const at=t=>yaw?[x-c,h,z+a+t]:[x+a+t,h,z+c];
+  return b.beam(at(-w/2),at(w/2),d,hi-lo,kind,name);
+ };
  function furnish(k){
   const family=k==='family',pair=family&&places===2;
   if(k==='yoga'){
@@ -144,8 +180,7 @@ export function furnishRoom(model,b){
    box(0,-.29,1.48,.46,0,.42,'furniture','Кашпо');
    for(let i=-2;i<=2;i++){
     const a=i*.28,h=.98+Math.abs(i)%2*.4;
-    box(a,-.29,.032,.032,.42,h,'furniture','Стебель');
-
+    box(a,-.29,.018,.018,.42,h,'plant','Стебель');
    }
   }else if(k==='rest'){
    box(0,-.25,1.96,.84,0,.22,'furniture','Основание дивана');
@@ -178,9 +213,15 @@ export function furnishRoom(model,b){
   }
  }
  furnish(mode);
+ yaw=0;
  const zones=[fit],added=[],missingItems=[];
  const add=(name,w,d,height,draw)=>{
-  const area=slot(model,w,d,zones,height);
+  const kitchen=name==='кухонный модуль'&&!variant;
+  const mark=kitchen&&['wing','garden'].includes(type)?[-length/2+.36,.84]:
+   kitchen&&type==='bridge'?[-length/2-2.06,-1.68]:null;
+  let area=slot(model,w,d,zones,height,false,mark);
+  if(!area&&kitchen&&type==='garden')
+   area=slot(model,1.74,d,zones,height,false,[-1.96,0]);
   if(!area){missingItems.push(name);return}
   area.key=name;zones.push(area);added.push(name);
   ({x,y,z}=area);draw();

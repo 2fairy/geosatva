@@ -115,7 +115,7 @@ function loftInset(plan,en,targets){
   label([884,235],'+'+decimal(deckTop,2,en)+(en?' m':' м'),18,green)+'</g></g>';
 }
 
-export function planSvg(source,en=false){
+export function planSvg(source,en=false,{services}={}){
  const {item,plan}=source,targets=planTargets(source);
  const view=drawing(plan),g=projection(view,[216,92,568,536]),loft=levelOf(plan)==='loft';
  const t=(ru,eng)=>en?eng:ru;
@@ -123,6 +123,15 @@ export function planSvg(source,en=false){
  const description=view.marks.map(m=>en?m.en:m.ru).join(', ')+(loft?t(', антресоль',', loft'):'');
  let body='<rect width="1000" height="750" fill="'+paper+'"/>';
  body+='<g data-layer="floor">'+view.shapes.map(s=>svgPath(s,g.at)).join('')+overlays(targets,g)+'</g>';
+ if(services?.reservoir){
+  const {box:rect,connector}=services.reservoir;
+  const points=box(rect).map(p=>point(g.at(p))).join(' ');
+  body+='<polygon data-reserve="water" points="'+points+'" fill="#78b8cf" fill-opacity=".72" stroke="#22627b" stroke-width="2"/>';
+  for(const lane of [...services.lanes,connector]){
+   const pts=lane.map(([x,,z])=>point(g.at([x,z]))).join(' ');
+   body+='<polyline points="'+pts+'" fill="none" stroke="#22627b" stroke-width="4" stroke-dasharray="7 4"/>';
+  }
+ }
  body+=dimensions(g,en)+scaleBar(g.k,en)+leaders(view,g,en,loft,targets);
  if(loft)body+=loftInset(plan,en,targets);
  if(view.door){

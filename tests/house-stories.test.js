@@ -32,6 +32,14 @@ test('All room routes lead with the selected photograph, show the full house, an
  for(const home of houseStories)for(const item of home.items){
   const files=new Proxy({},{get:()=>3040});
   const html=projectPage({item,stats,plans:null,sheets:[{title:['Устройство','Assembly'],kind:'assembly',note:['План','Plan'],paths:[],labels:[]}],panelPages:{},files});
+  const form=!interiors.includes(item);
+  if(form){
+   assert.match(html,/id="open-design" href="[^"]*room=empty#group-house"/);
+   assert.ok(html.includes('assets/forms/'+home.id));
+   assert.ok(html.includes('href="../files/'+storyKey(item)+'/project.json"'));
+   assert.ok(!html.split('class="page opening"')[1].split('</section>')[0].includes('stories/'));
+   continue;
+  }
   const roomPhotos=[...html.matchAll(/data-photo="([\w-]+)"/g)].map(m=>m[1]);
   assert.deepEqual(roomPhotos,currentPhotoOrder(item.id).map(x=>x.id));
   const targets=[...html.matchAll(/<a class="opening-image" data-photo="([\w-]+)" href="([^"]+)"/g)].map(m=>[m[1],m[2]]);
@@ -55,9 +63,9 @@ test('All room routes lead with the selected photograph, show the full house, an
    if(home.id===item.id){
     const landing=projectPage({item,stats,plans:null,sheets:[{title:['Устройство','Assembly'],kind:'assembly',note:['План','Plan'],paths:[],labels:[]}],panelPages:{},files,coverFirst:true});
     assert.ok(landing.includes('data-path="../'+storyPath(item.id)+'"'));
-    assert.ok(landing.includes('<div class="opening-image" data-outside="'+home.id+'">'));
+    assert.ok(landing.includes('data-outside="'+home.id+'"'));
     assert.ok(landing.includes('href="../'+roomPath(item.id)+'"'));
-    assert.ok(landing.includes('assets/'+houseCover(home)));
+    assert.ok(landing.includes('assets/forms/'+home.id));
    }
   }
   assert.equal(/оконных граней|рабочих мест|мест для работы|на шестерых|на двоих/i.test(html.split('<main>')[1].split('id="structure"')[0]),false);
@@ -71,11 +79,21 @@ test('The HD8 house opens on three exteriors and separates pool choices from liv
  const first=html.split('class="page opening"')[1].split('</section>')[0];
  assert.equal((first.match(/<img /g)??[]).length,3);
  assert.doesNotMatch(first,/data-photo|stories\/|href=/);
- assert.match(first,/hd8-coast\.jpg/);
+ assert.match(first,/forms\/water-2/);
  const group=html.split('data-collection="swim"')[1].split('</section>')[0];
  assert.deepEqual([...group.matchAll(/data-photo="(\w+)"/g)].map(m=>m[1]),['water','basin']);
  assert.ok(html.includes('data-collection="living"')&&html.includes('data-collection="work"'));
  assert.doesNotMatch(html,/data-choice=|data-switcher/);
  assert.ok(html.indexOf('section-empty.svg')<html.indexOf('section.svg'));
- assert.equal((html.match(/data-frame=/g)??[]).length,4);
+ assert.equal((html.match(/data-frame=/g)??[]).length,0);
+});
+
+test('All catalogue paths are unique and editor plans belong to known forms',async()=>{
+ const {homeCatalogue,additionalRooms,roomHomes}=await import('../src/house-stories.js');
+ const forms=new Set(homeCatalogue.map(h=>h.id));
+ const paths=[...interiors.map(i=>roomPath(i.id)),...roomHomes.flatMap(h=>h.items.map(v=>v.path)),...additionalRooms.map(v=>v.path)];
+ assert.equal(forms.size,28);
+ assert.equal(paths.length,45);
+ assert.equal(new Set([...paths,...Array.from(forms,id=>id+'/')]).size,73);
+ for(const path of paths)assert.ok(forms.has(path.split('/')[0]),path);
 });

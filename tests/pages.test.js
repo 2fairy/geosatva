@@ -60,7 +60,7 @@ test('published runtime includes the interior, worker graph, preview images and 
  assert.ok(!Object.keys(reader.inputs).some(path=>path.includes('three/')||path.includes('jspdf')));
  const welcome=output.find(([,info])=>info.entryPoint==='src/welcome.js')?.[1];
  assert.deepEqual(Object.keys(welcome.inputs).sort(),[
-  'src/house-stories.js','src/offer-estimate.js','src/showcase.js','src/site-offer.js','src/stay-calculator.js','src/welcome.js'
+  'src/house-stories.js','src/offer-estimate.js','src/room-life.js','src/room-uses.js','src/showcase.js','src/site-offer.js','src/stay-calculator.js','src/welcome.js'
  ]);
  // Only the tiny launch hand-off and bundler helpers may be shared with the editor.
  for(const item of welcome.imports){

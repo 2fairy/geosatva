@@ -66,11 +66,11 @@ function paintOf(node){
  return '';
 }
 
-// Frame, seam and portal bevels have sub-10 µm ends. Import these unpainted
+// Frame, seam, entry and portal bevels have sub-10 µm ends. Import these unpainted
 // structural layers in millimetres, then scale about the model origin in
 // Sculta-Pipe. All reported bounds and GLB vertices remain in metres.
 export function houseLayer(name,root,skip=[],instances){
- const mm=name==='frame'||name==='seams'||name==='portal';
+ const mm=name==='frame'||name==='seams'||name==='portal'||name==='entry';
  const data=layer(root,skip,instances,mm?1000:1);
  if(data)data.transform=mm?' | scale(0.001,0.001,0.001)':'';
  return data;

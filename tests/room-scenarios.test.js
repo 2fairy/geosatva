@@ -31,10 +31,24 @@ test('new forms share dry wall finishes, desk widths and URL settings',()=>{
 test('all 18 published configurations round trip and have an album',async()=>{
  const {roomEdition}=await import('../src/room-editions.js');
  const {readFile}=await import('node:fs/promises');
- const front=await readFile('index.html','utf8');
+ const {roomPage}=await import('../scripts/room-gallery.mjs');
+ const {roomHomes}=await import('../src/house-stories.js');
+ assert.ok(!(await readFile('index.html','utf8')).includes('id="room-editions"'));
  for(const id of Object.keys(timberForms)){
   for(const i of [0,1]){
    const c=roomEdition(id,i),href=timberURL(c);
+   const home=roomHomes.find(h=>h.type===id),view=home.items[i];
+   const front=roomPage(home,view);
+   assert.ok(front.includes('data-shots="2"'));
+   assert.ok(front.includes('rooms/'+view.id+'-photo.jpg'));
+   assert.ok(front.includes('rooms/'+view.id+'-outside-photo.jpg'));
+   assert.ok(front.includes('rooms/'+view.id+'-plan.svg'));
+   assert.doesNotMatch(front,/rooms\/[\w-]+(?<!-photo)\.jpg/);
+   assert.ok(front.includes('ink-'+(i?view.id:home.id)+'-cut.svg'));
+   assert.doesNotMatch(front,/series-room-|kit-price|id="materials"|id="systems"/);
+   assert.ok(view.name.every(s=>s.trim().length>0));
+   assert.equal((front.match(/data-frame="/g)??[]).length,4);
+   assert.equal((await readFile('assets/rooms/'+view.id+'.glb')).toString('ascii',0,4),'glTF');
    assert.ok(front.includes(href.replaceAll('&','&amp;')+'#group-space'));
    assert.deepEqual(timberRoute(new URL(href,'http://localhost/')).config,c);
    assert.ok(!buildTimberFrame(c).levels.room.missing);

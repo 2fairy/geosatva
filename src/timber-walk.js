@@ -18,7 +18,11 @@ export function timberWalk(model,level,interior){
  const upper=y===l.roof&&l.closedRoof;
  const floor=model.panels.filter(f=>['deck','floor'].includes(f.kind)&&f.p.every(p=>Math.abs(p[1]-y)<.004))
   .map(f=>f.p.map(([x,,z])=>[x,z]));
- const supported=(x,z)=>(!upper||contains(l.domeOutline,x,z))&&floor.some(p=>contains(p,x,z));
+ // 4 mm decking joints are expansion gaps, not breaks in the walking
+ // surface. Keep the actual shaft and the unsupported sides excluded.
+ const deck=l.sunDeck;
+ const supported=(x,z)=>deck&&Math.abs(x)<deck.half&&z>=deck.back&&z<=deck.front||
+  (!upper||contains(l.domeOutline,x,z))&&floor.some(p=>contains(p,x,z));
  const faces=surfaces(model).filter(({p,part})=>!part.service&&p.some(v=>v[1]>y+.075)&&p.some(v=>v[1]<y+1.81)&&
   (interior||!['linen','fabric','furniture','plant'].includes(layerOf(part))&&!part.interior))
   .map(({p})=>({p:p.map(([x,h,z])=>[x,h-y,z])}));
@@ -26,6 +30,7 @@ export function timberWalk(model,level,interior){
  const room=l.room,box=interior&&room?.y===y&&room.wardrobe?.box;
  const tables=interior?room?.zones?.filter(q=>q.key==='rest'&&q.y===y)??[]:[];
  const clear=(x,z)=>{
+  if(deck&&interior&&Math.abs(Math.abs(x)-(deck.half-.36))<.43&&Math.abs(z-(deck.front+deck.back)/2)<1.1)return false;
   if(tables.some(q=>Math.hypot(x-q.x,z-q.z-.48)<.515))return false;
   if(box&&x>box[0]-.24&&x<box[1]+.24&&z>box[2]-.24&&z<box[3]+.24)return false;
   return wall(x,z)&&furniture(x,z)&&supported(x,z)&&supported(x-.19,z)&&supported(x+.19,z)&&supported(x,z-.19)&&supported(x,z+.19);

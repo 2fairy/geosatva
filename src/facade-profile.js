@@ -5,8 +5,8 @@ import * as T from './three-runtime.js';
 // used to draw a polygon. All widths are in metres.
 export function facadeProfile(faces,glassCells,material,entryCells=new Set(),flashing=[],interior=false,sections=new Map()){
  const positions=[],colors=[],cells=[];
- const seam=new T.Color(0x17191b),lip=new T.Color(0x787c80);
- const gasket=new T.Color(0x15181c),aluminium=new T.Color(0x464c50);
+ const seam=new T.Color(0x242a2d),lip=new T.Color(0x90979b);
+ const gasket=new T.Color(0x15181c),aluminium=new T.Color(0x2b343a);
  for(const {p,n,faceKey,borders,flush,id,lapped} of faces){
   const owner=!interior&&glassCells.has(faceKey)&&!entryCells.has(faceKey)?{id,cell:faceKey}:null;
   if(!n||p.length<3)continue;
@@ -63,9 +63,9 @@ export function facadeProfile(faces,glassCells,material,entryCells=new Set(),fla
   }else if(interior){
    belt(inset(0,-.001),inset(.0025,-.002),new T.Color(0x302a25));
   }else{
-   const edge=inset(lapped?.012:.006,.002);
+   const edge=inset(lapped?.012:.007,.003);
    belt(inset(0,.001),edge,seam);
-   belt(edge,inset(lapped?.016:.009,.001),lip);
+   belt(edge,inset(lapped?.016:.0095,.001),lip);
 
   }
  }

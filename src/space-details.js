@@ -1,3 +1,4 @@
+import {serviceModel} from './underfloor-model.js';
 import {programmeModel} from './space-program-model.js';
 import {perimeterParts} from './space-utility.js';
 import * as T from 'three';
@@ -77,6 +78,7 @@ export function detailAssembly(plan){
   const cabinet=heatCassette(plan);
   if(cabinet.userData.cassette)layers.cassette=cabinet;
  }
+ if(plan.underfloor?.reservoir)layers.underfloor=serviceModel(plan.underfloor);
  if(c.tech)layers.pantry=spacePantry(plan);
  if(c.bays?.length)layers.bays=perimeterParts(plan);
  if(c.sofaBed){

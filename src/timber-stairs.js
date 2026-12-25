@@ -14,8 +14,8 @@ export function buildStairs({height:h,profile},b){
 
  deck(0,front,front+landing,'Площадка входа',.075,'concrete');
 
- // Opaque laminated timber sides with two recessed strips. The profile
- // remains continuous through the turns and under the capping rail.
+ // Opaque sides belong to the return stair only. The loft has a narrow
+ // steel balustrade that lets the window light through to the flight.
  const boarding=[
   [0,.71,.032,'wood','Нижний борт'],
   [.71,.722,.018,'dark','Теневой стык'],
@@ -120,14 +120,47 @@ export function buildStairs({height:h,profile},b){
    const p=(z,d)=>[x,h+riseUp+(front-z)/runUp*riseUp+d,z];
    const band=(a,u,k,name,w)=>b.panel([p(front,a),p(end,a),p(end,u),p(front,u)],k,name,{normal:[s,0,0],thickness:w});
    band(-riseUp,0,'trim','Тетива студии',.038);
-   band(0,.82,'wood','Борт студии',.023);
-   band(.82,.87,'base','Поручень студии',.044);
+   band(rail-.03,rail,'base','Поручень студии',.036);
+   const corner=s<0?x0-.011:midX+.011;
+   const tip=x-s*.036;
+   b.panel([[corner,2*h+rail,end],[tip,2*h+rail,end],[tip,2*h+rail,end-.03],[corner,2*h+rail,end-.03]],
+    'base','Завершение поручня',{normal:up,thickness:.03});
+   const rods=Math.ceil((front-end)/.102);
+   for(let i=0;i<rods;i++){
+    const z=front-(front-end)*(i+.5)/rods,w=i===0||i===rods-1?.022:.006;
+    const at=(d,u)=>[x-s*(.018-w/2),p(z+d,u)[1],z+d];
+    b.panel([at(-w/2,0),at(w/2,0),at(w/2,rail-.03),at(-w/2,rail-.03)],
+     'steel','Балясина марша в купол',{normal:[s,0,0],thickness:w});
+   }
   }
-  guard([[x0-.035,end],[x0-.035,front+.035],[midX+.035,front+.035],[midX+.035,end]],2*h);
+  loftGuard(b,2*h,rail);
  }
  return {stairArea:width*(front-back),approachArea:width*landing,rise,run,clearWidth,
   stairCount:core?2*count+loftShaft.steps:4*count,stairPaths,turnPassages,flights:core?3:4,landingDepth:turn-back,shaft,
   lowerSteps:2*count,upperSteps:core?loftShaft.steps:2*count,upperRise:core?h/loftShaft.steps:rise,
   upperRun:core?(loftShaft.front-loftShaft.back)/(loftShaft.steps-1):run,upperShaft:core?loftShaft:shaft,
   stairEntry:left,stairExit:core?left:right};
+}
+
+// Three open sides around the actual cut in the floor. The fourth side
+// is the exit. A single section is repeated along both edges and the end.
+function loftGuard(b,y,rail){
+ const {x0,x1,back,front}=loftShaft;
+ const left=x0-.029,right=x1+.029,far=back+.014,near=front+.029;
+ const cap=.03,half=.018,top=y+rail-cap;
+ const corners=[[left,far],[left,near],[right,near],[right,far]];
+ for(const [x,z] of corners)b.beam([x,y,z],[x,top,z],.022,.022,'steel','Стойка проёма в купол');
+ for(let i=1;i<corners.length;i++){
+  const [x,z]=corners[i-1],[u,v]=corners[i];
+  const length=Math.hypot(u-x,v-z),dx=(u-x)/length,dz=(v-z)/length;
+  const point=(d,h)=>[x+dx*d,h,z+dz*d];
+  const start=i===1?-.044:i===2?-half:half;
+  const stop=length+(i===1?-half:i===2?half:.044);
+  b.beam(point(start,top+cap/2),point(stop,top+cap/2),2*half,cap,'base','Поручень проёма в купол');
+  const n=Math.ceil(length/.102);
+  for(let j=1;j<n;j++){
+   const d=j*length/n;
+   b.beam(point(d,y),point(d,top),.006,.006,'steel','Балясина проёма в купол');
+  }
+ }
 }

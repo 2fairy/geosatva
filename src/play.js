@@ -1,3 +1,4 @@
+import {forestStay} from './forest-stay.js';
 import {bindTabs,selectTab,walkLabels as syncWalkLabels} from './editor-shell.js';
 import {homePicker,catalogueShape,livingChecks,planFacts,disclosureKeys} from './home-picker.js';
 import {acceptsInterior} from './hd6-layout.js';
@@ -82,6 +83,18 @@ if(example){
 if(shape){
  c={...shape,space:spaceSettings(projectExample('16').settings)};
  active=c.nodes[0].id;
+}
+// Catalogue form links retain the envelope, glazing preference and access.
+// Never infer a layout from the example used to define that envelope.
+const unfurnished=(example||shape)&&launch.get('room')==='empty';
+if(example&&c.space.purpose==='home'&&launch.get('stay')==='forest'&&!unfurnished){
+ c.space=spaceSettings({...c.space,...forestStay});
+ storageKey+='-forest';
+}
+if(unfurnished){
+ c.space=spaceSettings({...c.space,purpose:'empty',mix:[],cinema:false});
+ if(c.accessories)c.accessories={...c.accessories,approach:'stairs',furniture:false};
+ storageKey+='-empty';
 }
 if(experiment){c=scene(caseId);active=1}
 if(trial){c=trialConfig(trial);active=c.nodes.find(n=>n.parent)?.id??1}
@@ -314,7 +327,7 @@ let setModelView;
 function updateLivingChecks(){
  resetChecks(JSON.stringify([c.nodes,c.system,c.space,c.accessories,c.cutHeight,c.skirtHeight]),planFacts(spaceUI.currentPlan,c.space));
 }
-const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:example?.camera,initialProject:example&&Number(exampleId),
+const spaceUI=initSpace({tr,read:()=>({model:m,stage,config:c}),initialCamera:unfurnished?'orbit':example?.camera,initialProject:!unfurnished&&example&&Number(exampleId),
  manualGlass,
  visit:()=>visit('interior'),
  notify:displayLoading,motion,
@@ -2242,6 +2255,7 @@ for (const [id, key, method, initial=false] of [
     try { const saved=localStorage.getItem(preference()); if(saved!==null)on=saved==='1'; } catch {}
   }
   restore();
+  if(unfurnished&&id==='cutawayView')on=false;
   if(id==='surfaceView'&&(linkedCopy||location.hash==='#group-'+tabs[activeTab].id.slice(4)))on=tabs[activeTab].id==='tab-house';
   if(id==='scaleView')refreshScale=()=>{restore();apply()};
   function apply() {

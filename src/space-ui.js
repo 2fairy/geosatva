@@ -266,7 +266,7 @@ export function initSpace({tr:t,read,save,reshape,manualGlass,visit,initialCamer
   accept(record);({entry,plan}=record);
   if(plan.best!==prior?.best){state.lift=0;state.gardenSlot=0;state.island=0;state.saunaClosed=false;state.washroomOpen=false}
   if(stage){
-   if(plan.best&&plan.settings?.boiler?.startsWith('shared-'))plan.underfloor=underfloorPlan(stage,plan);
+   if(plan.best&&(plan.settings?.waterSource==='underfloor'||plan.settings?.boiler?.startsWith('shared-')))plan.underfloor=underfloorPlan(stage,plan);
    stage.homeDirty=true;
    const cells=plan.windows?.cells;
    if(!plan.canopy&&(!!stage.requestedGlazing!==!!manual||!cells&&prior?.windows?.cells&&!manual||cells&&

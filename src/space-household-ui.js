@@ -38,12 +38,13 @@ export function householdPanel({t,plan,opt,row,select,fmt,mode,section=spaceSect
  if(opt.bath==='tub'&&!c.tub)html+=warning(t('Ванна не поместилась. Оставлен душ.','No room for a tub. Shower retained.'));
  if(mode!=='resources')return html;
  const source=select(t('Источник','Source'),'waterSource',[
-  ['mains',t('Водопровод','Mains')],['reserve',t('Водопровод + 60 л','Mains + 60 L')],['tank',t('Только бак','Tank only')]]);
+  ['mains',t('Водопровод','Mains')],['reserve',t('Водопровод + 60 л','Mains + 60 L')],['tank',t('Только бак','Tank only')],['underfloor',t('Бак под домом','Underfloor tank')]]);
  const region=select(t('Участок','Site'),'climate',[
   ['coast',t('Чёрное море','Black Sea')],['plain',t('Равнина','Plain')],['foothills',t('Предгорья','Foothills')]]);
- const reserve=opt.waterSource==='tank'?need.peakLitres:opt.waterSource==='reserve'?60:0;
+ const below=opt.waterSource==='underfloor';
+ const reserve=below||opt.waterSource==='tank'?need.peakLitres:opt.waterSource==='reserve'?60:0;
  const utility=utilityStudy(plan),fridge=bottomFridge(c);
- const tank=utility.bays.find(q=>q.kind==='tank'&&q.access!=='none')?.litres??0;
+ const tank=below?(plan.underfloor?.reservoir?.litres??0):utility.bays.find(q=>q.kind==='tank'&&q.access!=='none')?.litres??0;
  html+='<h3>'+t('Вода','Water')+'</h3>'+region+source+
   select(t('Дней','Days'),'days',numbers(14).map(n=>[n,n]))+
   '<label>'+t('Литров в день на человека','Litres per person per day')+
@@ -51,7 +52,7 @@ export function householdPanel({t,plan,opt,row,select,fmt,mode,section=spaceSect
   row(t('Вода для жильцов','Residents’ water'),water(need.litres))+
   (need.guests?row(t('С гостями на весь срок','With guests for the full stay'),water(need.peakLitres)):'');
  if(reserve){
-  html+=row(t('Резерв в нише','Reserve in niche'),water(tank));
+  html+=row(below?t('Под полом','Underfloor'):t('Резерв в нише','Reserve in niche'),water(tank));
   if(tank<reserve)html+=warning(t('Вне дома потребуется','Reserve outside the house')+
     ' '+water(reserve-tank));
   html+=note(t('Объём бака предварительный. Нужна проверка опоры, доступа и подключения.','Conceptual tank. Support, access and connections need checking.'));

@@ -31,6 +31,7 @@ export function timberAssembly(){
   const id=serial('P',panels.length);
   const part={id,name,kind,n,p,area,error,cell:options.cell??id,thickness:options.thickness??(kind==='floor'?.04:0),
    rim:options.rim??['metal','glass','siding'].includes(kind)};
+  if(options.liningShell)part.liningShell=options.liningShell;
   panels.push(part);
   return part;
  }

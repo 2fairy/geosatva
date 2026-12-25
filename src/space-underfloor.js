@@ -291,6 +291,59 @@ function traceServices(shell,members,kitchen,bath,options,ceiling,stepped){
 
 // The static catalogue already has the measured foundation. In the editor
 // the same parts are obtained from the live deck, including revisions.
+// A horizontal pull-out envelope. Keep a clear path for the empty cassette
+// all the way beyond the deck edge, not just under the building footprint.
+function serviceReservoir(plan,stage,base,members,strips,ring,trunk,entryY,y,locker,heat){
+ const {shell}=plan;
+ const top=Math.min(...members.filter(p=>p.kind!=='pile').map(p=>p.bottom))-.035;
+ const posts=members.filter(p=>p.kind==='pile');
+ const rims=stage.plans.flatMap(p=>(p.rim??p.ring).map(v=>shell.local(v.x,v.y)));
+ const target=trunk.feed,options=[];
+ for(const sign of [-1,1])for(const axis of [0,1]){
+
+  const outer=Math.max(...rims.map(v=>sign*v[axis]));
+  const edge=Math.max(...ring.map(v=>sign*v[axis]));
+  for(let lateral=-3.6;lateral<=3.61;lateral+=.2){
+   const at=(u,v)=>axis?[lateral+u,sign*v]:[sign*v,lateral+u];
+   for(const w of [.94,.64])for(const depth of [2.05,1.35]){
+    const rect=(a,b,pad)=>bounds([at(-w/2-pad,a),at(w/2+pad,b)]);
+    let front=edge-.12;
+    while(front>0&&!corners(rect(front-depth,front,.025)).every(p=>pointInside(ring,...p)))front-=.2;
+    if(front<=0)continue;
+    const back=front-depth,box=rect(back,front,0),clear=rect(back-.035,outer+depth+.75,.065);
+    if(area(cutBox(ring,box))<w*depth-.001)continue;
+    if(obstructed(posts,clear)||strips.some(p=>hits(p,clear))||
+     [locker?.box,heat?.clear].some(q=>q&&overlaps(q,clear)))continue;
+    if(plan.threshold&&overlaps(boxAt(plan.threshold,2.6),clear))continue;
+    const ground=groundMax(shell,corners(clear));
+    const h=Math.min(.36,Math.floor((top-ground-.065)*100)/100);
+    if(h<.16)continue;
+    const port=at(0,back-.18);
+    const litres=Math.floor((w-.10)*(depth-.12)*(h-.075)*1000);
+    options.push({box,clear,top,ground,h,litres,axis,sign,slide:outer+.35-back,port,
+     rank:litres-distance(port,target)*6});
+   }
+  }
+ }
+
+ options.sort((a,b)=>b.rank-a.rank);
+ for(const [to,level] of [[target,entryY],...trunk.points.map(p=>[p,y])]){
+ const barriers=members.filter(p=>p.top>level-.055&&p.bottom<level+.055);
+ for(const q of options){
+  const obstacles=[...barriers,{box:q.clear,poly:corners(q.clear)}];
+  const link=route(q.port,to,{shell,y:level,posts:obstacles});
+  if(!link||link.strips.some(poly=>hits(poly,q.clear)))continue;
+  const [x,z]=q.port;
+  const face=[x,q.top-q.h/2,z];face[q.axis*2]+=.18*q.sign;
+  const join=[x,face[1],z];
+  if(groundMax(shell,corners(boxAt(q.port,.18)))+.05>Math.min(level,face[1])-.025)continue;
+  if(obstructed(barriers,boxAt(q.port,.28)))continue;
+  return {...q,connector:[face,join,...link.points.map(([u,v])=>[u,level,v])]};
+ }
+ }
+ return null;
+}
+
 export function underfloorPlan(stage,plan,foundation){
  const result={hypothesis:true,lanes:[],locker:null,heat:null,width,access,height,reserveWidth,
   length:0,clearHeight:null,supports:[],reason:'base'};
@@ -334,6 +387,8 @@ export function underfloorPlan(stage,plan,foundation){
  },sum),0);
  const strips=[...trunk.strips,...link.strips],locker=lockerStudy(plan,base,members,strips);
  const heat=sharedHeat(plan)?exteriorCassette(stage,plan,base,members,strips,locker):null;
- return {...result,reason:null,lanes,locker,heat,ceiling:path.ceiling,soffit,ground,y,clearHeight,length,
+ const reservoir=plan.settings?.waterSource==='underfloor'?
+  serviceReservoir(plan,stage,base,members,strips,ring,trunk,entryY,y,locker,heat):null;
+ return {...result,reason:null,lanes,locker,heat,reservoir,ceiling:path.ceiling,soffit,ground,y,clearHeight,length,
   terminals:bathFirst?['bath','kitchen']:['kitchen','bath']};
 }

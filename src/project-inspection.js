@@ -24,7 +24,7 @@ export function mountInspection(){
  }
  const targets=new Map();
  for(const button of document.querySelectorAll('button[data-metric]'))targets.set(button,{section:button.dataset.metric});
- if(view.matches('button'))targets.set(view,{section:'furnished'});
+ if(view.matches('button'))targets.set(view,{section:view.dataset.inspectView??'furnished'});
  const labels=new Map();
  for(const button of document.querySelectorAll('button[data-inspect]')){
   const sheet=document.getElementById(button.getAttribute('aria-controls'));

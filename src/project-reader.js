@@ -10,38 +10,40 @@ const all=(selector,root=document)=>[...root.querySelectorAll(selector)];
 const lang=one('#language'),info=document.body.dataset;
 const original=new Map(all('[data-en]').map(node=>[node,node.textContent]));
 const labels=new Map(all('[data-label]').map(node=>[node,node.getAttribute('aria-label')]));
-let english=false;
+let english=false,spanish=false;
 const tr=(a,b)=>english?b:a;
 const decimal=value=>value==null?'':String(value).replace('.',tr(',','.'));
 const number=n=>n.toLocaleString(tr('ru-RU','en-US'));
 const money=n=>n==null?'—':number(n)+' ₽';
 
 function readLanguage(){
- try{english=localStorage.getItem('gran-language')==='en'}catch{}
+ try{spanish=localStorage.getItem('geosatva-landing-language')==='es';english=spanish||localStorage.getItem('gran-language')==='en'}catch{}
 }
+let refreshCosts;
 function translate(){
  clearPreview();
  document.documentElement.lang=tr('ru','en');
  for(const [node,ru] of original)node.textContent=tr(ru,node.dataset.en);
  for(const [node,ru] of labels)node.setAttribute('aria-label',tr(ru,node.dataset.label));
- lang.textContent=tr('EN','RU');
- lang.lang=tr('en','ru');
- lang.setAttribute('aria-label',tr('English','Русский'));
+ lang.value=spanish?'es':tr('ru','en');
+ if(spanish)for(const node of all('[data-es]'))node.textContent=node.dataset.es;
  for(const img of all('[data-alt]')){
   img.dataset.ruAlt??=img.alt;
   img.alt=tr(img.dataset.ruAlt,img.dataset.alt);
  }
- const lead=one('.opening-image img');
- document.title='GeoSatva · '+one('#project-title').textContent+' · '+lead.alt;
- if(picker)selectPanel(code.value);
- for(const input of [...rows.map(row=>row.input),fields.price]){
-  const n=readRate(input.value);
-  if(!Number.isNaN(n))input.value=decimal(n);
+ for(const img of all('[data-plan-src]')){
+  const src=img.dataset.planSrc+(english?'-en':'')+'.svg'+new URL(img.src).search;
+  img.src=src;img.closest('a').href=src;
  }
- updateBill();
+ const lead=one('.opening-image img');
+ const title=one('#project-title').textContent;
+ document.title='GeoSatva · '+title+(lead.alt===title||lead.closest('[data-full]')?'':' · '+lead.alt);
+ if(picker)selectPanel(code.value);
+ refreshCosts?.();
 }
-lang.onclick=()=>{
- english=!english;
+lang.onchange=()=>{
+ spanish=lang.value==='es';english=lang.value!=='ru';
+ try{if(spanish)localStorage.setItem('geosatva-landing-language','es');else localStorage.removeItem('geosatva-landing-language')}catch{}
  try{localStorage.setItem('gran-language',english?'en':'ru')}catch{}
  translate();
 };
@@ -55,8 +57,10 @@ function setActions(){
  const count=draft?.nodes?.length??0;
  if(fit)fit.hidden=!((count===1&&info.pair!=='1'||count===2)&&
   (!info.cover||info.cover===(draft?.space?.cover??'panels')));
- if(count)delete opening.dataset.intent;
- else opening.dataset.intent='create';
+ for(const link of [opening,...all('.stay-plan a.text-action')]){
+  if(count)delete link.dataset.intent;
+  else link.dataset.intent='create';
+ }
  if(fit)fit.dataset.intent='fit';
 }
 window.addEventListener('pageshow',e=>{
@@ -84,7 +88,7 @@ if(sheetIndex){
  const fit=()=>group.classList.toggle('compact',strip.scrollWidth>strip.clientWidth+1);
  new ResizeObserver(fit).observe(strip);
  document.fonts.ready.then(fit);
- lang.addEventListener('click',fit);
+ lang.addEventListener('change',fit);
  fit();
 }
 const picker=one('#module-picker'),code=one('#panel-code'),panelPage=one('#panel-page');
@@ -112,6 +116,59 @@ for(const button of systems)button.onclick=()=>chooseSheet(button.dataset.system
 if(sheetIndex)sheetIndex.onchange=()=>chooseSheet(sheetIndex.value);
 readSheet();
 window.addEventListener('popstate',readSheet);
+
+// Keep both chapters readable without JS and printable in either state.
+// Only change visibility: the selected drawing and edited prices stay live.
+function mountChapters(choices){
+ const controls=all('button[aria-controls]',choices).map(button=>{
+  const chapter=document.getElementById(button.getAttribute('aria-controls'));
+  const close=one('.chapter-close',chapter);
+  chapter.tabIndex=-1;
+  const setOpen=open=>{
+   button.setAttribute('aria-expanded',String(open));
+   chapter.toggleAttribute('data-folded',!open);
+  };
+  setOpen(false);
+  button.onclick=()=>{
+   const opening=chapter.hasAttribute('data-folded');
+   setOpen(opening);
+   if(opening&&chapter.getBoundingClientRect().top>innerHeight*.66){
+    chapter.focus({preventScroll:true});
+    chapter.scrollIntoView();
+   }
+  };
+  close.hidden=false;
+  close.onclick=()=>{
+   setOpen(false);
+   button.focus({preventScroll:true});
+   choices.scrollIntoView();
+  };
+  // Reveal before native fragment navigation, including a repeated link
+  // to the current hash (which would not trigger a hashchange).
+  for(const a of all('a[href="#'+chapter.id+'"]')){
+   a.addEventListener('click',e=>{
+    if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)setOpen(true);
+   });
+  }
+  return {chapter,setOpen};
+ });
+ choices.hidden=false;
+ function revealTarget(){
+  const params=new URLSearchParams(location.search);
+  const target=document.getElementById(location.hash.slice(1));
+  for(const {chapter,setOpen} of controls){
+   const requested=chapter.id==='systems'?params.has('sheet'):params.get('mount')==='1';
+   if(!chapter.contains(target)&&(location.hash||!requested))continue;
+   setOpen(true);
+   if(systems.length&&target?.dataset.systemPlate)showSheet(target.dataset.systemPlate);
+   if(target)(target.hidden?chapter:target).scrollIntoView();
+  }
+ }
+ revealTarget();
+ window.addEventListener('hashchange',revealTarget);
+}
+const choices=one('.chapter-choices');
+if(choices)mountChapters(choices);
 
 const share=one('#copy-project'),shareStatus=one('.share-status');
 const shareInput=one('.share-project input');
@@ -173,6 +230,14 @@ if(picker){
  });
 }
 const installation=one('#include-install');
+if(installation){
+ refreshCosts=()=>{
+ for(const input of [...rows.map(row=>row.input),fields.price]){
+  const n=readRate(input.value);
+  if(!Number.isNaN(n))input.value=decimal(n);
+ }
+ updateBill();
+ };
 const requested=()=>new URL(location.href).searchParams.get('mount')==='1';
 installation.checked=requested();
 installation.parentElement.hidden=false;
@@ -287,6 +352,8 @@ function showSummary(result,freight){
  const pickup=freight.route==='pickup';
  for(const title of all('[data-total-title]'))title.textContent=pickup?tr('Итого при самовывозе','Total with pickup'):tr('Итого с доставкой','Total with delivery');
  one('#kit-price').textContent=money(result.kit);
+ const preview=one('#kit-preview');
+ if(preview)preview.textContent=(result.kit==null?'':'≈ ')+money(result.kit);
  one('#mount-extra').textContent=(result.installation==null?'':'+')+money(result.installation);
  one('#shop-total').textContent=money(result.workshop);
  one('#mount-total').textContent=money(result.installation);
@@ -373,7 +440,108 @@ reset.onclick=()=>{
  updateBill();
  (edited?.input??fields.route).focus({preventScroll:true});
 };
+}
 readLanguage();
 translate();
 setActions();
 mountSiteDialogs();
+
+try{
+ const origin=JSON.parse(sessionStorage.getItem('gs-origin'));
+ if(origin&&/^\?[^#]*$|^$/.test(origin.query)&&document.referrer.startsWith(new URL('../../',location).href)){
+  for(const a of all('[data-back]'))a.href='../../'+origin.query+'#return';
+ }
+}catch{}
+const frames=all('[data-full]');
+if(frames.length){
+ const viewer=document.createElement('dialog');
+ viewer.className='photo-viewer';
+ viewer.innerHTML='<form method="dialog"><button aria-label="Close / Закрыть">×</button></form><img alt="">';
+ document.body.append(viewer);
+ const img=one('img',viewer);
+ let index=0;
+ function show(i){
+  index=(i+frames.length)%frames.length;
+  img.src=frames[index].dataset.full;img.alt=one('img',frames[index]).alt;
+ }
+ frames.forEach((frame,i)=>frame.onclick=()=>{show(i);viewer.showModal()});
+ viewer.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
+ viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
+ let start;
+ viewer.onpointerdown=e=>{start=e.clientX};
+ viewer.onpointercancel=()=>{start=null};
+ viewer.onpointerup=e=>{if(start!=null&&Math.abs(start-e.clientX)>50)show(index+Math.sign(start-e.clientX));start=null};
+}
+
+const filePanel=one('details#files');
+if(filePanel){
+ const openFiles=()=>{if(location.hash==='#files')filePanel.open=true};
+ one('a[href="#files"]')?.addEventListener('click',()=>{filePanel.open=true});
+ window.addEventListener('hashchange',openFiles);
+ openFiles();
+}
+
+for(const button of all('.stay-choices button')){
+ button.onclick=()=>{
+  for(const other of all('.stay-choices button')){
+   const active=other===button;
+   other.setAttribute('aria-pressed',String(active));
+   document.getElementById(other.getAttribute('aria-controls')).hidden=!active;
+  }
+ };
+}
+for(const button of all('[data-service]')){
+ const figure=button.closest('figure'),plan=one('[data-plan-link]',figure);
+ const pull=one('[data-pull]',figure),turn=one('[data-turn]',figure);
+ const image=one('img',plan),photo=document.createElement('a');
+ photo.href=image.dataset.planSrc+'-photo.jpg'+new URL(image.src).search;
+ photo.hidden=true;
+ const interior=document.createElement('img');
+ interior.alt=tr('Визуализация интерьера','Interior visualisation');
+ photo.append(interior);
+ plan.after(photo);
+ function control(ru,en){
+  const el=document.createElement('button');
+  el.type='button';el.dataset.en=en;
+  original.set(el,ru);el.textContent=tr(ru,en);
+  el.setAttribute('aria-pressed','false');
+  button.before(el);
+  return el;
+ }
+ const floor=control('План','Plan'),rooms=control('Интерьер','Interior');
+ floor.setAttribute('aria-pressed','true');
+ const showPhoto=active=>{
+  if(active&&!interior.hasAttribute('src'))interior.src=photo.href;
+  plan.hidden=active;photo.hidden=!active;rooms.setAttribute('aria-pressed',String(active));
+  floor.setAttribute('aria-pressed',String(!active));
+ };
+ let view,extended=false;
+ floor.onclick=()=>{if(view)button.click();showPhoto(false)};
+ rooms.onclick=()=>{if(view)button.click();showPhoto(true)};
+ button.onclick=async()=>{
+  if(view){
+   view.dispose();view=null;
+   one('canvas',figure).remove();
+   plan.hidden=false;turn.hidden=pull.hidden=true;floor.setAttribute('aria-pressed','true');
+   button.setAttribute('aria-pressed','false');
+   return;
+  }
+  showPhoto(false);
+  floor.disabled=rooms.disabled=button.disabled=true;
+  const canvas=document.createElement('canvas');
+  try{
+   const [{serviceView},data]=await Promise.all([import('./service-view.js'),fetch(button.dataset.service).then(r=>r.json())]);
+   plan.after(canvas);
+   view=serviceView(canvas,data);
+   plan.hidden=true;turn.hidden=pull.hidden=false;floor.setAttribute('aria-pressed','false');
+   button.setAttribute('aria-pressed','true');
+   extended=false;pull.setAttribute('aria-pressed','false');
+   view.draw();
+  }catch{
+   canvas.remove();plan.hidden=false;
+   button.textContent=tr('3D недоступно','3D unavailable');
+  }finally{floor.disabled=rooms.disabled=button.disabled=false}
+ };
+ pull.onclick=()=>{extended=!extended;pull.setAttribute('aria-pressed',String(extended));view.draw(0,extended)};
+ turn.onclick=()=>view.draw(Math.PI/4,extended);
+}

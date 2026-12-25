@@ -26,11 +26,14 @@ test('Sculta uses the same editions, fittings and capacity as the gallery',()=>{
  assert.throws(()=>cli.studyOptions(['hd8','--spaces','0','--fittings=brass']),/fittings/);
 });
 
-test('a short cut at the portal seam keeps both triangles at the Sculta weld precision',()=>{
+test('a short cut at the portal or entry seam keeps both triangles at the Sculta weld precision',()=>{
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0,.001,0,0,0,1,0,0,0,0,0,1,0,0,0,.000004],3));
  const portal=new T.Mesh(geometry);
  assert.equal(cli.layer(portal).welded,1);
+ const entry=cli.houseLayer('entry',portal);
+ assert.equal(entry.welded,0);
+ assert.equal(entry.triangles,2);
  const result=cli.houseLayer('portal',portal);
  assert.equal(result.triangles,2);
  assert.equal(result.welded,0);

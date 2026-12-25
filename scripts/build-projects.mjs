@@ -1,7 +1,7 @@
 // Static project reader. Different views can share one construction set.
 // Sculta runs once per design, sequentially, outside the browser.
 import {mkdir,readFile,writeFile,copyFile} from 'node:fs/promises';
-import {rooms,storyHome,storyPath,roomPath,houseCover,separateCover} from '../src/house-stories.js';
+import {rooms,storyHome,storyPath,roomPath,separateCover} from '../src/house-stories.js';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkIntegrity} from 'openskp';
@@ -12,7 +12,9 @@ import {engineeringSheets,systemsPdf} from './project-systems.mjs';
 import {briefPdf} from './project-brief.mjs';
 import {windowPdf} from './project-windows.mjs';
 import {houseEtchings} from './house-etchings.mjs';
-import {projectPage} from './project-page.mjs';
+import {buildRoomPages} from './room-gallery.mjs';
+import {interiors} from '../src/showcase.js';
+import {projectPage,facade} from './project-page.mjs';
 import {kitExample} from '../src/project-kit.js';
 
 const assets=fileURLToPath(new URL('../assets/',import.meta.url));
@@ -22,7 +24,7 @@ async function buildSet(target,item,version,models){
  const key=projectKey(item),dir=join(target,'files',key);
  const stories=catalogue.filter(entry=>projectKey(entry)===key);
  const glb='geosatva-'+key+'.glb',files={};
- const family=storyHome(item.id),cover=houseCover(family);
+ const family=storyHome(item.id),cover=facade(family.id);
  const exterior=await readFile(join(assets,cover));
  await mkdir(dir,{recursive:true});
  async function save(file,content){
@@ -77,10 +79,10 @@ async function buildSet(target,item,version,models){
   }
   for(const entry of stories){
    const view={...source,item:entry};
-   const photo=await readFile(join(assets,'stories',entry.id+'.jpg'));
-   const right=cover==='stories/'+entry.id+'.jpg'?
-    await readFile(join(assets,'sites','series-'+family.id+'.jpg')):exterior;
-   const brief=await briefPdf(view,{photo,exterior:right});
+   const photo=interiors.some(v=>v.id===entry.id)
+    ?await readFile(join(assets,'stories',entry.id+'-photo.jpg'))
+    :await readFile(join(assets,'stories',entry.id+'.jpg'));
+   const brief=await briefPdf(view,{photo,exterior});
    if(pages(brief)!==1)throw Error('Incomplete project brief '+entry.id);
    await save('brief-'+entry.id+'.pdf',brief);
    const plans=floors?[planSvg(view),planSvg(view,true)]:null;
@@ -115,6 +117,7 @@ export async function buildProjects(target,{version='',models='',only=[]}={}){
   result.push(summary);
  }
  if(!only.length){
+  await buildRoomPages(target,version);
   // The light landing page receives only measured dimensions and totals.
   // A local single-model rebuild must not truncate the catalogue.
   const table=Object.fromEntries(result.flatMap(({stories,price})=>

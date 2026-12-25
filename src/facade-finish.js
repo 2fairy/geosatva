@@ -1,9 +1,9 @@
 // Display references, not manufacturer colour codes. HD7 shell swatches
 // and the original GeoSatva editor's graphite powder coat.
 export const finishes={
- silver:{label:'Серебро',color:0xa4b2bb,roughness:.29,metalness:.76,reflection:1.8},
+ silver:{label:'Серебро',color:0xa4b2bb,roughness:.64,metalness:.43,reflection:1.05},
  gray:{label:'Графит',color:0x414347,roughness:.81,metalness:.28,reflection:.67},
- gold:{label:'Золото',color:0xe2c585,roughness:.32,metalness:.82,reflection:1.65}
+ gold:{label:'Золото',color:0xe2c585,roughness:.52,metalness:.68,reflection:1.26}
 };
 export function applyFinish(stage){
  const f=finishes[stage.finish]??finishes.silver;

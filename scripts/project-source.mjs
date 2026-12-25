@@ -2,7 +2,7 @@
 // model drives the room, while drawings and bills share the cut snapshot.
 import {projectDaylight} from './project-daylight.mjs';
 import {MeshBasicMaterial} from 'three';
-import {exampleDesign,linkedShape} from '../src/house-catalog.js';
+import {exampleDesign,linkedShape,catalogDesign,collection} from '../src/house-catalog.js';
 import {projectExample} from '../src/space-use.js';
 import {spaceSettings,spaceEntry} from '../src/space-settings.js';
 import {spaceStudy,referenceCells} from '../src/space-windows.js';
@@ -29,7 +29,8 @@ function editorDesign(item){
  // Shape links seed automatic windows with the editor's starting settings.
  // That house is not an authored layout for the shape.
  const sample=projectExample(shape?'16':String(item.example));
- const design=shape?linkedShape(item.shape):sample&&exampleDesign(sample);
+ const design=shape?(item.unpriced?catalogDesign(item.shape, ['hexa','tria','zome'].find(system=>collection(system).some(([id])=>id===item.shape))):linkedShape(item.shape)):sample&&exampleDesign(sample);
+ if(item.unpriced&&design?.accessories)design.accessories={...design.accessories,approach:'stairs',furniture:false};
  if(!design)throw Error('Unknown project: '+(item.shape??item.example));
  const space=spaceSettings(sample.settings);
  if(item.cover&&item.cover!==space.cover)throw Error('Project cover mismatch: '+item.id);
@@ -107,8 +108,9 @@ function tentStats(canopy){
   entryCount:canopy.bars.filter(r=>r.edge).length,postCount:0};
 }
 
-export async function projectSource(item){
+export async function projectSource(item,{household}={}){
  const design=editorDesign(item),model=buildFrame(design);
+ if(household)design.space=spaceSettings({...design.space,...household});
  const material={...materialDefaults},accessories=normalizeAccessories(design.accessories);
  const {cover}=design.space,panels=cover==='panels';
  const finish=new MeshBasicMaterial();

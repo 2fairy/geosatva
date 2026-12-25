@@ -4,6 +4,7 @@ import {spaceModes,roomToolbar} from './space-toolbar.js';
 import {interiorStyles} from './space-settings.js';
 import {purposes} from './space-use.js';
 import {roomNames} from './timber-room.js';
+import {pavilionNames} from './timber-pavilion.js';
 import {tr} from './locale.js';
 import {icon} from './ui-icons.js';
 
@@ -14,7 +15,8 @@ export function spaceFields(root,model,undo,change,angle){
  const select=(title,key,options,id)=>pick(title,key,options).replace('<select ','<select id="'+id+'" ');
  const opened=key=>!!root.querySelector('[data-section="'+key+'"][open]');
  const mixing=!!root.querySelector('.space-mix[open]');
- const choices=['family',...Object.keys(purposes).filter(k=>roomNames[k]&&k!=='empty'),'rest','empty'];
+ const pavilion=c.type==='saucer';
+ const choices=pavilion?Object.keys(pavilionNames):['family',...Object.keys(purposes).filter(k=>roomNames[k]&&k!=='empty'),'rest','empty'];
  const empty=c.interior==='empty';
  const layout=select('Мебель','pack',[[true,'С комплектом'],[false,'Только зоны']],'labPack');
  const include=(title,key)=>select(title,key,[[true,'Да'],[false,'Нет']],'lab-'+key);
@@ -24,22 +26,24 @@ export function spaceFields(root,model,undo,change,angle){
  const details=moduleFields(pick,c.storage&&c.pack,sofa,tr)+
   (desk?size('Ширина стола','deskCm',[120,146,180]):'')+
   (c.pack&&c.bed&&!model.levels.fixedBed&&c.type!=='lookout'?size('Матрас','bedCm',[120,140,160,180]):'');
- const summary=empty?'Встроенное оснащение сохранено.':r?.missing?'Для этой зоны не хватает места. Измените размер или назначение.':
+ const summary=pavilion?(empty?'Общественный павильон без мебели.':[pavilionNames[c.interior],...r.added].join(', ')+'.'):
+  empty?'Встроенное оснащение сохранено.':r?.missing?'Для этой зоны не хватает места. Измените размер или назначение.':
   (model.levels.closedRoof?'Под куполом · ':'')+[roomNames[c.interior],...(model.levels.fixedBed?['спальня']:[]),...r.added].join(', ')+'.'+
   (r.missingItems.length?' Не поместились — '+r.missingItems.join(', ')+'.':'');
- root.innerHTML=select('Назначение','interior',choices.map(k=>[k,name(k)]),'labRoom')+
+ root.innerHTML=select('Назначение','interior',choices.map(k=>[k,pavilion?pavilionNames[k]:name(k)]),'labRoom')+
   (empty?'':select('Стиль','style',Object.entries(interiorStyles).map(([k,v])=>[k,tr(...v)]),'labStyle'))+
   (c.interior==='garden'?'':pick('Обшивка стен','lining',[['auto','По проекту'],['wood','Ясень'],['fabric','Ткань'],['paint','Светлая эмаль']]))+
   (c.type==='lookout'?select('Жилой этаж','study',[[false,'Две спальни'],[true,'Спальня и кабинет']],'labStudy'):'')+
+  (c.type==='court'?select('Створки на террасу','sliders',[['auto','По сезону'],['open','Открыты'],['closed','Закрыты']],'labSliders'):'')+
   ([c.interior,...mix].includes('family')?select('За столом','places',[[2,'Двое'],[4,'Четверо']],'labPlaces'):'')+
-  (empty?'':zoneChoices(tr,{purpose:c.interior,mix},false,mixing))+
-  '<div class="space-seed">'+(empty?'':'<button type="button" class="space-action primary" data-generate>'+icon('shuffle')+'Новый вариант</button>')+
+  (empty||pavilion?'':zoneChoices(tr,{purpose:c.interior,mix},false,mixing))+
+  '<div class="space-seed">'+(empty||pavilion?'':'<button type="button" class="space-action primary" data-generate>'+icon('shuffle')+'Новый вариант</button>')+
   '<button type="button" data-undo aria-label="Отменить" '+(undo.disabled?'disabled':'')+'>'+icon('undo')+'</button></div>'+
   '<p id="roomNote" role="status">'+summary+'</p>'+
-  spaceSection('layout','plan','Планировка',empty?'':'Вариант '+(c.variant+1),opened('layout'))+
-  (empty?'':layout)+(r?.zones??[]).map(q=>'<div><span>'+name(q.key??'Шкаф')+'</span><b>'+q.w.toFixed(2)+' × '+q.d.toFixed(2)+' м</b></div>').join('')+
+  spaceSection('layout','plan','Планировка',empty?'':pavilion?r.seats+' мест':'Вариант '+(c.variant+1),opened('layout'))+
+  (empty||pavilion?'':layout)+(r?.zones??[]).map(q=>'<div><span>'+name(q.key??'Шкаф')+'</span><b>'+q.w.toFixed(2)+' × '+q.d.toFixed(2)+' м</b></div>').join('')+
   '<p>Габариты зон учитывают место для пользования мебелью.</p></details>'+
-  (!empty&&(c.pack||details)?spaceSection('furniture','chair','Мебель и техника',r?.wardrobe?'Шкаф':'',opened('furniture'))+
+  (!empty&&!pavilion&&(c.pack||details)?spaceSection('furniture','chair','Мебель и техника',r?.wardrobe?'Шкаф':'',opened('furniture'))+
   (c.pack?fittings+include('Встроенный шкаф','storage'):'')+details+
   (r?.wardrobe?
   pick('Шкаф','wardrobe',[[0,'Закрыт'],[1,'Открыть слева'],[-1,'Открыть справа']],0).replace('<select ','<select id="labWardrobe" ')+
@@ -82,7 +86,7 @@ export function timberViews(view,stage,angle,visit,panel){
   view.innerHTML=spaceModes(tr,modes,mode,true)+'<div class="space-orbit"></div><div class="space-view-tools"></div>';
   const cameras={volume:'Обзор',room:'Сверху'};
   if(c.type==='lookout')Object.assign(cameras,{living:'Гостиная',terrace:'Терраса',studio:'Студия',flight:'Лестница'});
-  if(c.type==='saucer')cameras.seat='Кресло';
+  if(c.type==='saucer'&&l.room)cameras.seat='С места посетителя';
   if(['garden','wing'].includes(c.type))cameras.join='Переход';
   l.room?.zones?.forEach(({key},i)=>{
    if(key)cameras['zone-'+i]=({family:'Стол',rest:l.closedRoof?'Отдых под куполом':'Гостиная','кровать':'Сон','кухонный модуль':'Кухня'})[key]??name(key);

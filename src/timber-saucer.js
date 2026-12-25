@@ -83,9 +83,18 @@ function entrance(b,rows,floor,r){
  b.edge(capL,l[3],roof.n);b.edge(capR,h[3],roof.n);
  jamb(l[3],h[3],roof.n);
  const rim=l.concat(h.toReversed());
+ const box=rim.map(([x,y],i)=>{
+  const k=Math.min(i,rim.length-1-i);
+  return [Math.sign(x)*(k===3?.45:.576),k<2?y:floor+2.144,r-.12];
+ });
  for(const [i,p] of rim.slice(1).entries()){
-  const q=rim[i],back=[0,0,-.18];
-  b.panel([q,p,add(p,back),add(q,back)],'trim','Откос входа',{normal:[-q[0],eq-q[1],0]});
+  const q=rim[i],v=box[i],w=box[i+1];
+  // Splay the actual faceted rim into a rectangular door frame. Keep
+  // the head and the two shoulders closed in both viewing directions.
+  const rise=p[1]>q[1];
+  const face=b.panel(rise?[q,p,v]:[q,p,w],'trim','Откос входа',{normal:[0,0,1]});
+  b.panel(rise?[p,w,v]:[q,w,v],'trim','Откос входа',{normal:[0,0,1]});
+  face.jamb={edge:[q,p],rise,stop:[v,w].map(([x,y,z])=>[x,y,z-(y>floor+2.1?.05:.076)])};
  }
  b.panel([a,d,e,c],'floor','Порог',{normal:up});
  return {sill:c,inner:a};

@@ -1,6 +1,6 @@
 import {clip} from './room-envelope.js';
 import {localAssembly,buildHexa,up,pile,bearer,floor,supportTop} from './timber-hexa.js';
-import {stairs,apron,screen,sleepingPlace,planter} from './timber-court.js';
+import {stairs,apron,screen,sleepingPlace,planter,courtSliders,deckSeats} from './timber-court.js';
 
 const eave=2.52, ridge=2.86, lintel=2.21, jamb=.94;
 const zFace=[0,0,1];
@@ -22,12 +22,31 @@ function connection(b,profile,half){
  for(const sign of [-1,1]){
   const cheek=clip(ring,2,sign*jamb,sign);
   const reach=Math.max(...cheek.map(q=>q[2]*sign));
+  let first;
   for(const [a,d] of spans(positions(jamb,reach,Math.ceil((reach-jamb)/.165)))){
-   cover(clip(clip(cheek,2,sign*a,sign),2,sign*d,-sign),'siding','Доска у среза');
+   const board=cover(clip(clip(cheek,2,sign*a,sign),2,sign*d,-sign),'siding','Доска у среза');
+   if(first)board.skipLining=true;
+   else first=board;
   }
+  // Scribe one sheet to the cut dome, not one return per facade board.
+  // The posts sit on the extension side and the cut ribs on the dome side.
+  const at=x=>cheek.map(([,y,z])=>[x,y,Math.abs(Math.abs(z)-jamb)<1e-6?sign*(jamb-.006):z]);
+  b.finishFace(first,{p:at(-.144),n:[-1,0,0]});
+  const back=clip(at(.012),2,sign*half,-sign);
+  b.finishFace(first,{p:back,n:[1,0,0]});
+  const face=(x,z)=>[x,0,sign*z];
+  const strip=(a,d)=>[a,d,[d[0],lintel,d[2]],[a[0],lintel,a[2]]];
+  b.finishFace(first,{p:strip(face(-.144,jamb-.006),face(.16,jamb-.006)),n:[0,0,-sign],join:false});
+  b.finishFace(first,{p:strip(face(.16,jamb-.006),face(.16,jamb+.108)),n:[1,0,0],join:false});
+  b.finishFace(first,{p:strip(face(.16,jamb+.108),face(.012,jamb+.108)),n:[0,0,sign],join:false});
   post(b,.084,sign*(jamb+.052),0,lintel,.144,.104,'portal','Стойка стыка');
  }
- cover(clip(clip(clip(ring,2,-jamb,1),2,jamb,-1),1,lintel,1),'glass','Фрамуга над переходом');
+ const pane=clip(clip(clip(ring,2,-jamb,1),2,jamb,-1),1,lintel,1);
+ const transom=cover(pane,'glass','Фрамуга над переходом');
+ const at=(x,low,inset)=>pane.map(([,y,z])=>[x,y===lintel?low:y-inset,z*(jamb-inset)/jamb]);
+ for(const x of [-.144,.16])b.finishFace(transom,{p:at(x,lintel,0),lip:at(x,lintel+.148,.05),
+  stop:at(0,lintel+.144,.046),n:[Math.sign(x),0,0]});
+ b.finishFace(transom,{p:flat(-.144,.16,-jamb,jamb,lintel-.004),n:[0,-1,0],kind:'interior_joint'});
  b.beam([.084,lintel+.07,-jamb-.104],[.084,lintel+.07,jamb+.104],.144,.14,'portal','Перемычка стыка');
  let gable=[[0,0,-half],[0,0,half],[0,eave,half],[0,ridge,0],[0,eave,-half]];
  for(const [i,[,y,z]] of ring.entries()){
@@ -51,24 +70,43 @@ function connection(b,profile,half){
 
 // All straight facades use coordinates along the sill, with +Z outward.
 // Leave the opening clear. Its bevels step back to the inner jamb line.
-function wall(b,length,{door,solid=false,sill=.44,ends=false}={}){
+function wall(b,length,{door,solid=false,sill=.44,ends=false,sliders}={}){
  const lo=ends?.12:0,hi=length-lo;
  const a=door===undefined?hi:door-.65,d=door===undefined?hi:door+.65;
  const split=(u,v)=>positions(u,v,Math.max(1,Math.ceil((v-u)/1.16)));
- const board=(u,v,y,h,kind,name)=>b.panel([[u,y,0],[v,y,0],[v,h,0],[u,h,0]],kind,name,{normal:zFace});
- const bays=[...spans(split(lo,a)),...spans(split(d,hi))].filter(([u,v])=>v-u>1e-6);
+ const quad=(u,v,y,h,z)=>[[u,y,z],[v,y,z],[v,h,z],[u,h,z]];
+ const board=(u,v,y,h,kind,name)=>b.panel(quad(u,v,y,h,0),kind,name,{normal:zFace});
+ const n=[0,0,-1],depth=.124;
+ const lining=(part,u,v,y,h)=>b.finishFace(part,{p:quad(u,v,y,h,-depth),n});
+ function window(part,u,v,y,h,l,r,base,cap){
+  b.finishFace(part,{n,p:quad(u,v,y,h,-depth),lip:quad(u+l,v-r,base,cap,-depth),
+   stop:quad(u+l,v-r,base,cap,-.002)});
+ }
+ const opening=sliders&&courtSliders(b,lo,hi,sliders);
+ const bays=sliders?[]:[...spans(split(lo,a)),...spans(split(d,hi))].filter(([u,v])=>v-u>1e-6);
  const uprights=new Set();
  for(const [u,v] of bays){
   const closed=solid===true||typeof solid==='function'&&solid((u+v)/2);
   const top=closed?2.23:sill;
-  for(const [l,r] of spans(positions(u,v,Math.ceil((v-u)/.145))))board(l,r,0,top,'siding','Вертикальная доска фасада');
+  let first;
+  for(const [l,r] of spans(positions(u,v,Math.ceil((v-u)/.145)))){
+   const piece=board(l,r,0,top,'siding','Вертикальная доска фасада');
+   if(first)piece.skipLining=true;
+   else first=piece;
+  }
+  lining(first,u,v,0,top);
+  const l=u===lo?ends?0:.12:u===d?0:.042;
+  const r=v===hi?ends?0:.12:v===a?0:.042;
   if(!closed){
-   board(u,v,sill,2.23,'glass','Окно до ригеля');
-   const l=u===lo?ends?0:.12:u===d?0:.042;
-   const r=v===hi?ends?0:.12:v===a?0:.042;
+   const pane=board(u,v,sill,2.23,'glass','Окно до ригеля');
+   window(pane,u,v,sill,2.23,l+.009,r+.009,sill+.04,2.22);
    rail(b,u+l,v-r,-.042,sill,.082,.065,'dark','Подоконная рама');
   }
-  if(!ends)board(u,v,2.23,eave,closed?'siding':'glass',closed?'Фриз':'Верхнее окно');
+  if(!ends){
+   const frieze=board(u,v,2.23,eave,closed?'siding':'glass',closed?'Фриз':'Верхнее окно');
+   if(closed)lining(frieze,u,v,2.23,eave);
+   else window(frieze,u,v,2.23,eave,.012,.012,2.373,eave-.012);
+  }
   for(const x of [u,v])if(x>lo&&x<hi&&x!==a&&x!==d)uprights.add(x);
  }
  for(const x of uprights)post(b,x,-.06,0,2.23,.084,.12,'wood','Стойка витража');
@@ -79,12 +117,16 @@ function wall(b,length,{door,solid=false,sill=.44,ends=false}={}){
   rail(b,lo,hi,-.06,2.3,.12,.14,'wood','Торцевая обвязка');
   for(const s of [-1,1]){
    const x=s>0?length:0;
-   b.panel([[x,2.23,0],[length/2,2.23,0],[length/2,ridge,0],[x,eave,0]],'glass','Фронтон',{normal:zFace});
-   b.panel([[x,0,0],[x-s*lo,0,0],[x-s*lo,2.23,0],[x,2.23,0]],'siding','Торец стойки',{normal:zFace});
+   const frame=(u,y,v,w,z)=>[[u,y,z],[length/2,y,z],[length/2,v,z],[u,w,z]];
+   const gable=b.panel(frame(x,2.23,ridge,eave,0),'glass','Фронтон',{normal:zFace});
+   b.finishFace(gable,{n,p:frame(x,2.23,ridge,eave,-depth),lip:frame(x-s*.126,2.376,ridge-.176,eave-.09,-depth),
+    stop:frame(x-s*.126,2.376,ridge-.14,eave-.07,-.002)});
+   const end=b.panel(quad(x,x-s*lo,0,2.23,0),'siding','Торец стойки',{normal:zFace});
+   end.skipLining=true;
   }
  }
- if(door===undefined)return;
- if(!ends)board(a,d,2.23,eave,'glass','Фрамуга входа');
+ if(door===undefined)return opening;
+ if(!ends)window(board(a,d,2.23,eave,'glass','Фрамуга входа'),a,d,2.23,eave,.012,.012,2.373,eave-.012);
  for(const s of [-1,1]){
   const x=door+s*.65,u=door+s*.54;
   b.panel([[x,0,0],[u,0,-.116],[u,2.13,-.116],[x,2.23,0]],'trim','Скошенный откос',{normal:[-s,0,1]});
@@ -104,7 +146,18 @@ function roof(b,length,half,freeStart,freeEnd){
  for(const side of [-1,1]){
   const n=[0,1,side*drop];
   for(const [u,v] of spans(seams)){
-   b.panel([[u,ridge,0],[u,low,z*side],[v,low,z*side],[v,ridge,0]],'metal','Карта ската',{normal:n});
+   const sheet=b.panel([[u,ridge,0],[u,low,z*side],[v,low,z*side],[v,ridge,0]],'metal','Карта ската',{normal:n});
+   // Stop at the actual wall, leaving the drip edge and overhang outside.
+   // The ridge beam drops by 154 mm plus the bearing on the two pitches.
+   const a=Math.max(0,u),d=Math.min(length,v),top=ridge-.162-.06*drop;
+   const edge=eave-.139;
+   b.finishFace(sheet,{p:[[a,top,0],[a,edge,half*side],[d,edge,half*side],[d,top,0]],n:[0,-1,-side*drop]});
+   // The transom looks into the exposed end of the roof sandwich.
+   // Close that return without covering any of the glass below it.
+   for(const x of [a===0&&!freeStart?-.003:null,d===length&&!freeEnd?length+.003:null]){
+    if(x===null)continue;
+    b.finishFace(sheet,{p:[[x,top,0],[x,edge,half*side],[x,eave,half*side],[x,ridge,0]],n:[x<0?-1:1,0,0]});
+   }
    b.panel([[u,low,z*side],[v,low,z*side],[v,low-.045,z*side],[u,low-.045,z*side]],'metal','Капельник',{normal:[0,0,side]});
   }
   for(const x of trusses){
@@ -124,8 +177,12 @@ function roof(b,length,half,freeStart,freeEnd){
  rail(b,freeStart?lo+.074:lo,freeEnd?hi-.074:hi,0,ridge-.077-.06*drop,.12,.154,'wood','Коньковый прогон');
 }
 
-function rectangularFloor(b,length,half,freeStart,freeEnd){
- b.panel(flat(0,length,-half,half),'floor','Настил вставки',{normal:up});
+function rectangularFloor(b,length,half,freeStart,freeEnd,track=false){
+ const end=track?length-.124:length;
+ b.panel(flat(0,end,-half,half),'floor','Настил вставки',{normal:up});
+ // A flush track replaces the end of the floor between the corner posts.
+ if(track)for(const z of [-half,half-.12])
+  b.panel(flat(end,length,z,z+.12),'floor','Настил под стойкой',{normal:up});
  const first=freeStart?.066:0,last=freeEnd?length-.066:length;
  const xs=positions(first,last,Math.ceil((last-first)/2.2));
  const zs=[-half+.066,0,half-.066];
@@ -193,7 +250,8 @@ function paired(b,length){
   terraceArea:(length-.24)*1.75};
 }
 
-function single(b,length,exit){
+function single(b,{length,profile,interior,pack,extra}){
+ const exit=profile==='fine',desk=!exit&&interior==='work'&&!pack&&!extra&&length>=1.7;
  const cut=2.9,half=1.2,tip=cut+length;
  const dome=buildHexa(b,'hd6',[cut]);
  const room=localAssembly(b,cut);
@@ -207,31 +265,41 @@ function single(b,length,exit){
  if(exit){
   landing(localAssembly(b,tip,0,1,1,true),3.2,1.6);
   openings.push(path('Выход на террасу',tip-.95,0,tip+1.5,0));
- }else counter(localAssembly(b,tip-.47,-.81,1,-1,true),1.62,.56);
+ }else if(!desk)counter(localAssembly(b,tip-.47,-.81,1,-1,true),1.62,.56);
  return {cut,domes:[{x:0,z:0,r:cut,sign:1,area:dome.area,trimmed:dome.trimmed}],openings,
-  insertWidth:2*half,insertArea:length*2*half,counterLength:exit?0:1.62,terraceArea:exit?3.2*1.6:0};
+  insertWidth:2*half,insertArea:length*2*half,counterLength:exit||desk?0:1.62,terraceArea:exit?3.2*1.6:0,
+  deskAt:desk?tip-.98:null};
 }
 
 // In the first plan the long axis continues through the two cut planes.
 // In the second the same frames turn 90° and acquire their own back walls.
 // Both wings open directly onto the shared open-air deck in either plan.
-function branches(b,length,court){
+function branches(b,{length,type,sliders,season}){
+ const court=type==='court',opened=sliders==='auto'?season==='summer':sliders==='open';
  const cut=2.9,half=1.65,side=2.75,back=3.32;
  const dome=buildHexa(b,'hd6',court?[]:[-cut,cut]);
  const tip=cut+length,front=court?back+length:4.66;
  const width=court?side:tip;
- const terraceArea=apron(b,dome.ring,width,front,court?0:half,court?3.7:5.45);
- const openings=[path('Вход в общий зал',0,front-.05,0,1.9)];
+ const sunDeck=court?{half:side+2*half,back:front,front:front+2.4,opened}:null;
+ const edge=sunDeck?.front??front;
+ const terraceArea=apron(b,dome.ring,width,edge,court?0:half,court?3.7:5.45,sunDeck);
+ const openings=[path('Вход в общий зал',0,edge-.05,0,1.9)];
  for(const sign of [-1,1]){
   const bedroom=sign>0;
   const door=bedroom?.84:length-1.28;
   const room=court?localAssembly(b,sign*(side+half),back,1,-sign,true):localAssembly(b,sign*cut,0,sign);
-  rectangularFloor(room,length,half,court,true);
+  rectangularFloor(room,length,half,court,true,court&&!bedroom);
   roof(room,length,half,court,true);
   wall(localAssembly(room,0,half),length,{door,sill:bedroom?.76:.38});
   wall(localAssembly(room,0,-half,1,-1),length,{solid:bedroom||((x)=>x>length*.58),sill:.73});
-  wall(localAssembly(room,length,-half,1,1,true),half*2,{ends:true,solid:bedroom?(v=>v<half):false,sill:.46});
+  const opening=wall(localAssembly(room,length,-half,1,1,true),half*2,{ends:true,solid:bedroom?(v=>v<half):false,
+   sill:.46,sliders:court?{bedroom,opened}:null});
   if(court){
+   if(!bedroom){
+    sunDeck.clear=opening.clear;
+    sunDeck.exit=-sunDeck.half+opening.axis;
+    if(opened)openings.push(path('Сквозной выход на летнюю террасу',sunDeck.exit,front-.55,sunDeck.exit,front+1.2,opening.clear));
+   }
    wall(localAssembly(room,0,-half,1,-1,true),half*2,{ends:true,solid:true});
   }else{
    connection(room,dome.profiles[bedroom?1:0],half);
@@ -251,14 +319,20 @@ function branches(b,length,court){
  if(!court)openings.push(path('Путь по террасе',-tip+1.28,4,cut+.84,4,1.16));
  for(const s of [-1,1])planter(b,s*(width-.42),front-.45);
  const yard=court?{courtWidth:2*side,clearWidth:3.72,clearLength:front-4.22}:null;
- if(court)openings.push(path('Свободный центр двора',0,4.18,0,front-.04,yard.clearWidth));
+ if(court){
+  deckSeats(b,sunDeck);
+  yard.sunDeck=sunDeck;
+  yard.clearLength=edge-4.22;
+  openings.push(path('Свободный центр двора',0,4.18,0,edge-.04,yard.clearWidth),
+   path('Вдоль террасы',-5.22,front+1.2,5.22,front+1.2,1.65));
+ }
  return {cut:court?null:cut,domes:[{x:0,z:0,r:court?null:cut,area:dome.area,trimmed:dome.trimmed}],
   openings,insertWidth:2*half,insertArea:4*length*half,terraceArea,openAir:court,...yard};
 }
 
 export function buildBay(c,assembly){
  const b=localAssembly(assembly,0,0,1,1,false,floor);
- const plan=c.type==='bridge'?paired(b,c.length):c.type==='bay'?single(b,c.length,c.profile==='fine'):
-  branches(b,c.length,c.type==='court');
+ const plan=c.type==='bridge'?paired(b,c.length):c.type==='bay'?single(b,c):
+  branches(b,c);
  return {floor,threshold:floor,supportTop,...plan};
 }

@@ -96,7 +96,9 @@ export function buildAlpine({diameter,length,height,profile},b){
   const t=-z+(i+.5)*pitch;
   if(side>0&&dormer&&Math.abs(t)<pitch)continue;
   const x=side*(cabinet-.22);
-  b.beam([x,floor+.24,t-pitch/2+.008],[x,floor+.24,t+pitch/2-.008],.44,.48,'furniture','Низкое хранение');
+  // End cabinets stop at the finished gables, not at the outside sheet.
+  const start=t-pitch/2+.008+(i===0?.157:0),end=t+pitch/2-.008-(i===bays-1?.157:0);
+  b.beam([x,floor+.24,start],[x,floor+.24,end],.44,.48,'furniture','Низкое хранение');
  }
  const head=-z+.34,foot=head+2.06, cx=-.58;
  b.beam([cx,floor+.105,head],[cx,floor+.105,foot],1.53,.21,'furniture','Основание кровати');

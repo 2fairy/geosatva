@@ -1,0 +1,282 @@
+{
+  "1": {
+    "beds": 2,
+    "guests": 0,
+    "kitchen": 228,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 36,
+    "laundry": false,
+    "tank": 297,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "2": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 245,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 355,
+    "laundry": false,
+    "tank": 462,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "3": {
+    "beds": 3,
+    "guests": 1,
+    "kitchen": 319,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 1004,
+    "laundry": true,
+    "tank": 297,
+    "water": 1155,
+    "food": 63,
+    "cold": 42,
+    "fridge": 134
+  },
+  "4": {
+    "beds": 4,
+    "guests": 1,
+    "kitchen": 317,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 751,
+    "laundry": true,
+    "tank": 297,
+    "water": 1540,
+    "food": 84,
+    "cold": 56,
+    "fridge": 134
+  },
+  "5": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 247,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 228,
+    "laundry": false,
+    "tank": 297,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "11": {
+    "beds": 4,
+    "guests": 1,
+    "kitchen": 249,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": true,
+    "niches": 0,
+    "laundry": false,
+    "tank": 462,
+    "water": 1540,
+    "food": 84,
+    "cold": 56,
+    "fridge": 134
+  },
+  "12": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 257,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 36,
+    "laundry": false,
+    "tank": 297,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "13": {
+    "beds": 4,
+    "guests": 0,
+    "kitchen": 256,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 215,
+    "laundry": false,
+    "tank": 203,
+    "water": 1540,
+    "food": 84,
+    "cold": 56,
+    "fridge": 134
+  },
+  "14": {
+    "beds": 4,
+    "guests": 1,
+    "kitchen": 317,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 751,
+    "laundry": true,
+    "tank": 297,
+    "water": 1540,
+    "food": 84,
+    "cold": 56,
+    "fridge": 134
+  },
+  "15": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 245,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 359,
+    "laundry": false,
+    "tank": 462,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "16": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 245,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 387,
+    "laundry": false,
+    "tank": 462,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "17": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 245,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 355,
+    "laundry": false,
+    "tank": 462,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  },
+  "20": {
+    "beds": 4,
+    "guests": 1,
+    "kitchen": 317,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 751,
+    "laundry": true,
+    "tank": 297,
+    "water": 1540,
+    "food": 84,
+    "cold": 56,
+    "fridge": 134
+  },
+  "21": {
+    "beds": 2,
+    "guests": 1,
+    "kitchen": 245,
+    "service": [
+      60,
+      60
+    ],
+    "stove": false,
+    "boiler": true,
+    "bath": true,
+    "separate": false,
+    "niches": 355,
+    "laundry": false,
+    "tank": 462,
+    "water": 770,
+    "food": 42,
+    "cold": 28,
+    "fridge": 134
+  }
+}

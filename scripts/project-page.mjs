@@ -1,7 +1,11 @@
+import {readFileSync,existsSync} from 'node:fs';
+import {formLink} from './form-link.mjs';
+import {formViews,formFrame,layoutsFor,additionalForms,additionalRooms,homeCatalogue} from '../src/house-stories.js';
+const mast=readFileSync(new URL('../index.html',import.meta.url),'utf8').match(/<header class="mast">[\s\S]*?<\/header>/)[0];
 // Static bilingual project sheets. Everything needed to compare models or
 // download the drawings works without initialising the 3D editor.
 import {interiors,exampleLink,fitLink} from '../src/showcase.js';
-import {houseStories,rooms,storyKey,storyPath,storyHome,currentPhotoOrder,roomPath,houseCover,separateCover} from '../src/house-stories.js';
+import {nextHome,rooms,storyKey,storyPath,storyHome,currentPhotoOrder,roomPath,separateCover} from '../src/house-stories.js';
 import {defaultTrip,delivery,minimumTrips,pricedLoad,routes,transportTotal,trucks} from '../src/project-shipping.js';
 import {bill,checked,ruUnit,costGroups} from '../src/project-budget.js';
 import {workRows,quote} from '../src/project-kit.js';
@@ -9,8 +13,8 @@ import {projectKey} from './project-models.mjs';
 import {technologySvg} from './project-systems.mjs';
 import {airDrawing} from './project-section.mjs';
 
-const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const t=(ru,en)=>`<span data-en="${escape(en)}">${escape(ru)}</span>`;
+export const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const t=(ru,en)=>`<span data-en="${escape(en)}">${escape(ru)}</span>`;
 const measure=(n,d=1,unit='м²',other=unit.replace('м','m'))=>
  t(n.toFixed(d).replace('.',',')+' '+unit,n.toFixed(d)+' '+other);
 const roubles=n=>n===null?'—':n.toLocaleString('ru-RU')+' ₽';
@@ -45,32 +49,113 @@ const collections=[
  ['garden',['Зимний сад','Indoor garden'],['plants','tropical','seedlings']],
  ['tea',['Чайная','Tea room'],['lounge']]
 ];
+const livingPlans=JSON.parse(readFileSync(new URL('../assets/living/plans.json',import.meta.url)));
+const envelopes=JSON.parse(readFileSync(new URL('../assets/living/envelopes.json',import.meta.url)));
+function formFacts(home){
+ const [w,h,d]=envelopes[home.id];
+ const facts=[
+  [t('Габариты модели','Model footprint'),measure(w,2,'','')+' × '+measure(d,2,'м','m')],
+  [t('Высота модели','Model height'),measure(h,2,'м','m')],
+  [t('Интерьеры','Interiors'),home.items.filter(v=>v.mode||interiors.includes(v)).length+layoutsFor(home).length]
+ ];
+ return `<dl class="page form-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+}
+function livingSection(home,selected,q){
+ const seen=new Set();
+ const choices=(selected?[selected]:[...home.items,...layoutsFor(home)]).filter(v=>{
+  if(!livingPlans[v.example]||seen.has(v.example))return false;
+  seen.add(v.example);return true;
+ }).sort((a,b)=>livingPlans[a.example].beds-livingPlans[b.example].beds);
+ if(!choices.length)return '';
+ const label=v=>t(...(v.name??rooms[v.id]));
+ return `<section class="page stay" id="stay">
+  <h2>${t('Для долгого проживания','Longer stays')}</h2>
+  ${choices.length>1?`<div class="stay-choices">${choices.map((v,i)=>`<button type="button" aria-controls="stay-${v.example}" aria-pressed="${!i}">${livingPlans[v.example].beds} · ${label(v)}</button>`).join('')}</div>`:''}
+  ${choices.map((v,i)=>{
+   const n=v.example,p=livingPlans[n],litres=x=>measure(x,0,'л','L');
+   const picture='../../assets/living/'+n;
+   const rows=[
+    [t('Спальные места','Permanent beds'),p.beds+(p.guests?' + '+t('1 гостевое','1 guest'):'')],
+    [t('Кухонный ряд','Kitchen run'),measure(p.kitchen,0,'см','cm')],
+    [t('Санузел','Bathroom'),p.separate?t('Раздельный','Separate WC'):t('Совмещённый','Combined')],
+    [t('Отопление','Heating'),p.boiler?t('Место под котёл','Boiler space'):p.stove?t('Место под печь','Stove space'):t('Не выбрано','Undecided')],
+    [t('Свободные ниши','Storage niches'),litres(p.niches)],
+    [t('Сухие продукты на неделю','Dry food for one week'),litres(p.food)],
+    [t('Холодильник, нужно / есть','Fridge, need / available'),litres(p.cold)+' / '+litres(p.fridge)],
+    [t('Вода на неделю','Weekly water'),litres(p.water)],
+    [t('Бак под домом','Underfloor tank'),litres(p.tank)]
+   ];
+   return `<article id="stay-${n}" class="stay-plan" ${i?'hidden':''}>
+    <div><h3>${p.beds===2?t('Для двоих','For two'):p.beds===3?t('Для троих','For three'):t('Для четверых','For four')}</h3>
+     <dl>${rows.map(([k,val])=>`<div><dt>${k}</dt><dd>${val}</dd></div>`).join('')}</dl>
+     ${p.tank<p.water?`<p class="shortage">${t('На неделю не хватает','Weekly shortfall')} ${litres(p.water-p.tank)}. ${t('Потребуется пополнение.','Refills required.')}</p>`:''}
+     <a class="text-action" href="../../editor.html?example=${n}&amp;stay=forest#group-space">${t('Открыть жилой вариант в 3D','Explore this layout in 3D')} ↗</a>
+    </div>
+    <figure><a href="${picture}.svg${q}" data-plan-link><img loading="lazy" src="${picture}.svg${q}" data-plan-src="${picture}" alt="План дома" data-alt="Floor plan"></a>
+    <div class="service-controls">
+     <button type="button" data-service="${picture}.json${q}" aria-pressed="false">${t('Под домом · 3D','Underfloor · 3D')}</button>
+     <button type="button" data-pull hidden aria-pressed="false">${t('Выдвинуть бак','Slide out tank')}</button>
+     <button type="button" data-turn hidden>${t('Повернуть','Rotate')} ↻</button>
+    </div>
+    <figcaption>${t('Голубым показаны бак и трасса до кухни и санузла. Расход для сравнения — 55 л на человека в сутки без гостей. Бак выдвигается пустым. Опоры бака, защиту от промерзания и отопление нужно рассчитать отдельно.','Blue marks the tank and service route to the kitchen and bathroom. Comparison assumes 55 L per resident per day without guests. Empty before removal. Supports, frost protection and heating need separate design.')}</figcaption></figure>
+   </article>`;
+  }).join('')}
+ </section>`;
+}
+export function facade(key){
+ return 'forms/'+key+(existsSync(new URL('../assets/forms/'+key+'-photo.jpg',import.meta.url))?'-photo':'')+'.jpg';
+}
+export function formOpening(home,q){
+ const count=formViews(home);
+ const shots=Array.from({length:count},(_,i)=>{
+  const key=formFrame(home,i);
+  const src='../../assets/'+facade(key)+q;
+  return `<button class="opening-image" type="button" data-outside="${home.id}" data-full="${src}">
+  <img src="${src}" alt="${home.title[0]} · ${i+1}" data-alt="${home.title[1]} · ${i+1}" ${i?'':'fetchpriority="high"'}></button>`;
+ });
+ return `<section class="page opening" aria-labelledby="project-title">
+ <div class="house-title"><h1 id="project-title">${t(...home.title)}</h1><div class="house-places">${home.code}${home.detail?' · '+t(...home.detail):''}</div></div>
+ <div class="house-photos" data-shots="${count}">${shots.join('')}</div>
+ <small class="room-credit">${t('Визуализация по 3D-модели · Без мебели','3D visualisation · Unfurnished')}</small></section>`;
+}
+function extraChoices(home,q){
+ const items=layoutsFor(home);
+ return items.length?`<section class="page collection"><h2>${t('Жилые планировки','Residential layouts')}</h2><div class="room-choices">${items.map(v=>`<a href="../${v.path}"><span class="opening-image"><img loading="lazy" src="../../assets/living/${v.example}-photo.jpg${q}" alt=""></span><h3>${t(...v.name)}</h3></a>`).join('')}</div></section>`:'';
+}
+export function extraPage(id,version=''){
+ const v=additionalRooms.find(v=>v.id===id);
+ const h=homeCatalogue.find(h=>h.id===(v?.home??id));
+ const q=version?'?v='+version:'',asset='../../assets/',hero=v?'living/'+v.example+'-photo.jpg':facade(id);
+ const opening=v?`<section class="page opening"><div class="house-title"><h1 id="project-title">${t(...v.name)}</h1><a href="../${h.id}/">${h.code} · ${t(...h.title)}</a></div>
+ <div class="house-photos" data-shots="1"><div class="opening-image"><img src="${asset+hero+q}" alt="${v.name[0]}" data-alt="${v.name[1]}"></div></div><small class="room-credit">${t('Визуализация по 3D-модели','Illustration based on the 3D model')}</small></section>`:formOpening(h,q);
+ const more=v?'':extraChoices(h,q);
+ const chapters=(more?'<div id="options">'+more+'</div>':'')+`<section class="page chapter structure" id="plan"><div class="chapter-heading"><h2>${t('Пример разреза','Example section')}</h2><a class="text-action" href="${v?'../'+h.id+'/':asset+'plates/ink-'+id+'.svg'+q}">${v?t(...h.title):t('Скачать фасад SVG','Facade SVG')}</a></div><div class="drawing"><button class="spec-view" data-inspect-view="roof" aria-label="Фасад" data-label="Facade" aria-pressed="false"><img src="${asset}plates/ink-${h.id}.svg${q}" data-layer-view="shell" aria-hidden="true" alt=""><img src="${asset}plates/ink-${h.id}-cut.svg${q}" data-layer-view="cut" alt=""></button></div></section>`;
+ return readerPage({item:{id,caption:v?.name??h.title},asset,q,projectName:'Геосатва · '+h.code,hero,path:v?.path??id+'/',key:id,from:v?'interiors':'houses',hasPlan:true,planTitle:['Форма','Form'],opening,projectHref:(v?exampleLink(v,true):formLink(h)).replace('./','../../'),more,next:nextHome(h),chapters,priced:false});
+}
+
 function gallery(item,s,asset,q,coverFirst){
  const home=storyHome(item.id),main=coverFirst||!interiors.includes(item);
  const caption=main?residents(s)||(s.cover==='film'?t('Плёнка','Film'):s.cover==='canvas'?t('Ткань','Canvas'):''):t(...rooms[item.id]);
- const outside={id:home.id,exterior:true,label:[home.code+' снаружи',home.code+' exterior'],src:houseCover(home),path:storyPath(home.id)};
- const album=currentPhotoOrder(item.id).map(({id})=>({id,label:rooms[id],src:'stories/'+id+'.jpg',path:roomPath(id)}));
+ const outside={id:home.id,exterior:true,label:[home.code+' снаружи',home.code+' exterior'],src:facade(home.id),path:storyPath(home.id)};
+ const album=currentPhotoOrder(item.id).map(({id})=>({id,label:rooms[id],src:'stories/'+id+(interiors.some(v=>v.id===id)?'-photo':'')+'.jpg',path:roomPath(id)}));
  if(separateCover(home))coverFirst?album.unshift(outside):album.push(outside);
  function image({id,exterior,label,src,path},hero=false){
   const link=hero?'':` href="../${path}"`,tag=hero?'div':'a';
-  const sizes=hero?'(max-width: 700px) 94vw, 82vw':'(max-width: 700px) 90vw, 40vw';
-  const sources=exterior?'':` srcset="${asset}stories/${id}-s.jpg${q} 720w, ${asset}${src}${q} 1536w" sizes="${sizes}"`;
+  const sizes=hero?'100vw':'(max-width: 700px) 100vw, 58vw';
+  const sources=exterior?'':` srcset="${asset}${src.slice(0,-4)}-s.jpg${q} 720w, ${asset}${src}${q} 1536w" sizes="${sizes}"`;
   return `<${tag} class="opening-image" data-${exterior?'outside':'photo'}="${id}"${link}>
     <img alt="${escape(label[0])}" data-alt="${escape(label[1])}" width="${exterior?1200:1536}" height="${exterior?900:1024}" ${hero?'fetchpriority="high"':'loading="lazy" decoding="async"'} src="${asset}${src}${q}"${sources}>
     ${hero?'':`<span class="photo-caption" aria-hidden="true">${t(...label)}</span>`}
    </${tag}>`;
  }
- const views=coverFirst&&home.id==='water'?
-  [['hd8-coast','HD8 на побережье','HD8 on the coast'],['example-14','HD8 в саду','HD8 in the orchard']]:[];
  const first=album.shift();
  const opening=`<section class="page opening" aria-labelledby="project-title">
    <div class="house-title">
     <h1 id="project-title">${escape(home.code)}</h1>
     ${caption?`<div class="house-places">${caption}</div>`:''}
    </div>
-   <div class="house-photos" data-shots="${views.length+1}">${image(first,true)}
-    ${views.map(([name,ru,en])=>`<div class="opening-image"><img src="${asset}sites/${name}.jpg${q}" alt="${ru}" data-alt="${en}" decoding="async"></div>`).join('')}
-   </div>
+   <div class="house-photos" data-shots="1">${image(first,true)}</div>
+   <small class="room-credit">${t('Визуализация по 3D-модели','Illustration based on the 3D model')}</small>
   </section>`;
  const groups=new Map();
  for(const entry of album){
@@ -98,8 +183,8 @@ const focusX={
  duet:[46,52,50,46],wings:[50,50,50,50],tent:[50,50,50,50],
  music:[55,50,51,66],office:[53,51,49,61],plunge:[53,44,55,52]
 };
-function series(home,asset,q,item){
- const related=storyKey(item)!==storyKey(home.items[0]);
+export function series(home,asset,q,item){
+ const related=!home.type&&storyKey(item)!==storyKey(home.items[0]);
  return `<section class="page photo-series" aria-label="${escape(home.code)} · Четыре ракурса" data-label="${escape(home.code)} · Four views">
   ${related?`<h2><a href="../${storyPath(home.id)}">${t(...home.title)}</a></h2>`:''}
   <div class="frames" role="img" aria-label="${escape(home.title[0])}" data-label="${escape(home.title[1])}">
@@ -237,6 +322,20 @@ function freightBox(choices,freight,kg){
  </section>`;
 }
 
+function chapterChoices(folder,q,kit){
+ return `<div class="page chapter-choices" hidden>
+  <button type="button" aria-controls="systems" aria-expanded="false">
+   <img src="${folder}shell.svg${q}" width="98" height="98" alt="" loading="lazy">
+   <span><strong>${t('Устройство','Construction')}</strong>
+    <small>${t('Схемы и пояснения','Drawings and notes')}</small></span>
+  </button>
+  <button type="button" aria-controls="materials" aria-expanded="false">
+   <span><strong>${t('Стоимость','Cost')}</strong>
+    <small>${t('Домокомплект','Self-build kit')} <b id="kit-preview">${kit==null?'—':'≈ '+roubles(kit)}</b></small></span>
+  </button>
+ </div>`;
+}
+
 function budget(s){
  const materials=bill(s),rows=[...materials,...workRows(s)],estimate=quote(rows),tent=s.cover!=='panels';
  const groups=costGroups(rows,estimate.lines);
@@ -269,9 +368,9 @@ function budget(s){
  const limits=tent?t('Трубы и молния подобраны по аналогам. Запас на швы и опоры считаются отдельно.','Reference tubes and zipper. Seam allowances and supports are extra.'):
   t('Окна учтены с рамами. Число листов и упаковок округлено вверх по площади. Размер свай для сравнения, грунт и нагрузки нужно проверить.','Windows include frames. Sheet and pack counts round up by area. Pile size is indicative, subject to ground and load checks.');
  const exclusions=tent?'':t('Отдельно считаем запас на раскрой, утепление стен, двери, крепёж, работы по основанию и террасе, коммуникации и интерьер.','Cutting waste, wall insulation, doors, fixings, base and deck labour, utilities and interiors are extra.');
- return `<section class="page chapter estimate" id="materials">
+ const html=`<section class="page chapter estimate" id="materials" aria-labelledby="materials-title">
   <div class="chapter-heading">
-    <h2>${t('Стоимость','Cost')}</h2>
+    <h2 id="materials-title">${t('Стоимость','Cost')}</h2>
     <div class="budget-total">
       <span class="overline">${t('Домокомплект · ориентир','Self-build kit · estimate')}</span>
       <output id="kit-price" aria-live="polite">${roubles(estimate.kit)}</output>
@@ -309,13 +408,34 @@ function budget(s){
      ${s.waterArea?t('Пол учтён до выреза чаши. Бассейн и усиление основания рассчитываются отдельно.','The floor is measured before the pool opening. Basin and foundation reinforcements are separate.') :''}
      ${s.missingBodies?t('Есть элементы без расчётного объёма.','Some elements have no measured volume.'):''}</p>
   </div>
+  <button type="button" class="chapter-close" hidden>${t('Свернуть стоимость','Collapse cost')}</button>
  </section>`;
+ return {html,kit:estimate.kit};
 }
 
-function download(path,filename,label,other,kind,bytes){
- const size=bytes>1048575?measure(bytes/1048576,1,'МБ','MB'):measure(bytes/1024,0,'КБ','KB');
- return `<a class="file" href="${path}" download="${filename}">
-  <span>${t(label,other)}</span><small>${kind} · ${size}</small></a>`;
+function fileSize(bytes){
+ return bytes>=1048576?measure(bytes/1048576,1,'МБ','MB'):measure(bytes/1024,0,'КБ','KB');
+}
+
+export function filePanel(entries,notes=[]){
+ const formats=[...new Set(entries.map(f=>f.format))];
+
+ const group=(title,items)=>`<div><h3>${t(...title)}</h3>${items.map(f=>`
+  <a class="file" href="${f.href}" download="${f.filename}">
+   <span>${t(...f.label)}</span><small>${f.format} · ${fileSize(f.bytes)}</small>
+   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v2h14v-2"/></svg>
+  </a>`).join('')}</div>`;
+ return `<details class="page files" id="files">
+  <summary>
+   <span>${t('Файлы проекта','Project files')} · ${entries.length}</span>
+   <small>${formats.join(' · ')}</small>
+  </summary>
+  <div class="file-grid">
+   ${group(['Документы','Documents'],entries.filter(f=>f.format==='PDF'))}
+   ${group(['Модели и проекты','Models and designs'],entries.filter(f=>f.format!=='PDF'))}
+   ${notes.map(note=>`<p class="note">${t(...note)}</p>`).join('')}
+  </div>
+ </details>`;
 }
 
 function panelPicker(sheets,targets,frame){
@@ -343,68 +463,21 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
  const folder='../files/'+key+'/',hasPlan=!!plans,empty=s.purpose==='empty',tent=s.cover!=='panels';
  const from=inside&&!coverFirst?'interiors':'houses',home=storyHome(item.id);
  const path=coverFirst?storyPath(item.id):roomPath(item.id);
- const hero=coverFirst?houseCover(home):'stories/'+item.id+'.jpg';
- const next=houseStories[(houseStories.indexOf(home)+1)%houseStories.length];
+ const hero=from==='houses'?facade(home.id):'stories/'+item.id+'-photo.jpg';
+ const next=nextHome(home);
  const planTitle=empty?['Схема тента','Tent plan']:['Планировка','Floor plan'];
- const title=escape(rooms[item.id][0]),projectName='Геосатва · '+escape(home.code)+' · '+title;
- const projectHref=exampleLink(item,inside).replace('./','../../');
- const fit=inside?fitLink(item).replace('./','../../'):'';
- const {opening,more}=gallery(item,s,asset,q,coverFirst);
+ const title=escape(from==='houses'?home.title[0]:rooms[item.id][0]),projectName='Геосатва · '+escape(home.code)+' · '+title;
+ const form=from==='houses';
+ const projectHref=(form?formLink(home):exampleLink(item,true)).replace('./','../../');
+ const fit=!form&&inside?fitLink(item).replace('./','../../'):'';
+ const galleryData=gallery(item,s,asset,q,coverFirst);
+ const opening=form?formOpening(home,q):galleryData.opening;
+ const more=galleryData.more+extraChoices(home,q);
  const sameShoot=storyKey(item)===storyKey(home.items[0]);
  const diagram=tent?'':airDrawing(model);
- const dl=(file,base,ru,en,format)=>download(folder+file+q,'GeoSatva-'+key+'-'+base,ru,en,format,files[file]);
- const brand=`<a class="brand" href="../../" aria-label="Геосатва" data-label="GeoSatva">
-   <img src="../../icon.svg${q}" width="48" height="50" alt="">
-   <svg aria-hidden="true" viewBox="268 647 1006 105">
-     <use class="wordmark-ru" href="${asset}geosatva.svg${q}#wordmark"/>
-     <use class="wordmark-latin" href="${asset}geosatva.svg${q}#wordmark-latin"/>
-   </svg>
-  </a>`;
- return `<!doctype html>
-<html lang="ru" id="top">
-<head>
- <meta charset="utf-8">
- <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
- <title>${projectName}</title>
- <meta name="description" content="${escape(item.caption[0])}">
- <meta property="og:title" content="${projectName}">
- <meta property="og:image" content="https://2fairy.github.io/geosatva/assets/${hero}${q}">
- <link rel="icon" href="../../icon.svg${q}">
- <link rel="preload" href="${asset}manrope-variable.ttf${q}" as="font" type="font/ttf" crossorigin>
- <link rel="stylesheet" href="../../src/welcome.css${q}">
- <link rel="stylesheet" href="../../src/project-reader.css${q}">
- <script type="module" src="../../src/project-reader.js${q}"></script>
-</head>
-<body class="reader" data-path="../${path}" data-key="${key}" data-id="${item.id}" data-cover="${item.cover??''}" data-pair="${item.pair?'1':'0'}">
- <header class="mast"><div class="page mast-inner">${brand}
-  <button type="button" id="sections-toggle" aria-label="Меню" data-label="Menu" data-label-es="Menú" aria-controls="sections" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18"/><path d="M3 16h18"/></svg></button>
-  <nav id="sections" aria-label="Разделы проекта" data-label="Project sections">
-   <a href="../../#${from}">${t('Каталог','Catalogue')}</a>
-   ${hasPlan?`<a href="#plan">${t(...planTitle)}</a>`:''}
-   <a href="#systems">${t('Схемы','Diagrams')}</a>
-   <a href="#materials">${t('Стоимость','Cost')}</a>
-   <a class="mobile-route" href="#files">${t('Скачать файлы','Downloads')}</a>
-   <a class="mobile-route" href="#contact">${t('Обсудить сборку','Discuss assembly')}</a>
-  </nav>
-  <a class="file-nav" href="#files">${t('Скачать','Downloads')}</a>
-  <button id="language" type="button" lang="en" aria-label="English">EN</button>
- </div></header>
- <main>
-  ${opening}
-  <div class="page opening-tools">
-   <div class="tool-group">
-    <a class="primary" id="open-design" href="${projectHref}">${t('Открыть в 3D','Explore in 3D')}</a>
-    ${fit?`<a id="fit-design" href="${fit}" hidden>${t('Примерить в редакторе','Try in my dome')}</a>`:''}
-    <a href="#contact">${t('Обсудить сборку','Discuss assembly')}</a>
-    ${more?`<a href="#options">${t('Другие варианты','More options')}</a>`:''}
-    <a class="all-files" href="#files">${t('Файлы проекта','Project files')}</a>
-   </div>
-   <div class="share-project">
-    <button id="copy-project" type="button">${t('Поделиться','Share')}</button>
-    <span role="status" class="share-status"></span>
-    <input type="text" readonly hidden aria-label="Ссылка на проект" data-label="Project link">
-   </div>
-  </div>
+ const dl=(file,base,ru,en,format)=>({href:folder+file+q,filename:'GeoSatva-'+key+'-'+base,label:[ru,en],format,bytes:files[file]});
+ const cost=budget(s);
+ const chapters=`  ${more?`<div class="other-projects" id="options">${more}</div>`: ''}
   <section class="page chapter structure" id="structure" aria-labelledby="structure-title">
    <div class="chapter-heading">
     <h2 id="structure-title">${t(tent?'Размеры тента':'Размеры дома',tent?'Shelter size':'House dimensions')}</h2>
@@ -413,11 +486,11 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
    </div>
    ${cutaway({s,home,title,item,folder,q,highlights})}
   </section>
-  ${sameShoot?series(home,asset,q,item):''}
+  ${!form?series(home,asset,q,item):''}
   ${hasPlan?`<section class="page chapter plan" id="plan" aria-labelledby="plan-title">
    <div class="chapter-heading">
     <h2 id="plan-title">${t(...planTitle)}</h2>
-    ${coverFirst?`<h3>${t(...rooms[item.id])}</h3>`:''}
+    ${form?`<h3>${t('Пример','Example')} · ${t(...rooms[item.id])}</h3>`:''}
     <p>${t(...item.caption)}</p>
     ${legend(layout,'plan-view')}
     ${layoutNote(s,item)}
@@ -428,6 +501,7 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
    </div>
   </section>`:''}
   ${familyDetails(home,item,asset,q)}
+  ${chapterChoices(folder,q,cost.kit)}
   <section class="page chapter plan technology" id="systems" aria-labelledby="systems-title">
    <div class="chapter-heading">
     <h2 id="systems-title">${sheets.length>1?t('Устройство','Construction'):t(...(sheets[0].webTitle??sheets[0].title))}</h2>
@@ -448,35 +522,76 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
    <div class="floor-print">
     ${sheets.map((s,i)=>`<span id="plate-${s.kind}" data-system-plate="${s.kind}"${i?' hidden':''}>${technologySvg(s)}</span>`).join('')}
    </div>
+   <button type="button" class="chapter-close" hidden>${t('Свернуть устройство','Collapse construction')}</button>
   </section>
-  ${budget(s)}
-  <section class="page chapter files" id="files">
-   <div class="chapter-heading">
-    <h2>${t('Файлы проекта','Project files')}</h2>
-    <p class="note">${t('Это эскизный проект. Размеры и узлы смотрите в чертежах. До строительства проверьте проект с инженером.','Concept design. Refer to drawings for dimensions and joints. Have an engineer review the project before building.')}</p>
+  ${cost.html}
+  ${filePanel([
+   dl('brief-'+item.id+'.pdf','brief.pdf','Паспорт проекта','Project overview','PDF'),
+   hasPlan?dl('interior.pdf','interior.pdf',...planTitle,'PDF'):'',
+   s.daylight?.count&&files['windows.pdf']?dl('windows.pdf','windows.pdf','Размеры окон','Window sizes','PDF'):'',
+   dl('systems.pdf','systems.pdf','Схемы устройства','Construction diagrams','PDF'),
+   dl('frame.pdf','frame.pdf',tent?'Рёбра и покрытие':'Каркас и панели',tent?'Ribs and cover':'Frame and panels','PDF'),
+   dl('geosatva-'+key+'.glb','view.glb',s.hasLayout?'Дом с интерьером':'Вид в объёме',s.hasLayout?'Furnished model':'Presentation model','GLB'),
+   dl('frame.skp','frame.skp',tent?'Тент SketchUp':'Корпус SketchUp',tent?'SketchUp shelter':'SketchUp shell','SKP'),
+   dl('project.json','project.json','Проект Геосатвы','GeoSatva design','JSON')
+  ].filter(Boolean),[
+   ['Это эскизный проект. Размеры и узлы смотрите в чертежах. До строительства проверьте проект с инженером.','Concept design. Refer to drawings for dimensions and joints. Have an engineer review the project before building.'],
+   ['PDF на русском. GLB для просмотра, SKP для работы с конструкцией. JSON открывается в редакторе Геосатвы.','PDFs in Russian. View the GLB, inspect the structure in SketchUp or edit the JSON in GeoSatva.']
+  ])}
+  `;
+ return readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,planTitle,opening,projectHref,fit,more,next,chapters});
+}
+
+export function readerPage({item,asset,q,projectName,hero,path,key,from,hasPlan,planTitle,opening,projectHref,fit,more,next,chapters,priced=true}){
+ const back='../../?'+(from==='houses'?'forms=all':'more=rooms')+'#'+from;
+ const header=mast.replaceAll('href="#','href="../../#').replaceAll('="./','="../../').replaceAll('.svg#','.svg'+q+'#').replace('icon.svg"','icon.svg'+q+'"').replace('href="../../#'+from+'"','aria-current="page" href="../../#'+from+'"');
+ const home=homeCatalogue.find(h=>h.id===path.split('/')[0]);
+ const selected=from==='houses'?null:additionalRooms.find(v=>v.id===item.id)??item;
+ const stay=livingSection(home,selected,q);
+ return `<!doctype html>
+<html lang="ru" id="top">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <title>${projectName}</title>
+ <meta name="description" content="${escape(item.caption[0])}">
+ <meta property="og:title" content="${projectName}">
+ <meta property="og:image" content="https://2fairy.github.io/geosatva/assets/${hero}${q}">
+ <link rel="icon" href="../../icon.svg${q}">
+ <link rel="preload" href="${asset}manrope-variable.ttf${q}" as="font" type="font/ttf" crossorigin>
+ <link rel="stylesheet" href="../../src/welcome.css${q}">
+ <link rel="stylesheet" href="../../src/project-reader.css${q}">
+ <script type="module" src="../../src/project-reader.js${q}"></script>
+</head>
+<body class="reader" data-path="../${path}" data-from="${from}" data-key="${key}" data-id="${item.id}" data-cover="${item.cover??''}" data-pair="${item.pair?'1':'0'}">
+ ${header}
+ <main>
+  <div class="page local-nav">
+   <a data-back href="${back}">← ${t('Каталог','Catalogue')}</a>
+   ${stay?`<a href="#stay">${t('Для жизни','Living')}</a>`: ''}
+   ${more?`<a href="#options">${t('Варианты','Options')}</a>`:''}
+   ${hasPlan?`<a href="#plan">${t(...planTitle)}</a>`:''}
+   ${priced?`<a href="#systems">${t('Устройство','Construction')}</a><a href="#materials">${t('Стоимость','Cost')}</a>`:''}
+
+  </div>
+  ${opening}
+  <div class="page opening-tools">
+   <div class="tool-group">
+    <a class="primary" id="open-design" href="${projectHref}">${t('Открыть в 3D','Explore in 3D')}</a>
+    ${fit?`<a id="fit-design" href="${fit}" hidden>${t('Примерить в редакторе','Try in my dome')}</a>`:''}
+    <a href="#contact">${t('Обсудить сборку','Discuss assembly')}</a>
+    ${more?`<a href="#options">${t('Интерьеры','Interiors')}</a>`:''}
+
    </div>
-   <div class="file-grid">
-    <div>
-     <h3>${t('Документы','Documents')}</h3>
-     ${dl('brief-'+item.id+'.pdf','brief.pdf','Паспорт проекта','Project overview','PDF')}
-     ${hasPlan?dl('interior.pdf','interior.pdf',...planTitle,'PDF'):''}
-     ${s.daylight?.count&&files['windows.pdf']?dl('windows.pdf','windows.pdf','Размеры окон','Window sizes','PDF'):''}
-     ${dl('systems.pdf','systems.pdf','Схемы устройства','Construction diagrams','PDF')}
-     ${dl('frame.pdf','frame.pdf',tent?'Рёбра и покрытие':'Каркас и панели',tent?'Ribs and cover':'Frame and panels','PDF')}
-    </div>
-    <div>
-     <h3>${t('Модели','Models')}</h3>
-     ${dl('geosatva-'+key+'.glb','view.glb',s.hasLayout?'Дом с интерьером':'Вид в объёме',s.hasLayout?'Furnished model':'Presentation model','GLB')}
-     ${dl('frame.skp','frame.skp',tent?'Тент SketchUp':'Корпус SketchUp',tent?'SketchUp shelter':'SketchUp shell','SKP')}
-     ${dl('project.json','project.json','Проект Геосатвы','GeoSatva design','JSON')}
-    </div>
-    <p class="note">${t('PDF на русском. GLB для просмотра, SKP для работы с конструкцией. JSON открывается в редакторе Геосатвы.','PDFs in Russian. View the GLB, inspect the structure in SketchUp or edit the JSON in GeoSatva.')}</p>
+   <div class="share-project">
+    <button id="copy-project" type="button">${t('Поделиться','Share')}</button>
+    <span role="status" class="share-status"></span>
+    <input type="text" readonly hidden aria-label="Ссылка на проект" data-label="Project link">
    </div>
-  </section>
-  ${more?`<div class="other-projects" id="options">
-   ${more}
-   ${sameShoot?'':series(home,asset,q,item)}
-  </div>`:''}
+  </div>
+  ${!selected?formFacts(home):''}
+  ${stay}
+  ${chapters}
   <section id="contact" class="page contact" aria-labelledby="contact-title">
    <div><h2 id="contact-title">${t('Обсудить сборку','Discuss assembly')}</h2>
     <p>${t('Отправьте Григорию ссылку на проект и укажите, где хотите строить. Он уточнит комплектацию и стоимость сборки.','Send Gregory the project link and your location. He can confirm the specifications and estimate assembly costs.')}</p>
@@ -486,7 +601,7 @@ export function projectPage({item,stats:s,model,plans,layout=[],sheets,panelPage
  </main>
  <footer class="page reader-footer">
   <button type="button" data-privacy>${t('Данные и cookie','Data and cookies')}</button>
-  <a href="../../#${from}">${t('Все проекты','All projects')}</a>
+  <a data-back href="${back}">${t('Все проекты','All projects')}</a>
   <a class="next-project" href="../${next.id}/"><small>${t('Следующий дом','Next home')}</small> ${t(...next.title)}</a>
  </footer>
 </body>

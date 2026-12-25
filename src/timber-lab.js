@@ -10,6 +10,7 @@ import {bindShapeMenus} from './dome-picker.js';
 import {layerOf} from './timber-mesh.js';
 import {homePicker,livingChecks,sketchFacts,disclosureKeys} from './home-picker.js';
 import {roomNames} from './timber-room.js';
+import {pavilionNames} from './timber-pavilion.js';
 import './tool-labels.js';
 import './ui-icons.js';
 import {fromReference,profilesFor,timberForms,timberLimits,timberURL} from './timber-design.js';
@@ -97,6 +98,7 @@ export function openLab({config,reference}){
   prepare(number){
    const {purpose,mix,places,people,style}=projectExample(String(number)).settings;
    const interior=purpose??'family',extra=mix?.[0]??'';
+   if(config.type==='saucer'&&(!Object.hasOwn(pavilionNames,interior)||extra))return {problem:'fit'};
    if(!roomNames[interior]||extra&&!roomNames[extra])return {problem:'fit'};
    const next={...config,interior,extra,extra2:mix?.[1],style,places:places??people,pack:!purpose};
    const fitted=buildTimberFrame(next).levels.room;
@@ -283,7 +285,7 @@ export function openLab({config,reference}){
    bridge:'Два HD5 · комната шириной '+metres(l.insertWidth)+' с выходом на террасу.',
    alpine:'От конька к основанию · '+metres(c.height)+'. Профиль меняет пространство у боковой стены.',
    wings:'Два прямых объёма и купол на общем основании.',
-   court:'Между объёмами — открытый путь по настилу.'
+   court:'Перед обоими крыльями проходит общая терраса. Створки открываются во вкладке «Интерьер».'
   })[type]??compare;
   $('#labMetrics').textContent=lookout?'Участок и крыша':'Размеры и проходы';
   const lines=lookout?[
@@ -301,7 +303,8 @@ export function openLab({config,reference}){
     ...(l.standingWidth?[['Ширина на высоте 2 м',metres(l.standingWidth)],['Пристенок',metres(l.knee)]]:[]),
     ...(type==='garden'?[['Пол прямого крыла',area(l.wingArea)]]:[]),
     ...(l.stairCount?[['Подъёмы',l.stairCount+' × '+mm(1000*l.rise)],['Проступь',mm(1000*l.run)],['Ширина марша',metres(l.clearWidth)]]:[]),
-    ...(l.courtWidth?[['Ширина двора',metres(l.courtWidth)],['Свободный центр',fmt(l.clearWidth)+' × '+metres(l.clearLength)]]:[]),
+    ...(l.courtWidth?[['Ширина двора',metres(l.courtWidth)],['Свободный центр',fmt(l.clearWidth)+' × '+metres(l.clearLength)],
+     ['Глубина террасы',metres(l.sunDeck.front-l.sunDeck.back)],['Выход на террасу',l.sunDeck.opened?metres(l.sunDeck.clear):'Закрыт']]:[]),
     ...(l.terraceArea?[['Настил',area(l.terraceArea)]]:[]),
     ...l.openings.map(o=>[o.name,fmt(o.width,3)+' × '+metres(o.height)])];
   $('#labLevels').innerHTML=rows(lines);
@@ -372,6 +375,8 @@ export function openLab({config,reference}){
  }
  function render(next){
   stage.exitInterior();
+  // Keep old house links usable while restricting the public pavilion's programme.
+  if(next.type==='saucer'&&!Object.hasOwn(pavilionNames,next.interior))next={...next,interior:'music'};
   const built=buildTimberFrame(next);
   const changed=next.type!==model?.config.type;
   if(changed||stage.angle.startsWith('zone-'))stage.angle=active===tabs[3]?'volume':'overview';
@@ -405,6 +410,7 @@ export function openLab({config,reference}){
   spaceFields(groups[3],model,$('#undo'),change,angle);
   refreshViews();
   resetChecks(JSON.stringify(config),sketchFacts(model));
+  $('#labChecks').hidden=config.type==='saucer';
   const captions=timberForms[config.type].profiles;
   for(const [i,button] of meshButtons.entries()){
    button.hidden=!captions?.[i];

@@ -55,7 +55,12 @@ async function exported(source){
  for(const name of entries)assert.ok(page.includes('../files/'+key+'/'+name+'?v='+version+'"'),name);
  assert.ok(!/undefined|Infinity|NaN/.test(page));
  assert.equal(/data-zoom="(?:model|photo)"|-model\.jpg|Кадр из редактора|Визуализация ИИ/.test(page),false);
- assert.ok(page.includes('../../assets/sites/series-'));
+ if(interiors.includes(item))assert.ok(page.includes('../../assets/sites/series-'));
+ else{
+  assert.ok(page.includes('../../assets/forms/'+item.id));
+  assert.ok(page.includes('room=empty'));
+  assert.ok(page.includes('class="page form-facts"'));
+ }
  assert.doesNotMatch(page,/data-zoom=|id="enlarge"|Увеличить|room-links/);
  assert.ok(page.includes('../files/'+key+'/shell.svg?v='+version+'"'));
  assert.ok(page.includes('href="#contact"'));

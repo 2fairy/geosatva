@@ -68,7 +68,7 @@
         <h1 id="intro-title"><span data-en="Dome" data-es="Casas">Купольные</span> <span data-en="homes" data-es="geodésicas">дома</span></h1>
         <div class="lead">
           <p data-en="We can build on your site or prepare a kit for you to assemble." data-es="Montamos tu casa en el terreno o preparamos un kit para que la construyas tú.">Соберём дом на вашем участке или подготовим комплект для самостоятельной сборки.</p>
-          <a href="#configurator" class="primary" data-en="Choose a dome" data-es="Elegir casa">Подобрать дом</a>
+          <a href="#houses" class="primary" data-en="Choose a dome" data-es="Elegir casa">Подобрать дом</a>
           <a class="scope-shortcut" id="enter" href="./editor.html"><span>Открыть редактор</span></a>
         </div>
       </div>
@@ -76,55 +76,69 @@
     <section class="page selection" id="selection" aria-labelledby="houses-title">
       <div class="section-head" id="houses">
         <h2 id="houses-title" data-en="Homes and domes" data-es="Casas y cúpulas">Дома и купола</h2>
+        <button class="section-switch" id="cut-mode" type="button" aria-controls="house-cards" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19v-5l3-6 7-4 7 4 3 6v5H2Zm10-15v15m0-4h10M6 9l6 3"/></svg>
+          <span data-en="Sections" data-es="Secciones">Разрезы</span>
+        </button>
       </div>
+      <div class="filters" id="form-filters" role="group" aria-label="Форма дома" data-label="House shape" data-label-es="Forma de casa"></div>
       <div class="studies" id="house-cards">
         <a class="specimen" href="./projects/pair/" data-home="pair">
           <span class="engraving">
             <img src="./assets/plates/ink-pair.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-pair-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Family home" data-es="Casa familiar">Дом с детской</strong><small>HD6 Duo · <span data-en="Up to 5 people" data-es="Hasta 5 personas">До 5 человек</span></small></span>
+          <span class="caption"><strong data-en="Twin domes" data-es="Dos cúpulas">Два купола</strong><small>HD6 Duo</small></span>
         </a>
         <a class="specimen" href="./projects/water/" data-home="water">
           <span class="engraving">
             <img src="./assets/plates/ink-water.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-water-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Pool and sauna" data-es="Piscina y sauna">Бассейн и баня</strong><small>HD8</small></span>
+          <span class="caption"><strong data-en="Large dome" data-es="Gran cúpula">Большой купол</strong><small>HD8</small></span>
         </a>
         <a class="specimen" href="./projects/library/" data-home="library">
           <span class="engraving">
             <img src="./assets/plates/ink-library.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-library-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Vaulted library" data-es="Biblioteca bajo la bóveda">Читальня под сводом</strong><small>ZD8</small></span>
+          <span class="caption"><strong data-en="Diamond vault" data-es="Bóveda de rombos">Ромбический свод</strong><small>ZD8</small></span>
         </a>
         <a class="specimen" href="./projects/glade/" data-home="glade">
           <span class="engraving">
             <img src="./assets/plates/ink-glade.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-glade-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Home for two" data-es="Casa para dos">Дом для двоих</strong><small>HD6 · <span data-en="Up to 3 people" data-es="Hasta 3 personas">До 3 человек</span></small></span>
+          <span class="caption"><strong data-en="Classic dome" data-es="Cúpula clásica">Классический купол</strong><small>HD6</small></span>
         </a>
         <a class="specimen" href="./projects/longhall/" data-home="longhall">
           <span class="engraving">
             <img src="./assets/plates/ink-longhall.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-longhall-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Long gallery" data-es="Galería alargada">Вытянутая галерея</strong><small>TRIA 11 × 7 · <span data-en="5.5 m vault" data-es="Bóveda de 5,5 m">Свод 5,5 м</span></small></span>
+          <span class="caption"><strong data-en="Oval vault" data-es="Bóveda ovalada">Овальный свод</strong><small>TRIA 11 × 7</small></span>
         </a>
         <a class="specimen" href="./projects/film/" data-home="film">
           <span class="engraving">
             <img src="./assets/plates/ink-film.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
             <img src="./assets/plates/ink-film-cut.svg" width="800" height="800" alt="" loading="lazy" decoding="async">
           </span>
-          <span class="caption"><strong data-en="Greenhouse" data-es="Invernadero">Оранжерея</strong><small>HD6 · <span data-en="Film" data-es="Película">Плёнка</span></small></span>
+          <span class="caption"><strong data-en="Film dome" data-es="Cúpula de película">Купол под плёнкой</strong><small>HD6</small></span>
         </a>
       </div>
       <div class="house-expansion">
         <button type="button" class="more" id="all-houses" aria-controls="house-cards" aria-expanded="false"><span data-en="All designs" data-es="Todas las casas">Все дома</span></button>
         <a href="#interiors" data-en="By interior" data-es="Por interior">По интерьеру</a>
       </div>
+    </section>
+    <section class="page stories" id="interiors" aria-labelledby="interiors-title">
+      <div class="section-head">
+        <h2 id="interiors-title" data-en="Interiors" data-es="Interiores">Интерьеры</h2>
+        <a href="./editor.html?catalogue=interior#group-space"><span>Свой интерьер в редакторе</span></a>
+      </div>
+      <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use" data-label-es="Uso del interior"></div>
+      <div class="spread" id="room-cards"></div>
+      <button type="button" class="more" id="all-rooms" aria-controls="room-cards" aria-expanded="false"></button>
     </section>
     <section class="page offer" id="configurator" aria-labelledby="config-title">
       <div class="offer-presentation">
@@ -218,7 +232,7 @@
           <p data-en="We check the base and service entries, then join the finished modules edge to edge, one at a time, starting with the bottom row." data-es="Revisamos la base y las conexiones. Unimos los módulos acabados por sus bordes, uno a uno, desde la fila inferior.">Проверяем основание и выводы сетей. Собираем купол из готовых сот, стыкуя их одну за другой от нижнего ряда.</p>
         </article>
         <article>
-          <img width="840" height="630" src="./assets/stories/blue.jpg" loading="lazy" decoding="async" alt="">
+          <img width="840" height="630" src="./assets/stories/blue-photo.jpg" loading="lazy" decoding="async" alt="">
           <h3 data-en="Inside the dome" data-es="En el interior">Внутри дома</h3>
           <p data-en="We fit the door, connect the equipment and finish the rooms according to the agreed design." data-es="Instalamos la puerta, conectamos los equipos y terminamos el interior según el proyecto.">Ставим дверь, подключаем оборудование и обустраиваем комнаты по выбранной планировке.</p>
         </article>
@@ -234,78 +248,6 @@
         </div>
       </div>
     </section>
-    <section class="page stories" id="interiors" aria-labelledby="interiors-title">
-      <div class="section-head">
-        <h2 id="interiors-title" data-en="Interiors" data-es="Interiores">Интерьеры</h2>
-        <a href="./editor.html?catalogue=interior#group-space"><span>Свой интерьер в редакторе</span></a>
-      </div>
-      <div class="filters" role="group" aria-label="Назначение интерьера" data-label="Interior use" data-label-es="Uso del interior"></div>
-      <div class="spread" id="room-cards"></div>
-      <button type="button" class="more" id="all-rooms" aria-controls="room-cards" aria-expanded="false"></button>
-    </section>
-    <section class="page selection" id="room-editions" aria-labelledby="editions-title">
-      <div class="section-head">
-        <h2 id="editions-title" data-en="Nine new homes" data-es="Nueve casas nuevas">Девять новых домов</h2>
-        <a href="./assets/rooms/collection.pdf" download data-en="Collection · PDF (RU)" data-es="Colección · PDF (RU)">Весь альбом · PDF ↓</a>
-      </div>
-      <p data-en="Two interior concepts per home. Choose a room to open the 3D editor." data-es="Dos interiores conceptuales por casa. Elige un espacio para abrir el editor 3D.">По два эскиза интерьера в каждом доме. Выберите назначение комнаты, чтобы открыть вариант в 3D.</p>
-      <div class="spread" id="edition-cards">
-        <article>
-          <a href="./editor.html?lab=wings&amp;ref=4.472731693749054&amp;l=4&amp;city=moscow&amp;lining=paint&amp;room=family#group-space"><span class="frame"><img src="./assets/rooms/wings.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Two wings" data-es="Dos alas">Два крыла</span></strong></span></a>
-          <div><a href="./editor.html?lab=wings&amp;ref=4.472731693749054&amp;l=4&amp;city=moscow&amp;lining=paint&amp;room=family#group-space"><span data-en="Dining" data-es="Comedor">Общий стол</span></a><a href="./editor.html?lab=wings&amp;ref=4.472731693749054&amp;l=4&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=work#group-space"><span data-en="Study" data-es="Estudio">Кабинет</span></a>
-            <a href="./assets/rooms/wings.pdf" aria-label="Два крыла · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=lookout&amp;ref=4.472731693749054&amp;h=3&amp;city=moscow&amp;lining=paint&amp;room=library#group-space"><span class="frame"><img src="./assets/rooms/lookout.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Above the garden" data-es="Sobre el jardín">Дом над садом</span></strong></span></a>
-          <div><a href="./editor.html?lab=lookout&amp;ref=4.472731693749054&amp;h=3&amp;city=moscow&amp;lining=paint&amp;room=library#group-space"><span data-en="Library" data-es="Lectura">Читальня</span></a><a href="./editor.html?lab=lookout&amp;ref=4.472731693749054&amp;h=3&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;study=1&amp;style=timber&amp;v=1&amp;pack=0&amp;room=rest#group-space"><span data-en="Lounge" data-es="Salón">Гостиная</span></a>
-            <a href="./assets/rooms/lookout.pdf" aria-label="Дом над садом · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=saucer&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=9.2&amp;city=moscow&amp;lining=paint&amp;room=rest#group-space"><span class="frame"><img src="./assets/rooms/saucer.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Saucer" data-es="Platillo">Тарелка</span></strong></span></a>
-          <div><a href="./editor.html?lab=saucer&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=9.2&amp;city=moscow&amp;lining=paint&amp;room=rest#group-space"><span data-en="Lounge" data-es="Salón">Гостиная</span></a><a href="./editor.html?lab=saucer&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=9.2&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=tea#group-space"><span data-en="Tea room" data-es="Sala de té">Чайная</span></a>
-            <a href="./assets/rooms/saucer.pdf" aria-label="Тарелка · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=bridge&amp;ref=4.472731693749054&amp;l=2.8&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=music#group-space"><span class="frame"><img src="./assets/rooms/bridge.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Daylight room" data-es="Sala de luz">Светлая комната</span></strong></span></a>
-          <div><a href="./editor.html?lab=bridge&amp;ref=4.472731693749054&amp;l=2.8&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=music#group-space"><span data-en="Studio" data-es="Música">Студия</span></a><a href="./editor.html?lab=bridge&amp;ref=4.472731693749054&amp;l=2.8&amp;city=moscow&amp;lining=paint&amp;room=family#group-space"><span data-en="Dining" data-es="Comedor">Общий стол</span></a>
-            <a href="./assets/rooms/bridge.pdf" aria-label="Светлая комната · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=alpine&amp;ref=4.472731693749054&amp;h=5.6&amp;d=6.4&amp;l=7.2&amp;city=moscow&amp;lining=paint&amp;room=work#group-space"><span class="frame"><img src="./assets/rooms/alpine.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Gable house" data-es="Casa a dos aguas">Дом со скатами</span></strong></span></a>
-          <div><a href="./editor.html?lab=alpine&amp;ref=4.472731693749054&amp;h=5.6&amp;d=6.4&amp;l=7.2&amp;city=moscow&amp;lining=paint&amp;room=work#group-space"><span data-en="Study" data-es="Estudio">Кабинет</span></a><a href="./editor.html?lab=alpine&amp;ref=4.472731693749054&amp;h=5.6&amp;d=6.4&amp;l=7.2&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=rest#group-space"><span data-en="Lounge" data-es="Salón">Гостиная</span></a>
-            <a href="./assets/rooms/alpine.pdf" aria-label="Дом со скатами · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=court&amp;ref=4.472731693749054&amp;l=4&amp;city=moscow&amp;lining=paint&amp;room=rest#group-space"><span class="frame"><img src="./assets/rooms/court.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Open courtyard" data-es="Patio abierto">Открытый двор</span></strong></span></a>
-          <div><a href="./editor.html?lab=court&amp;ref=4.472731693749054&amp;l=4&amp;city=moscow&amp;lining=paint&amp;room=rest#group-space"><span data-en="Lounge" data-es="Salón">Гостиная</span></a><a href="./editor.html?lab=court&amp;ref=4.472731693749054&amp;l=4&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=art#group-space"><span data-en="Atelier" data-es="Taller">Мастерская</span></a>
-            <a href="./assets/rooms/court.pdf" aria-label="Открытый двор · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=bay&amp;ref=4.472731693749054&amp;l=1.8&amp;city=moscow&amp;lining=paint&amp;room=tea#group-space"><span class="frame"><img src="./assets/rooms/bay.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Bay window" data-es="Mirador">Купол с эркером</span></strong></span></a>
-          <div><a href="./editor.html?lab=bay&amp;ref=4.472731693749054&amp;l=1.8&amp;city=moscow&amp;lining=paint&amp;room=tea#group-space"><span data-en="Tea room" data-es="Sala de té">Чайная</span></a><a href="./editor.html?lab=bay&amp;ref=4.472731693749054&amp;l=1.8&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=work#group-space"><span data-en="Study" data-es="Estudio">Кабинет</span></a>
-            <a href="./assets/rooms/bay.pdf" aria-label="Купол с эркером · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=garden&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=moscow&amp;lining=paint&amp;room=garden#group-space"><span class="frame"><img src="./assets/rooms/garden.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Winter garden" data-es="Jardín de invierno">Зимний сад</span></strong></span></a>
-          <div><a href="./editor.html?lab=garden&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=moscow&amp;lining=paint&amp;room=garden#group-space"><span data-en="Plants" data-es="Plantas">Растения</span></a><a href="./editor.html?lab=garden&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=yoga#group-space"><span data-en="Yoga" data-es="Yoga">Йога</span></a>
-            <a href="./assets/rooms/garden.pdf" aria-label="Зимний сад · PDF" download>PDF ↓</a></div>
-        </article>
-        <article>
-          <a href="./editor.html?lab=wing&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=moscow&amp;lining=paint&amp;room=work#group-space"><span class="frame"><img src="./assets/rooms/wing.jpg" loading="lazy" width="1440" height="960" alt=""></span>
-            <span class="caption"><strong><span data-en="Half dome and wing" data-es="Media cúpula y ala">Полукупол с крылом</span></strong></span></a>
-          <div><a href="./editor.html?lab=wing&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=moscow&amp;lining=paint&amp;room=work#group-space"><span data-en="Study" data-es="Estudio">Кабинет</span></a><a href="./editor.html?lab=wing&amp;ref=4.472731693749054&amp;h=4.472731693749054&amp;d=7.2&amp;l=4.8&amp;city=krasnodar&amp;season=summer&amp;lining=wood&amp;style=timber&amp;v=1&amp;pack=0&amp;room=library#group-space"><span data-en="Library" data-es="Lectura">Читальня</span></a>
-            <a href="./assets/rooms/wing.pdf" aria-label="Полукупол с крылом · PDF" download>PDF ↓</a></div>
-        </article>
-      </div>
-    </section>
     <section class="page" id="economics"></section>
     <section class="page origin" id="origin" aria-labelledby="origin-title">
       <img width="1200" height="900" alt="" src="./assets/sites/work-utrish.jpg" loading="lazy" decoding="async">
@@ -313,7 +255,7 @@
         <h2 id="origin-title" data-en="Our beginnings" data-es="El origen de GeoSatva">История Геосатвы</h2>
         <p data-en="Among the junipers of Utrish on the Black Sea coast, Gregory began to wonder how natural forms could shape a home. That trip inspired GeoSatva." data-es="Entre los enebros de Utrish, en la costa del mar Negro, Gregory empezó a imaginar cómo las formas naturales podrían inspirar una casa. De ese viaje nació GeoSatva.">В можжевеловой роще на Утрише Григорий задумался, как природные формы могут подсказать устройство дома. С этого похода на берегу Чёрного моря началась Геосатва.</p>
         <p data-en="The idea dates to 2019. The team built the first HD3 in 2020, followed by HD4 three years later. HD6 went on sale in the summer of 2025." data-es="La idea nació en 2019. El equipo montó la primera HD3 en 2020 y la HD4 tres años después. La HD6 salió a la venta en el verano de 2025.">Идея появилась в 2019 году. Первый купол HD3 собрали в 2020-м. Через три года появился HD4, а летом 2025-го команда открыла продажи HD6.</p>
-        <div class="architect"><a href="https://t.me/Bearlove_Gregory" rel="noopener" target="_blank">Gregory Bearlove</a><span data-en="GeoSatva architect" data-es="Arquitecto de GeoSatva">Архитектор Геосатвы</span></div>
+        <div class="architect"><a href="https://t.me/Bearlove_Gregory" rel="noopener" target="_blank" data-en="Gregory Bearlove" data-es="Gregory Bearlove">Григорий Берлав</a><span data-en="GeoSatva architect" data-es="Arquitecto de GeoSatva">Архитектор Геосатвы</span></div>
         <div class="offer-actions">
           <a href="https://t.me/geosatva/4" rel="noopener" target="_blank" data-en="Personal story" data-es="Historia del autor">Рассказ автора</a>
           <a href="https://t.me/geosatva/17" rel="noopener" target="_blank" data-en="Early prototypes" data-es="Primeros prototipos">Первые купола</a>
